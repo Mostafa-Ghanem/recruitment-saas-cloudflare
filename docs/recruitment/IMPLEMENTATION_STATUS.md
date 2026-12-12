@@ -16,7 +16,7 @@ Use the repository migration runner with an isolated D1 database. Apply all migr
 
 ### Repeatable checks
 
-Run from the root with the pinned toolchain. Local verification used Node 24.19.0. Run the nine synthetic checks with the following commands.
+Run from the root with the pinned toolchain. Local verification used Node 24.19.0. Run all nine synthetic checks with `pnpm run test:recruitment` or run individual commands below.
 
 ```sh
 node tools/recruitment-db-smoke.mjs
@@ -63,6 +63,7 @@ Local smoke tests use SQLite and provider adapters. A mobile Chrome check of the
 6. Source/UTM reporting and integrations, self-onboarding, subscriptions and customer support for commercial V1.
 
 ## References
+
 - [Full product, friction, security and release audit](PRODUCT_AUDIT_UX_SECURITY_ROADMAP_AR.md)
 - [P0 actual delivery and test evidence](P0_IMPLEMENTATION_REPORT_AR.md)
 - [Standalone Workers UX demo](../../preview/README.md)
