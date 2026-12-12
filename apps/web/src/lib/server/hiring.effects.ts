@@ -5,7 +5,7 @@ import { authorizedWorkspace } from './recruitment.effects'
 export async function loadHiringActivitiesHandler(
   input: HiringApplication
 ): Promise<Array<HiringActivity>> {
-  const { db, workspaceId } = await authorizedWorkspace(input.workspaceSlug)
+  const { db, workspaceId } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const result = await db
     .prepare(`SELECT id,kind,details,scheduled_at AS scheduledAt,
       score,offer_status AS offerStatus,created_at AS createdAt
@@ -18,7 +18,10 @@ export async function loadHiringActivitiesHandler(
 }
 
 export async function addHiringActivityHandler(input: HiringInput): Promise<void> {
-  const { db, workspaceId, actorUserId } = await authorizedWorkspace(input.workspaceSlug)
+  const { db, workspaceId, actorUserId } = await authorizedWorkspace(
+    input.workspaceSlug,
+    'recruit'
+  )
   const details = input.details.trim()
   const { kind, scheduledAt, score, offerStatus } = input
   if (details.length > 2000 || (!details && kind !== 'handoff')) {
@@ -34,7 +37,10 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
   if (kind === 'feedback' && (!Number.isInteger(score) || score < 1 || score > 5)) {
     throw new Error('Invalid interview score')
   }
-  if (kind === 'offer' && !['draft', 'sent', 'accepted', 'declined'].includes(offerStatus)) {
+  if (
+    kind === 'offer' &&
+    !['draft', 'sent', 'accepted', 'declined'].includes(offerStatus)
+  ) {
     throw new Error('Invalid offer status')
   }
 

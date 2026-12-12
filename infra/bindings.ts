@@ -272,6 +272,7 @@ const backgroundBindingNames = {
 } as const
 
 const webBindingNames = {
+  recruitmentCvBucket: 'RECRUITMENT_CV_BUCKET',
   assistantConversations: resourceBindingNames.assistantConversations,
   database: resourceBindingNames.database,
   workersAi: resourceBindingNames.workersAi,

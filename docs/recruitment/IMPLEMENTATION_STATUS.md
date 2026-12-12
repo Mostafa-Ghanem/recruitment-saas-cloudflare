@@ -1,22 +1,36 @@
 # HireFlow ATS — implementation status
 
-## 2026-12-12 development update
+## 2026-12-12 development build
 
-The dashboard now searches and pages jobs and applications on the server. Public vacancies have pagination. The stage audit now captures the previous stage correctly. The source report groups applications and current outcomes by UTM source and campaign.
+Use the repository migration runner with an isolated D1 database. Apply all migrations in order, including activities, CV metadata, offer links, employees and assignments. Never point the seed runner at customer data.
 
-Apply the `20261212180000_recruitment_hiring_activities` migration in an isolated test database before using the activity panel. Recruiters can record notes, interview times, ratings and offer decisions, then record one internal HR handoff per hired application. These entries do not send invitations, deliver offers or create employee records.
+### Operating the module
 
-Run the local SQLite checks from the repository root with Node 24 or later.
+1. Open /workspaces/{workspaceSlug}/recruitment as an owner or administrator. Create and publish a job with location and description. A job's public link opens its page in the company listing.
+2. Assign an existing member one role. Recruiters administer all vacancies, applications, CVs, activities and reports. Managers evaluate applicants for one job. Interviewers evaluate only its interview-stage applications. The latter two views omit contact details, CVs and the private timeline. A new assignment replaces the old one. Owners and admins retain approval, assignment and intake controls.
+3. Add applicants internally or configure optional public intake, HTTPS privacy URL, Turnstile and company consent. See [private CV setup](CV_STORAGE.md). Verify the external scanner with synthetic PDFs. PR previews deliberately omit intake providers.
+4. Move an applicant to interview and record a time. Export the 30-minute ICS and review the email draft in your mail client. Sending is manual. Record feedback on a 1–5 scale.
+5. Move to offer, save terms as a draft or sent offer, generate a link and share it privately. The latest link expires in seven days. A reply records a decision once. This is a bearer link, not identity verification or an electronic signature. A new offer or leaving the offer stage invalidates the old link. Review the candidate response before changing the stage.
+6. Mark the application hired, record one HR handoff, and approve the start date in Pending Hires. Approval copies approved fields once per candidate per workspace into an independent employee file. Track documents, account access and orientation there.
+7. Review current stage counts by source and campaign. Counts represent present outcomes, not historical funnel events.
+
+### Repeatable checks
+
+Run from the root with the pinned toolchain. Local verification used Node 24.19.0. Run the nine synthetic checks with the following commands.
 
 ```sh
 node tools/recruitment-db-smoke.mjs
-node tools/recruitment-search-smoke.mjs
-node tools/recruitment-hiring-smoke.mjs
 node scripts/public-careers-smoke.mjs
+node scripts/recruitment-access-smoke.mjs
+node scripts/recruitment-cv-smoke.mjs
+node scripts/recruitment-employees-smoke.mjs
+node scripts/recruitment-hiring-smoke.mjs
+node scripts/recruitment-offers-smoke.mjs
+node scripts/recruitment-search-smoke.mjs
 node scripts/recruitment-sources-smoke.mjs
 ```
 
-Verify the complete flow separately in an authenticated browser against staging D1 with synthetic data. Private CV storage, dedicated hiring roles and privacy operations remain release requirements. Keep real applicant intake disabled.
+Local smoke tests use SQLite and provider adapters. A mobile Chrome check of the built app covered the unknown-company page, language switch and sign-in redirect. Before real intake, verify authenticated flows on isolated staging D1, private R2, scanner, Turnstile, retention and deletion, backup restoration, deployment settings and privacy terms. No live integration or deployment is implied.
 
 ## Historical baseline (2026-11-02)
 

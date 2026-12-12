@@ -1,3 +1,5 @@
+import { pickOptionalStrings } from '@/lib/utils'
+import { OfferReply } from '@/components/recruitment/offer-reply'
 import { Button } from '@/components/ui/button'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -10,27 +12,39 @@ import {
 import { publicCareersServerFn } from '@/lib/server/public-careers'
 import { PublicApplicationForm } from '@/components/recruitment/public-application-form'
 
-const trackingKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as const
-type CareersSearch = { page?: number } & Partial<Record<(typeof trackingKeys)[number], string>>
+const trackingKeys = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content'
+] as const
+type CareersSearch = { page?: number } & Partial<
+  Record<(typeof trackingKeys)[number], string>
+>
 
 export const Route = createFileRoute('/careers/$workspaceSlug')({
   validateSearch: (search): CareersSearch => {
-    const page = search.page
+    const page = Number.isSafeInteger(search.page) ? Number(search.page) : 1
     const result: CareersSearch = {}
-    if (typeof page === 'number' && Number.isSafeInteger(page) && page > 1) {
+    if (page > 1) {
       result.page = page
     }
+    const params = pickOptionalStrings(search, trackingKeys)
     for (const key of trackingKeys) {
-      const value = search[key]
-      if (typeof value === 'string' || typeof value === 'number') {
-        result[key] = String(value).slice(0, 200)
+      const value =
+        params[key] ??
+        (Number.isFinite(search[key]) ? String(Number(search[key])) : undefined)
+      if (value !== undefined) {
+        result[key] = value.slice(0, 200)
       }
     }
     return result
   },
   loaderDeps: ({ search }) => ({ page: search.page ?? 1 }),
   loader: ({ params, deps }) =>
-    publicCareersServerFn({ data: { workspaceSlug: params.workspaceSlug, page: deps.page } }),
+    publicCareersServerFn({
+      data: { workspaceSlug: params.workspaceSlug, page: deps.page }
+    }),
   component: CareersRoute,
   head: ({ loaderData }) => ({
     meta: [
@@ -65,6 +79,7 @@ function CareersRoute() {
       dir={ar ? 'rtl' : 'ltr'}
       className="min-h-dvh bg-background text-foreground"
     >
+      <OfferReply workspaceSlug={data.slug} ar={ar} />
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 p-5">
           <div className="flex items-center gap-3">
@@ -168,6 +183,7 @@ function CareersRoute() {
                       company={data.company}
                       locale={locale}
                       siteKey={data.applicationConfig.siteKey}
+                      cvEnabled={data.applicationConfig.cvEnabled}
                       privacyPolicyUrl={data.applicationConfig.privacyPolicyUrl}
                       onClose={() => setActiveJobId(null)}
                     />

@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers'
-import type {
-  PublicCareersData,
-  PublicCareersInput,
-  PublicRecruitmentJob
+import {
+  type PublicCareersData,
+  type PublicCareersInput,
+  type PublicRecruitmentJob
 } from './public-careers'
 
 const pageSize = 60
@@ -16,9 +16,19 @@ export async function loadPublicCareersHandler(
   input: PublicCareersInput
 ): Promise<PublicCareersData> {
   const slug = input.workspaceSlug.trim()
-  const disabled = { enabled: false, siteKey: '', privacyPolicyUrl: '' }
+  const disabled = {
+    cvEnabled: false,
+    enabled: false,
+    siteKey: '',
+    privacyPolicyUrl: ''
+  }
   const empty: PublicCareersData = {
-    company: '', slug, jobs: [], totalJobs: 0, page: 1, pageCount: 1,
+    company: '',
+    slug,
+    jobs: [],
+    totalJobs: 0,
+    page: 1,
+    pageCount: 1,
     applicationConfig: disabled
   }
   if (!slug || slug.length > 120 || !env.DB) {
@@ -73,6 +83,11 @@ export async function loadPublicCareersHandler(
     applicationConfig: enabled
       ? {
           enabled: true,
+          cvEnabled: Boolean(
+            env.RECRUITMENT_CV_BUCKET &&
+            env.RECRUITMENT_CV_SCAN_URL?.startsWith('https://') &&
+            env.RECRUITMENT_CV_SCAN_TOKEN?.trim()
+          ),
           siteKey: env.TURNSTILE_SITE_KEY || '',
           privacyPolicyUrl: privacyUrl.href
         }

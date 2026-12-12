@@ -18,7 +18,12 @@ export type PublicCareersData = {
   page: number
   pageCount: number
   jobs: Array<PublicRecruitmentJob>
-  applicationConfig: { enabled: boolean; siteKey: string; privacyPolicyUrl: string }
+  applicationConfig: {
+    cvEnabled: boolean
+    enabled: boolean
+    siteKey: string
+    privacyPolicyUrl: string
+  }
 }
 
 const CareersInput = Schema.Struct({

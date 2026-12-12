@@ -91,8 +91,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
       to: '/workspaces/$workspaceSlug/recruitment',
       label: 'Recruitment / التوظيف',
       group: m.nav_workspace_group(),
-      icon: <BriefcaseBusinessIcon className="size-4" />,
-      permission: { organization: ['update'] }
+      icon: <BriefcaseBusinessIcon className="size-4" />
     },
     {
       to: '/workspaces/$workspaceSlug/assistant',

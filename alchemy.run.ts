@@ -59,6 +59,12 @@ type OptionalWebAnalyticsBinding = {
  * `WORKSPACE_EXPORTS_ENABLED` is off, and the capability then reports
  * unavailable instead of failing a request.
  */
+type CvBindings = {
+  RECRUITMENT_CV_BUCKET?: Cloudflare.R2.Bucket
+  RECRUITMENT_CV_SCAN_URL?: string
+  RECRUITMENT_CV_SCAN_TOKEN?: Redacted.Redacted<string>
+}
+
 type OptionalWorkspaceExportBindings = {
   WORKSPACE_EXPORT_QUEUE?: Cloudflare.Queues.Queue
   WORKSPACE_EXPORT_BUCKET?: Cloudflare.R2.Bucket
@@ -398,6 +404,23 @@ export const Stack = Alchemy.Stack(
       webAnalyticsBinding.CLOUDFLARE_WEB_ANALYTICS_TOKEN = webAnalytics.siteToken
     }
 
+    const cvBindings: CvBindings = {}
+    if (!isPreviewStage(stage) && readEnv('RECRUITMENT_CV_ENABLED') === 'true') {
+      cvBindings.RECRUITMENT_CV_BUCKET = yield* Cloudflare.R2.Bucket(
+        'private-recruitment-cvs',
+        {
+          name: `${names.worker('web')}-cvs`,
+          forceDestroy: false
+        }
+      )
+      const scanUrl = readEnv('RECRUITMENT_CV_SCAN_URL')
+      const scanToken = optionalSecret('RECRUITMENT_CV_SCAN_TOKEN')
+      if (scanUrl && scanToken) {
+        cvBindings.RECRUITMENT_CV_SCAN_URL = scanUrl
+        cvBindings.RECRUITMENT_CV_SCAN_TOKEN = scanToken
+      }
+    }
+
     const web = yield* Cloudflare.Website.Vite('web', {
       dev: { port: webPort, strictPort: true },
       name: names.worker('web'),
@@ -421,6 +444,7 @@ export const Stack = Alchemy.Stack(
         ...workspaceExportBindings,
         ...providerEnv,
         ...webAnalyticsBinding,
+        ...cvBindings,
         BETTER_AUTH_SECRET,
         BETTER_AUTH_URL,
         BETTER_AUTH_TRUSTED_ORIGINS

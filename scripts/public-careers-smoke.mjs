@@ -12,12 +12,19 @@ db.exec(`
   INSERT INTO recruitment_jobs(id,workspace_id,status,created_at) VALUES
     ('draft','a','draft','2026'), ('closed','a','closed','2026'), ('other','b','published','2026');
 `)
-const insert = db.prepare("INSERT INTO recruitment_jobs(id,workspace_id,status,created_at) VALUES (?,'a','published','2025')")
-for (let id = 100; id <= 220; id++) insert.run(String(id))
+const insert = db.prepare(
+  "INSERT INTO recruitment_jobs(id,workspace_id,status,created_at) VALUES (?,'a','published','2025')"
+)
+for (let id = 100; id <= 220; id++) {
+  insert.run(String(id))
+}
 
 // Route only the Worker binding through SQLite, exercising the real public read.
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === './public-careers') {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === 'cloudflare:workers') {
       return { shortCircuit: true, url: 'data:text/javascript,export const env = {}' }
     }
@@ -36,20 +43,32 @@ env.DB = {
     }
   }
 }
-const { loadPublicCareersHandler } = await import('../apps/web/src/lib/server/public-careers.effects.ts')
+const { loadPublicCareersHandler } =
+  await import('../apps/web/src/lib/server/public-careers.effects.ts')
 hooks.deregister()
-const read = (page, workspaceSlug = 'alpha') => loadPublicCareersHandler({ workspaceSlug, page })
-const pages = await Promise.all([1, 2, 3].map((page) => read(page)))
-assert.deepEqual(pages.map((data) => data.jobs.length), [60, 60, 1])
-assert.deepEqual(pages.flatMap((data) => data.jobs.map((job) => job.id)),
-  Array.from({ length: 121 }, (_, i) => String(220 - i)))
+function read(page, workspaceSlug = 'alpha') {
+  return loadPublicCareersHandler({ workspaceSlug, page })
+}
+const pages = [await read(1), await read(2), await read(3)]
+assert.deepEqual(
+  pages.map((data) => data.jobs.length),
+  [60, 60, 1]
+)
+assert.deepEqual(
+  pages.flatMap((data) => data.jobs.map((job) => job.id)),
+  Array.from({ length: 121 }, (_, i) => String(220 - i))
+)
 assert.equal(pages[0].totalJobs, 121)
 assert.equal(pages[1].pageCount, 3)
-assert.equal((await read(999)).page, 3)
-assert.equal((await read(1, 'beta')).totalJobs, 0)
+const readResult56 = await read(999)
+assert.equal(readResult56.page, 3)
+const readResult57 = await read(1, 'beta')
+assert.equal(readResult57.totalJobs, 0)
 db.exec("DELETE FROM recruitment_jobs WHERE id='100'")
-assert.equal((await read(3)).pageCount, 2)
-db.exec("DELETE FROM recruitment_jobs")
-assert.equal((await read(2)).page, 1)
+const readResult59 = await read(3)
+assert.equal(readResult59.pageCount, 2)
+db.exec('DELETE FROM recruitment_jobs')
+const readResult61 = await read(2)
+assert.equal(readResult61.page, 1)
 db.close()
 console.log('Public careers pagination passed')

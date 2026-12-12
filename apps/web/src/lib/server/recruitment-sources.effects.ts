@@ -1,9 +1,10 @@
 import { authorizedWorkspace } from './recruitment.effects'
-import type { RecruitmentSource } from './recruitment-sources'
+import { type RecruitmentSource } from './recruitment-sources'
 
 export async function readRecruitmentSources(workspaceSlug: string, page: number) {
-  const { workspaceId, db } = await authorizedWorkspace(workspaceSlug)
-  const offset = Number.isSafeInteger(page) && page >= 0 && page < 1000000 ? page * 20 : 0
+  const { workspaceId, db } = await authorizedWorkspace(workspaceSlug, 'recruit')
+  const offset =
+    Number.isSafeInteger(page) && page >= 0 && page < 1_000_000 ? page * 20 : 0
   const { results } = await db
     .prepare(`SELECT utm_source AS source, utm_campaign AS campaign,
       COUNT(*) AS applications, SUM(stage='interview') AS interviewing,
@@ -13,5 +14,5 @@ export async function readRecruitmentSources(workspaceSlug: string, page: number
       ORDER BY applications DESC,utm_source,utm_campaign LIMIT 21 OFFSET ?`)
     .bind(workspaceId, offset)
     .all<RecruitmentSource>()
-  return { rows: results.slice(0,20), more: results.length > 20 }
+  return { rows: results.slice(0, 20), more: results.length > 20 }
 }

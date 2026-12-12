@@ -1,4 +1,4 @@
-// Run: node tools/recruitment-hiring-smoke.mjs
+// Run: node scripts/recruitment-hiring-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -16,7 +16,10 @@ for (const folder of [
   '20261102213000_recruitment_public_intake',
   '20261212180000_recruitment_hiring_activities'
 ]) {
-  const url = new URL(`../packages/db/migrations/${folder}/migration.sql`, import.meta.url)
+  const url = new URL(
+    `../packages/db/migrations/${folder}/migration.sql`,
+    import.meta.url
+  )
   db.exec(readFileSync(url, 'utf8'))
 }
 db.exec(`
@@ -30,7 +33,8 @@ db.exec(`
 
 // Substitute only the authenticated workspace and D1 adapter. All validation,
 // binding order, persistence, and readback run through the real handlers.
-const auth = 'data:text/javascript,export const context = {};' +
+const auth =
+  'data:text/javascript,export const context = {};' +
   'export const authorizedWorkspace = workspaceId => ({...context,workspaceId})'
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -61,9 +65,11 @@ const { addHiringActivityHandler, loadHiringActivitiesHandler } =
 hooks.deregister()
 
 const scope = { workspaceSlug: 'a', applicationId: 'app' }
-const read = (workspaceSlug = 'a') => loadHiringActivitiesHandler({ ...scope, workspaceSlug })
-const write = (kind, values = {}) =>
-  addHiringActivityHandler({
+function read(workspaceSlug = 'a') {
+  return loadHiringActivitiesHandler({ ...scope, workspaceSlug })
+}
+function write(kind, values = {}) {
+  return addHiringActivityHandler({
     ...scope,
     details: 'Example',
     score: 0,
@@ -72,14 +78,15 @@ const write = (kind, values = {}) =>
     kind,
     ...values
   })
+}
 
 await assert.rejects(write('note', { workspaceSlug: 'b' }), /unavailable/)
 await assert.rejects(write('note', { details: ' ' }), /details/)
 await assert.rejects(write('interview', { scheduledAt: 'bad' }), /time/)
 await assert.rejects(write('offer', { offerStatus: 'bad' }), /status/)
-for (const score of [0, 2.5, 6]) {
-  await assert.rejects(write('feedback', { score }), /score/)
-}
+await assert.rejects(write('feedback', { score: 0 }), /score/)
+await assert.rejects(write('feedback', { score: 2.5 }), /score/)
+await assert.rejects(write('feedback', { score: 6 }), /score/)
 await assert.rejects(write('handoff'), /unavailable/)
 assert.deepEqual(await read(), [])
 
@@ -93,9 +100,10 @@ await write('handoff', { details: '' })
 await assert.rejects(write('handoff'), /already recorded/)
 assert.deepEqual(await read('b'), [])
 const rows = await read()
-assert.deepEqual(rows.map((row) => row.kind), [
-  'handoff', 'offer', 'feedback', 'interview', 'note'
-])
+assert.deepEqual(
+  rows.map((row) => row.kind),
+  ['handoff', 'offer', 'feedback', 'interview', 'note']
+)
 assert.equal(rows[1].offerStatus, 'accepted')
 assert.equal(rows[2].score, 5)
 assert.equal(rows[3].scheduledAt, scheduledAt)

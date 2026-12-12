@@ -25,6 +25,7 @@ import { Schema } from 'effect'
 import {
   customType,
   foreignKey,
+  primaryKey,
   index,
   integer,
   sqliteTable,
@@ -1341,7 +1342,6 @@ export const assistantSessionAuthority = sqliteTable(
   (table) => [index('assistant_session_authority_user_idx').on(table.userId)]
 )
 
-
 // Recruitment ATS v0.1 tables. All user-facing records carry a workspace_id.
 // Composite foreign keys on application links enforce tenant-safe relationships
 // even if a future application handler accidentally uses a foreign tenant id.
@@ -1360,8 +1360,14 @@ export const recruitmentJobs = sqliteTable(
     updatedAt: text('updated_at').notNull()
   },
   (table) => [
-    uniqueIndex('recruitment_jobs_workspace_id_id_uidx').on(table.workspaceId, table.id),
-    index('recruitment_jobs_workspace_created_idx').on(table.workspaceId, table.createdAt),
+    uniqueIndex('recruitment_jobs_workspace_id_id_uidx').on(
+      table.workspaceId,
+      table.id
+    ),
+    index('recruitment_jobs_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    ),
     index('recruitment_jobs_workspace_status_idx').on(table.workspaceId, table.status)
   ]
 )
@@ -1377,10 +1383,20 @@ export const recruitmentCandidates = sqliteTable(
     createdAt: isoCreatedAt()
   },
   (table) => [
-    uniqueIndex('recruitment_candidates_workspace_id_id_uidx').on(table.workspaceId, table.id),
-    uniqueIndex('recruitment_candidates_workspace_email_uidx').on(table.workspaceId, table.email).where(sql`email <> ''`),
-    uniqueIndex('recruitment_candidates_workspace_phone_name_uidx').on(table.workspaceId, table.phone, table.fullName).where(sql`phone <> ''`),
-    index('recruitment_candidates_workspace_created_idx').on(table.workspaceId, table.createdAt)
+    uniqueIndex('recruitment_candidates_workspace_id_id_uidx').on(
+      table.workspaceId,
+      table.id
+    ),
+    uniqueIndex('recruitment_candidates_workspace_email_uidx')
+      .on(table.workspaceId, table.email)
+      .where(sql`email <> ''`),
+    uniqueIndex('recruitment_candidates_workspace_phone_name_uidx')
+      .on(table.workspaceId, table.phone, table.fullName)
+      .where(sql`phone <> ''`),
+    index('recruitment_candidates_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    )
   ]
 )
 
@@ -1401,7 +1417,10 @@ export const recruitmentApplications = sqliteTable(
     updatedAt: text('updated_at').notNull()
   },
   (table) => [
-    uniqueIndex('recruitment_applications_workspace_id_id_uidx').on(table.workspaceId, table.id),
+    uniqueIndex('recruitment_applications_workspace_id_id_uidx').on(
+      table.workspaceId,
+      table.id
+    ),
     foreignKey({
       name: 'recruitment_applications_workspace_job_fk',
       columns: [table.workspaceId, table.jobId],
@@ -1412,12 +1431,30 @@ export const recruitmentApplications = sqliteTable(
       columns: [table.workspaceId, table.candidateId],
       foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
     }).onDelete('cascade'),
-    uniqueIndex('recruitment_applications_workspace_job_candidate_uidx').on(table.workspaceId, table.jobId, table.candidateId),
-    uniqueIndex('recruitment_applications_workspace_submission_uidx').on(table.workspaceId, table.submissionKey).where(sql`submission_key IS NOT NULL`),
-    index('recruitment_applications_workspace_stage_idx').on(table.workspaceId, table.stage),
-    index('recruitment_applications_workspace_created_idx').on(table.workspaceId, table.createdAt),
-    index('recruitment_applications_workspace_job_idx').on(table.workspaceId, table.jobId),
-    index('recruitment_applications_workspace_candidate_idx').on(table.workspaceId, table.candidateId)
+    uniqueIndex('recruitment_applications_workspace_job_candidate_uidx').on(
+      table.workspaceId,
+      table.jobId,
+      table.candidateId
+    ),
+    uniqueIndex('recruitment_applications_workspace_submission_uidx')
+      .on(table.workspaceId, table.submissionKey)
+      .where(sql`submission_key IS NOT NULL`),
+    index('recruitment_applications_workspace_stage_idx').on(
+      table.workspaceId,
+      table.stage
+    ),
+    index('recruitment_applications_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    ),
+    index('recruitment_applications_workspace_job_idx').on(
+      table.workspaceId,
+      table.jobId
+    ),
+    index('recruitment_applications_workspace_candidate_idx').on(
+      table.workspaceId,
+      table.candidateId
+    )
   ]
 )
 
@@ -1450,19 +1487,18 @@ export const recruitmentStageHistory = sqliteTable(
       foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
     }).onDelete('cascade'),
     index('recruitment_stage_history_workspace_application_idx').on(
-      table.workspaceId, table.applicationId, table.createdAt
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
     )
   ]
 )
 
-export const recruitmentApplyRateLimits = sqliteTable(
-  'recruitment_apply_rate_limits',
-  {
-    key: text('key').primaryKey(),
-    hits: integer('hits').notNull().default(0),
-    expiresAt: integer('expires_at').notNull()
-  }
-)
+export const recruitmentApplyRateLimits = sqliteTable('recruitment_apply_rate_limits', {
+  key: text('key').primaryKey(),
+  hits: integer('hits').notNull().default(0),
+  expiresAt: integer('expires_at').notNull()
+})
 
 export const recruitmentHiringActivities = sqliteTable(
   'recruitment_hiring_activities',
@@ -1492,5 +1528,91 @@ export const recruitmentHiringActivities = sqliteTable(
     uniqueIndex('recruitment_hiring_handoff_uidx')
       .on(table.workspaceId, table.applicationId)
       .where(sql`kind = 'handoff'`)
+  ]
+)
+
+export const recruitmentAccess = sqliteTable(
+  'recruitment_access',
+  {
+    memberId: text('member_id')
+      .primaryKey()
+      .references(() => workspaceMembers.id, { onDelete: 'cascade' }),
+    workspaceId: workspaceRef(),
+    permission: text('permission', {
+      enum: ['recruiter', 'manager', 'interviewer']
+    }).notNull(),
+    jobId: text('job_id')
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade')
+  ]
+)
+
+export const recruitmentCvs = sqliteTable(
+  'recruitment_cvs',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    applicationId: text('application_id').notNull(),
+    objectKey: text('object_key').notNull().unique(),
+    bytes: integer('bytes').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.applicationId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('restrict')
+  ]
+)
+
+export const recruitmentOfferLinks = sqliteTable(
+  'recruitment_offer_links',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    applicationId: text('application_id').notNull(),
+    activityId: text('activity_id')
+      .notNull()
+      .references(() => recruitmentHiringActivities.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: text('expires_at').notNull(),
+    issuedBy: text('issued_by').notNull()
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.applicationId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_offer_activity_idx').on(t.activityId)
+  ]
+)
+
+export const hrEmployees = sqliteTable(
+  'hr_employees',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    candidateId: text('candidate_id').notNull(),
+    fullName: text('full_name').notNull(),
+    email: text('email').notNull(),
+    phone: text('phone').notNull(),
+    title: text('title').notNull(),
+    department: text('department').notNull(),
+    startDate: text('start_date').notNull(),
+    approvedBy: text('approved_by').notNull(),
+    createdAt: isoCreatedAt(),
+    documents: integer('documents').notNull().default(0),
+    access: integer('access').notNull().default(0),
+    orientation: integer('orientation').notNull().default(0)
+  },
+  (t) => [
+    uniqueIndex('hr_employees_application_uidx').on(t.workspaceId, t.applicationId),
+    uniqueIndex('hr_employees_candidate_uidx').on(t.workspaceId, t.candidateId),
+    index('hr_employees_start_idx').on(t.workspaceId, t.startDate, t.id)
   ]
 )

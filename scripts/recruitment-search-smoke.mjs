@@ -1,4 +1,4 @@
-// Run: node tools/recruitment-search-smoke.mjs
+// Run: node scripts/recruitment-search-smoke.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
@@ -32,10 +32,12 @@ const handler = readFileSync(
 const sql = [...handler.matchAll(/\.prepare\(\s*`(SELECT [ja]\.id,[^`]+)`/g)]
 const jobs = db.prepare(sql[0][1])
 const apps = db.prepare(sql[1][1])
-const readJobs = (offset, term = '', status = 'all') =>
-  jobs.all('a', status, status, term, 41, offset)
-const readApps = (offset, term = '', stage = 'all') =>
-  apps.all('a', stage, stage, stage, '2025', term, 41, offset)
+function readJobs(offset, term = '', status = 'all') {
+  return jobs.all('a', status, status, term, 41, offset)
+}
+function readApps(offset, term = '', stage = 'all') {
+  return apps.all('a', stage, stage, stage, '2025', term, 41, offset)
+}
 for (const read of [readJobs, readApps]) {
   const ids = []
   for (let i = 0; i < 8; i++) {
@@ -53,6 +55,6 @@ assert.equal(readJobs(0, 'engineer', 'draft').length, 0)
 assert.equal(readApps(0, 'أحمد', 'stale')[0].id, '000')
 assert.equal(readApps(0, 'أحمد', 'interview').length, 0)
 db.exec("UPDATE recruitment_jobs SET status='published' WHERE workspace_id='a'")
-assert.equal(readJobs(0,'Engineer')[0].public_page, 6)
+assert.equal(readJobs(0, 'Engineer')[0].public_page, 6)
 db.close()
 console.log('PASS recruitment search, filters and pagination')

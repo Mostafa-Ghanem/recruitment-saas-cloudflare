@@ -127,9 +127,11 @@ for (const target of ['interview', 'offer']) {
   db.exec('COMMIT')
 }
 assert.deepEqual(
-  db.prepare('SELECT from_stage,to_stage FROM recruitment_stage_history').all()
-    .map(({from_stage,to_stage}) => [from_stage,to_stage]),
-  [['new','interview']]
+  db
+    .prepare('SELECT from_stage,to_stage FROM recruitment_stage_history')
+    .all()
+    .map(({ from_stage, to_stage }) => [from_stage, to_stage]),
+  [['new', 'interview']]
 )
 db.exec("DELETE FROM recruitment_stage_history WHERE id='interview'")
 assert.equal(

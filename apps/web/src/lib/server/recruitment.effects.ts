@@ -4,7 +4,7 @@ import { Effect } from 'effect'
 import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
 import { runWorkspaceCapabilities } from '../capabilities'
 import { requireRequestSession } from './auth'
-import { requireWorkspacePermission } from './authorize'
+import { requireWorkspaceAccess, requireWorkspacePermission } from './authorize'
 import {
   type RecruitmentApplication,
   type RecruitmentJob,
@@ -16,7 +16,7 @@ import {
  * Uses the existing Better Auth session, membership and suspension checks
  * BEFORE touching D1. Every statement is scoped to the resolved workspace.id;
  * the client-provided slug is never trusted as a database tenant key.
- * This first slice deliberately permits only owner/admin (organization:update).
+ * Administration is the default. Delegated access is checked on every request.
  */
 const STAGES = new Set([
   'new',
@@ -39,7 +39,11 @@ function clean(value: string, max: number): string {
   return normalized
 }
 
-export async function authorizedWorkspace(slug: string): Promise<{
+export async function authorizedWorkspace(
+  slug: string,
+  action: 'admin' | 'entry' | 'recruit' = 'admin'
+): Promise<{
+  permission: 'admin' | 'recruiter' | 'interviewer' | 'manager' | 'none'
   workspaceId: string
   role: 'owner' | 'admin' | 'member'
   db: D1Database
@@ -52,8 +56,12 @@ export async function authorizedWorkspace(slug: string): Promise<{
   const result = await runWorkspaceCapabilities(
     slug,
     Effect.gen(function* () {
-      yield* requireWorkspacePermission({ organization: ['update'] })
       const ctx = yield* WorkspaceContext
+      if (ctx.actor?.role === 'member' && !ctx.actor.banned && action !== 'admin') {
+        yield* requireWorkspaceAccess('product')
+      } else {
+        yield* requireWorkspacePermission({ organization: ['update'] })
+      }
       const rawRole = ctx.actor?.role
       const role: 'owner' | 'admin' | 'member' =
         rawRole === 'owner' || rawRole === 'admin' ? rawRole : 'member'
@@ -61,7 +69,20 @@ export async function authorizedWorkspace(slug: string): Promise<{
     }),
     { userId: session.user.id }
   )
-  return { ...result, actorUserId: session.user.id, db: env.DB }
+  const base = { ...result, actorUserId: session.user.id, db: env.DB }
+  if (result.role !== 'member') {
+    return { ...base, permission: 'admin' }
+  }
+  const assignment = await env.DB.prepare(`SELECT r.permission FROM recruitment_access r
+    JOIN workspace_members m ON m.id=r.member_id AND m.workspaceId=r.workspace_id
+    WHERE m.workspaceId=? AND m.userId=? AND m.role='member'`)
+    .bind(result.workspaceId, session.user.id)
+    .first<{ permission: 'recruiter' | 'manager' | 'interviewer' }>()
+  const permission = assignment?.permission ?? 'none'
+  if (action === 'admin' || (action === 'recruit' && permission !== 'recruiter')) {
+    throw new Error('Recruitment access required')
+  }
+  return { ...base, permission }
 }
 
 export async function loadRecruitmentHandler(input: {
@@ -77,12 +98,15 @@ export async function loadRecruitmentHandler(input: {
   const status = input.status ?? 'all'
   const pageSize = 40
   function offset(page = 0) {
-    if (!Number.isSafeInteger(page) || page < 0 || page > 1000000) {
+    if (!Number.isSafeInteger(page) || page < 0 || page > 1_000_000) {
       throw new Error('Invalid page')
     }
     return page * pageSize
   }
-  const { workspaceId, role, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, role, db } = await authorizedWorkspace(
+    input.workspaceSlug,
+    'recruit'
+  )
   const staleBefore = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
   type CountRow = {
     jobs_count: number
@@ -108,7 +132,7 @@ export async function loadRecruitmentHandler(input: {
       AND (?='all' OR j.status=?)
       AND instr(lower(j.title || ' ' || j.department || ' ' || j.location),lower(?))>0
       ORDER BY j.created_at DESC,j.id DESC LIMIT ? OFFSET ?`)
-      .bind(workspaceId,status,status,search,pageSize+1,offset(input.jobPage))
+      .bind(workspaceId, status, status, search, pageSize + 1, offset(input.jobPage))
       .all<RecruitmentJob>(),
     db
       .prepare(`SELECT a.id,a.candidate_id,c.full_name,c.email,c.phone,
@@ -120,7 +144,16 @@ export async function loadRecruitmentHandler(input: {
       AND (?='all' OR a.stage=? OR (?='stale' AND a.stage='new' AND a.created_at<?))
       AND instr(lower(c.full_name || ' ' || c.phone || ' ' || c.email || ' ' || j.title),lower(?))>0
       ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`)
-      .bind(workspaceId,stage,stage,stage,staleBefore,search,pageSize+1,offset(input.applicantPage))
+      .bind(
+        workspaceId,
+        stage,
+        stage,
+        stage,
+        staleBefore,
+        search,
+        pageSize + 1,
+        offset(input.applicantPage)
+      )
       .all<RecruitmentApplication>(),
     db
       .prepare(`SELECT
@@ -150,10 +183,10 @@ export async function loadRecruitmentHandler(input: {
   const jobs = jobResult.results
   const applications = applicationResult.results
   return {
-    jobs: jobs.slice(0,pageSize),
-    applications: applications.slice(0,pageSize),
-    moreJobs: jobs.length>pageSize,
-    moreApplications: applications.length>pageSize,
+    jobs: jobs.slice(0, pageSize),
+    applications: applications.slice(0, pageSize),
+    moreJobs: jobs.length > pageSize,
+    moreApplications: applications.length > pageSize,
     viewer: { role },
     staleBefore,
     settings: {
@@ -182,7 +215,7 @@ export async function createRecruitmentJobHandler(input: {
   description: string
   employmentType: string
 }): Promise<{ id: string }> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const title = clean(input.title, 150)
   const department = clean(input.department, 100)
   const location = clean(input.location, 100)
@@ -220,7 +253,7 @@ export async function editRecruitmentJobHandler(input: {
   description: string
   employmentType: string
 }): Promise<void> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const title = clean(input.title, 150)
   if (title.length < 3 || !EMPLOYMENT_TYPES.has(input.employmentType)) {
     throw new Error('Validation: job title or employment type is invalid')
@@ -250,7 +283,7 @@ export async function updateRecruitmentJobStatusHandler(input: {
   jobId: string
   status: string
 }): Promise<void> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   if (!STATUSES.has(input.status)) {
     throw new Error('Validation: unsupported job status')
   }
@@ -285,7 +318,7 @@ export async function addRecruitmentCandidateHandler(input: {
   email: string
   phone: string
 }): Promise<{ alreadyExists: boolean }> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const fullName = clean(input.fullName, 150)
   const email = clean(input.email, 250).toLowerCase()
   const phone = clean(input.phone, 40).replaceAll(/[\s().-]/g, '')
@@ -371,7 +404,8 @@ export async function moveRecruitmentApplicationHandler(input: {
   stage: string
 }): Promise<void> {
   const { workspaceId, actorUserId, db } = await authorizedWorkspace(
-    input.workspaceSlug
+    input.workspaceSlug,
+    'recruit'
   )
   if (!STAGES.has(input.stage)) {
     throw new Error('Validation: unsupported recruitment stage')
@@ -467,7 +501,7 @@ export async function loadRecruitmentApplicationHistoryHandler(input: {
   workspaceSlug: string
   applicationId: string
 }): Promise<Array<RecruitmentStageEvent>> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const app = await db
     .prepare(
       'SELECT id FROM recruitment_applications WHERE workspace_id=? AND id=? LIMIT 1'

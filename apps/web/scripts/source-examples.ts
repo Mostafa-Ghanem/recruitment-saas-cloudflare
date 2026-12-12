@@ -62,7 +62,7 @@ export function remarkSourceExamples({ root }: { root: string }) {
           fail('empty excerpt')
         }
         const lines = content.replaceAll('\r\n', '\n').split('\n')
-        const selection = excerpt.split('\n')
+        const selection = excerpt.replaceAll('\r\n', '\n').split('\n')
         const matches = lines.flatMap((_, index) =>
           selection.every((line, offset) => lines[index + offset] === line)
             ? [index]

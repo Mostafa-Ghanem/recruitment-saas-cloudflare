@@ -55,7 +55,7 @@ export function requireWorkspacePermission(
 }
 
 /** Recovery retains normal RBAC; SSO repair during suspension is owner-only. */
-function requireWorkspaceAccess(operation: WorkspaceSuspensionOperation) {
+export function requireWorkspaceAccess(operation: WorkspaceSuspensionOperation) {
   return Effect.gen(function* () {
     const ctx = yield* WorkspaceContext
     const suspension = yield* WorkspaceSuspensionService
