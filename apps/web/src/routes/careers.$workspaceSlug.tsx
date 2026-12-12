@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   BriefcaseBusinessIcon,
@@ -10,9 +10,27 @@ import {
 import { publicCareersServerFn } from '@/lib/server/public-careers'
 import { PublicApplicationForm } from '@/components/recruitment/public-application-form'
 
+const trackingKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as const
+type CareersSearch = { page?: number } & Partial<Record<(typeof trackingKeys)[number], string>>
+
 export const Route = createFileRoute('/careers/$workspaceSlug')({
-  loader: ({ params }) =>
-    publicCareersServerFn({ data: { workspaceSlug: params.workspaceSlug } }),
+  validateSearch: (search): CareersSearch => {
+    const page = search.page
+    const result: CareersSearch = {}
+    if (typeof page === 'number' && Number.isSafeInteger(page) && page > 1) {
+      result.page = page
+    }
+    for (const key of trackingKeys) {
+      const value = search[key]
+      if (typeof value === 'string' || typeof value === 'number') {
+        result[key] = String(value).slice(0, 200)
+      }
+    }
+    return result
+  },
+  loaderDeps: ({ search }) => ({ page: search.page ?? 1 }),
+  loader: ({ params, deps }) =>
+    publicCareersServerFn({ data: { workspaceSlug: params.workspaceSlug, page: deps.page } }),
   component: CareersRoute,
   head: ({ loaderData }) => ({
     meta: [
@@ -86,7 +104,7 @@ function CareersRoute() {
             {ar ? 'الوظائف المتاحة' : 'Open positions'}
           </h2>
           <span className="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground">
-            {data.jobs.length}
+            {data.totalJobs}
           </span>
         </div>
         {data.jobs.length ? (
@@ -170,6 +188,38 @@ function CareersRoute() {
                 : 'Check back for new opportunities.'}
             </p>
           </div>
+        )}
+        {data.pageCount > 1 && (
+          <nav
+            aria-label={ar ? 'صفحات الوظائف' : 'Job pages'}
+            className="mt-8 flex flex-wrap items-center justify-center gap-4 text-sm"
+          >
+            {data.page > 1 && (
+              <Link
+                to="/careers/$workspaceSlug"
+                params={{ workspaceSlug: data.slug }}
+                search={(previous) => ({ ...previous, page: data.page - 1 })}
+                className="rounded-xl border border-border px-4 py-3 hover:bg-muted"
+              >
+                {ar ? 'السابق' : 'Previous'}
+              </Link>
+            )}
+            <span aria-current="page">
+              {ar
+                ? `صفحة ${data.page} من ${data.pageCount}`
+                : `Page ${data.page} of ${data.pageCount}`}
+            </span>
+            {data.page < data.pageCount && (
+              <Link
+                to="/careers/$workspaceSlug"
+                params={{ workspaceSlug: data.slug }}
+                search={(previous) => ({ ...previous, page: data.page + 1 })}
+                className="rounded-xl border border-border px-4 py-3 hover:bg-muted"
+              >
+                {ar ? 'التالي' : 'Next'}
+              </Link>
+            )}
+          </nav>
         )}
       </div>
     </main>

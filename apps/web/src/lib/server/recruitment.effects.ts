@@ -39,7 +39,7 @@ function clean(value: string, max: number): string {
   return normalized
 }
 
-async function authorizedWorkspace(slug: string): Promise<{
+export async function authorizedWorkspace(slug: string): Promise<{
   workspaceId: string
   role: 'owner' | 'admin' | 'member'
   db: D1Database
@@ -66,7 +66,22 @@ async function authorizedWorkspace(slug: string): Promise<{
 
 export async function loadRecruitmentHandler(input: {
   workspaceSlug: string
+  search?: string | undefined
+  status?: string | undefined
+  stage?: string | undefined
+  jobPage?: number | undefined
+  applicantPage?: number | undefined
 }): Promise<RecruitmentOverview> {
+  const search = clean(input.search ?? '', 150)
+  const stage = input.stage ?? 'all'
+  const status = input.status ?? 'all'
+  const pageSize = 40
+  function offset(page = 0) {
+    if (!Number.isSafeInteger(page) || page < 0 || page > 1000000) {
+      throw new Error('Invalid page')
+    }
+    return page * pageSize
+  }
   const { workspaceId, role, db } = await authorizedWorkspace(input.workspaceSlug)
   const staleBefore = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
   type CountRow = {
@@ -82,11 +97,18 @@ export async function loadRecruitmentHandler(input: {
     db
       .prepare(`SELECT j.id,j.title,j.department,j.location,j.employment_type,j.description,
       j.status,j.created_at,j.updated_at,
+      CASE WHEN j.status='published' THEN 1 + (
+        SELECT COUNT(*) / 60 FROM recruitment_jobs newer
+        WHERE newer.workspace_id=j.workspace_id AND newer.status='published'
+        AND (newer.created_at,newer.id) > (j.created_at,j.id)
+      ) ELSE 1 END AS public_page,
       (SELECT COUNT(*) FROM recruitment_applications a
         WHERE a.workspace_id=j.workspace_id AND a.job_id=j.id) AS application_count
       FROM recruitment_jobs j WHERE j.workspace_id=?
-      ORDER BY j.created_at DESC,j.id DESC LIMIT 150`)
-      .bind(workspaceId)
+      AND (?='all' OR j.status=?)
+      AND instr(lower(j.title || ' ' || j.department || ' ' || j.location),lower(?))>0
+      ORDER BY j.created_at DESC,j.id DESC LIMIT ? OFFSET ?`)
+      .bind(workspaceId,status,status,search,pageSize+1,offset(input.jobPage))
       .all<RecruitmentJob>(),
     db
       .prepare(`SELECT a.id,a.candidate_id,c.full_name,c.email,c.phone,
@@ -94,8 +116,11 @@ export async function loadRecruitmentHandler(input: {
       FROM recruitment_applications a
       JOIN recruitment_candidates c ON c.id=a.candidate_id AND c.workspace_id=a.workspace_id
       JOIN recruitment_jobs j ON j.id=a.job_id AND j.workspace_id=a.workspace_id
-      WHERE a.workspace_id=? ORDER BY a.created_at DESC,a.id DESC LIMIT 250`)
-      .bind(workspaceId)
+      WHERE a.workspace_id=?
+      AND (?='all' OR a.stage=? OR (?='stale' AND a.stage='new' AND a.created_at<?))
+      AND instr(lower(c.full_name || ' ' || c.phone || ' ' || c.email || ' ' || j.title),lower(?))>0
+      ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`)
+      .bind(workspaceId,stage,stage,stage,staleBefore,search,pageSize+1,offset(input.applicantPage))
       .all<RecruitmentApplication>(),
     db
       .prepare(`SELECT
@@ -125,8 +150,10 @@ export async function loadRecruitmentHandler(input: {
   const jobs = jobResult.results
   const applications = applicationResult.results
   return {
-    jobs,
-    applications,
+    jobs: jobs.slice(0,pageSize),
+    applications: applications.slice(0,pageSize),
+    moreJobs: jobs.length>pageSize,
+    moreApplications: applications.length>pageSize,
     viewer: { role },
     staleBefore,
     settings: {
@@ -374,7 +401,7 @@ export async function moveRecruitmentApplicationHandler(input: {
     db
       .prepare(`INSERT INTO recruitment_stage_history
       (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at)
-      SELECT ?,workspace_id,id,stage,?,?,? FROM recruitment_applications
+      SELECT ?,workspace_id,id,?,?,?,? FROM recruitment_applications
       WHERE workspace_id=? AND id=? AND stage=? AND changes()=1`)
       .bind(
         crypto.randomUUID(),

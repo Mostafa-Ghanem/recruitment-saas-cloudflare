@@ -1,4 +1,24 @@
-# HireFlow ATS — implementation status (2026-11-02)
+# HireFlow ATS — implementation status
+
+## 2026-12-12 development update
+
+The dashboard now searches and pages jobs and applications on the server. Public vacancies have pagination. The stage audit now captures the previous stage correctly. The source report groups applications and current outcomes by UTM source and campaign.
+
+Apply the `20261212180000_recruitment_hiring_activities` migration in an isolated test database before using the activity panel. Recruiters can record notes, interview times, ratings and offer decisions, then record one internal HR handoff per hired application. These entries do not send invitations, deliver offers or create employee records.
+
+Run the local SQLite checks from the repository root with Node 24 or later.
+
+```sh
+node tools/recruitment-db-smoke.mjs
+node tools/recruitment-search-smoke.mjs
+node tools/recruitment-hiring-smoke.mjs
+node scripts/public-careers-smoke.mjs
+node scripts/recruitment-sources-smoke.mjs
+```
+
+Verify the complete flow separately in an authenticated browser against staging D1 with synthetic data. Private CV storage, dedicated hiring roles and privacy operations remain release requirements. Keep real applicant intake disabled.
+
+## Historical baseline (2026-11-02)
 
 **Branch:** `develop/recruitment-saas` — **Draft PR #1**. Full SaaS app is **NOT** deployed or ready for production PII.
 

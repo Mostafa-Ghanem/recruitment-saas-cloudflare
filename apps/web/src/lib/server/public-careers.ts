@@ -14,11 +14,18 @@ export type PublicRecruitmentJob = {
 export type PublicCareersData = {
   company: string
   slug: string
+  totalJobs: number
+  page: number
+  pageCount: number
   jobs: Array<PublicRecruitmentJob>
   applicationConfig: { enabled: boolean; siteKey: string; privacyPolicyUrl: string }
 }
 
-const CareersInput = Schema.Struct({ workspaceSlug: Schema.NonEmptyString })
+const CareersInput = Schema.Struct({
+  workspaceSlug: Schema.NonEmptyString,
+  page: Schema.Int.check(Schema.isGreaterThan(0))
+})
+export type PublicCareersInput = typeof CareersInput.Type
 
 export const publicCareersServerFn = createServerFn({ method: 'GET' })
   .validator(Schema.decodeUnknownSync(CareersInput))

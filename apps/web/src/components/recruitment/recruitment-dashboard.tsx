@@ -1,3 +1,6 @@
+import { RecruitmentSources } from './recruitment-sources'
+import { HiringPanel } from './hiring-panel'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -27,6 +30,7 @@ import {
   updateRecruitmentJobStatusServerFn,
   saveRecruitmentApplicationSettingsServerFn,
   loadRecruitmentApplicationHistoryServerFn,
+  loadRecruitmentServerFn,
   type RecruitmentStageEvent,
   type RecruitmentOverview
 } from '@/lib/server/recruitment'
@@ -259,10 +263,12 @@ const historyDateEn = new Intl.DateTimeFormat('en', {
 // oxlint-disable-next-line react-doctor/no-giant-component -- P0 coordinator: split job, candidate and settings panels into separate modules before general availability.
 export function RecruitmentDashboard({
   workspaceSlug,
+  actorId,
   data,
   systemRole
 }: {
   workspaceSlug: string
+  actorId: string
   data: RecruitmentOverview
   systemRole?: string | null
 }) {
@@ -296,26 +302,32 @@ export function RecruitmentDashboard({
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
-  const filteredJobs = data.jobs.filter(
-    (item) =>
-      (filter === 'all' || item.status === filter) &&
-      [item.title, item.department, item.location]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase())
-  )
-  const filteredApplications = data.applications.filter(
-    (item) =>
-      (candidateStage === 'all' ||
-        item.stage === candidateStage ||
-        (candidateStage === 'stale' &&
-          item.stage === 'new' &&
-          item.created_at < data.staleBefore)) &&
-      [item.full_name, item.phone, item.email, item.job_title]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase())
-  )
+  const [page, setPage] = useState(0)
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 280)
+    return () => clearTimeout(timer)
+  }, [search])
+  const jobsTab = tab === 'jobs'
+  const activeFilter = jobsTab ? filter : candidateStage
+  const browsing = page > 0 || term !== '' || activeFilter !== 'all'
+  const results = useQuery({
+    queryKey: ['recruitment-browser', actorId, workspaceSlug, tab, page, term, activeFilter],
+    enabled: browsing,
+    retry:false,
+    gcTime:0,
+    queryFn: () => loadRecruitmentServerFn({data:{
+      workspaceSlug,search:term,
+      status:jobsTab ? filter : 'all',
+      stage:jobsTab ? 'all' : candidateStage,
+      jobPage: jobsTab ? page : 0,
+      applicantPage: jobsTab ? 0 : page
+    }})
+  })
+  const visible = browsing ? results.data : data
+  const filteredJobs = visible?.jobs ?? []
+  const filteredApplications = visible?.applications ?? []
+  const hasMore = jobsTab ? visible?.moreJobs : visible?.moreApplications
 
   async function act<Result>(
     action: () => Promise<Result>,
@@ -329,6 +341,7 @@ export function RecruitmentDashboard({
     try {
       const result = await action()
       await router.invalidate()
+      if (browsing) await results.refetch()
       setHistoryItems({})
       setNotice(getNotice ? getNotice(result) : t.saved)
       if (close) {
@@ -373,14 +386,14 @@ export function RecruitmentDashboard({
     }
   }
 
-  function openDialog(type: Exclude<Dialog, null>) {
+  function openDialog(type: Exclude<Dialog, null>, selectedJobId?:string) {
     setError('')
     if (type === 'job') {
       setEditingJobId(null)
       setJob(initialJob)
     }
     if (type === 'candidate') {
-      setCandidate({ ...initialCandidate, jobId: data.jobs[0]?.id ?? '' })
+      setCandidate({ ...initialCandidate, jobId: selectedJobId ?? data.jobs[0]?.id ?? '' })
     }
     setDialog(type)
   }
@@ -425,7 +438,7 @@ export function RecruitmentDashboard({
     shortlisted: t.shortlisted,
     interview: t.interview,
     offer: t.offer,
-    hired: t.hired
+    rejected:t.rejected, withdrawn:t.withdrawn, hired: t.hired
   }
   const historyLoadingText = lang === 'ar' ? 'جاري التحميل…' : 'Loading…'
   const historyEmptyText = lang === 'ar' ? 'لا يوجد سجل سابق.' : 'No events recorded.'
@@ -547,6 +560,7 @@ export function RecruitmentDashboard({
                 onClick={() => {
                   setTab('candidates')
                   setCandidateStage(item.stage)
+                  setPage(0)
                   setSearch('')
                 }}
               >
@@ -602,6 +616,7 @@ export function RecruitmentDashboard({
                 )}
                 onClick={() => {
                   setTab('jobs')
+                  setPage(0)
                   setSearch('')
                 }}
               >
@@ -619,6 +634,7 @@ export function RecruitmentDashboard({
                 )}
                 onClick={() => {
                   setTab('candidates')
+                  setPage(0)
                   setSearch('')
                 }}
               >
@@ -635,19 +651,19 @@ export function RecruitmentDashboard({
                 name="recruitment-search"
                 className={cn(field, 'ps-10')}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                maxLength={150} onChange={(e) => {setPage(0);setSearch(e.target.value)}}
                 placeholder={t.search}
               />
             </Label>
           </div>
-          {tab === 'jobs' ? (
+          {browsing && results.isError ? <p role="alert">{t.failed}</p> : browsing && results.isPending ? <p role="status">{historyLoadingText}</p> : tab === 'jobs' ? (
             <div className="p-4 sm:p-5">
               <div className="mb-4 flex flex-wrap gap-2">
                 {(['all', 'published', 'draft', 'closed'] as const).map((status) => (
                   <Button
                     key={status}
                     type="button"
-                    onClick={() => setFilter(status)}
+                    onClick={() => {setPage(0);setFilter(status)}}
                     aria-pressed={filter === status}
                     className={cn(
                       'rounded-full border px-3 py-1.5 text-xs font-medium',
@@ -711,11 +727,14 @@ export function RecruitmentDashboard({
                           >
                             {t.editJob}
                           </Button>
+                          {item.status !== 'closed' && <Button type="button" disabled={busy}
+                            className={cn(pill, 'min-h-9 px-3 text-xs')}
+                            onClick={() => openDialog('candidate',item.id)}>{t.addCandidate}</Button>}
                           {item.status === 'published' && (
                             <a
                               target="_blank"
                               rel="noopener noreferrer"
-                              href={`/careers/${encodeURIComponent(workspaceSlug)}#job-${encodeURIComponent(item.id)}`}
+                              href={`/careers/${encodeURIComponent(workspaceSlug)}?page=${item.public_page}#job-${encodeURIComponent(item.id)}`}
                               className={cn(pill, 'min-h-9 px-3 text-xs')}
                             >
                               {t.viewPublic} <ArrowUpRightIcon className="size-3.5" />
@@ -814,14 +833,14 @@ export function RecruitmentDashboard({
                     'shortlisted',
                     'interview',
                     'offer',
-                    'hired'
+                    'hired','rejected','withdrawn'
                   ] as const
                 ).map((stage) => (
                   <Button
                     key={stage}
                     type="button"
                     aria-pressed={candidateStage === stage}
-                    onClick={() => setCandidateStage(stage)}
+                    onClick={() => {setPage(0);setCandidateStage(stage)}}
                     className={cn(
                       'rounded-full border px-3 py-1.5 text-xs font-medium',
                       candidateStage === stage
@@ -942,6 +961,7 @@ export function RecruitmentDashboard({
                           </section>
                         )}
                       </div>
+                      <HiringPanel key={workspaceSlug+app.id} workspaceSlug={workspaceSlug} applicationId={app.id} ar={lang==='ar'} stage={app.stage}/>
                     </article>
                   ))}
                 </div>
@@ -966,7 +986,13 @@ export function RecruitmentDashboard({
               )}
             </div>
           )}
+          {(page>0 || hasMore) && <nav className="flex items-center justify-center gap-4 py-4" aria-label={lang==='ar'?'الصفحات':'Pages'}>
+            <Button disabled={!page} onClick={()=>setPage(page-1)}>{lang==='ar'?'السابق':'Previous'}</Button>
+            <span aria-live="polite">{page+1}</span>
+            <Button disabled={!hasMore} onClick={()=>setPage(page+1)}>{lang==='ar'?'التالي':'Next'}</Button>
+          </nav>}
         </div>
+        <RecruitmentSources workspaceSlug={workspaceSlug} ar={lang==='ar'} />
         <section
           className="rounded-2xl border border-border bg-card p-5 sm:p-6"
           aria-labelledby="apply-settings-title"
@@ -1224,7 +1250,7 @@ export function RecruitmentDashboard({
                   }
                 >
                   <option value="">{t.chooseJob}</option>
-                  {data.jobs.map((item) => (
+                  {[...new Map([...data.jobs,...filteredJobs].map(item=>[item.id,item] as const)).values()].map((item) => (
                     <option value={item.id} key={item.id}>
                       {item.title}
                     </option>

@@ -1463,3 +1463,34 @@ export const recruitmentApplyRateLimits = sqliteTable(
     expiresAt: integer('expires_at').notNull()
   }
 )
+
+export const recruitmentHiringActivities = sqliteTable(
+  'recruitment_hiring_activities',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    actorUserId: text('actor_user_id').notNull(),
+    kind: text('kind').notNull(),
+    details: text('details').notNull(),
+    scheduledAt: text('scheduled_at'),
+    score: integer('score'),
+    offerStatus: text('offer_status'),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_hiring_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_hiring_timeline_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    ),
+    uniqueIndex('recruitment_hiring_handoff_uidx')
+      .on(table.workspaceId, table.applicationId)
+      .where(sql`kind = 'handoff'`)
+  ]
+)

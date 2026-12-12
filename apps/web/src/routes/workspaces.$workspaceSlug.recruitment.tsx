@@ -25,5 +25,5 @@ function RecruitmentRoute() {
   const { workspaceSlug } = Route.useParams()
   const session = Route.useRouteContext().session
   const { data } = useSuspenseQuery(recruitmentQuery(session.user.id,workspaceSlug))
-  return <RecruitmentDashboard workspaceSlug={workspaceSlug} data={data} systemRole={session.user.role}/>
+  return <RecruitmentDashboard key={workspaceSlug} actorId={session.user.id} workspaceSlug={workspaceSlug} data={data} systemRole={session.user.role}/>
 }
