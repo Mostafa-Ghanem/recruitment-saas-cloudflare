@@ -1,5 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +18,9 @@ export function PendingHires({ workspaceSlug, ar }: Props) {
   const [employees, setEmployees] = useState(false)
   const [page, setPage] = useState(0)
   const client = useQueryClient()
+  // A second click can arrive before the mutation state re-renders. One
+  // approval per form submission keeps a duplicate from replacing success.
+  const approving = useRef(false)
   const key = ['pending-hires', workspaceSlug, id]
   const queue = useQuery({
     queryKey: [...key, employees, page],
@@ -161,13 +164,20 @@ export function PendingHires({ workspaceSlug, ar }: Props) {
                   onSubmit={(e) => {
                     e.preventDefault()
                     const startDate = new FormData(e.currentTarget).get('startDate')
-                    if (!startDate || startDate instanceof File) {
+                    if (!startDate || startDate instanceof File || approving.current) {
                       return
                     }
-                    save.mutate(() =>
-                      approveHire({
-                        data: { workspaceSlug, applicationId: row.id, startDate }
-                      })
+                    approving.current = true
+                    save.mutate(
+                      () =>
+                        approveHire({
+                          data: { workspaceSlug, applicationId: row.id, startDate }
+                        }),
+                      {
+                        onSettled: () => {
+                          approving.current = false
+                        }
+                      }
                     )
                   }}
                 >

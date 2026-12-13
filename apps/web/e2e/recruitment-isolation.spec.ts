@@ -1,21 +1,12 @@
-/* oxlint-disable effect/noNodeBuiltinImport -- Playwright owns synthetic rows in the local D1 fixture. */
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { expect, test, type Page } from '@playwright/test'
-import { localD1Directory } from '../src/lib/local-d1-state'
+import { expect, test } from '@playwright/test'
 import {
-  demoPassword,
-  confirmPasswordForEnrollment,
-  addVirtualAuthenticator,
-  verifyWithPasskey
-} from './authentication'
-import { isolatedClientIp } from './test-isolation'
+  openLocalD1,
+  recruitmentRoute as route,
+  registerOwner,
+  removeSyntheticCompanies
+} from './recruitment-fixture'
 
-function route(slug: string) {
-  return `/workspaces/${slug}/recruitment`
-}
 test('recruitment isolates owners and rejects a stale interviewer submission', async ({
   page,
   browser,
@@ -23,12 +14,7 @@ test('recruitment isolates owners and rejects a stale interviewer submission', a
 }, testInfo) => {
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   const origin = baseURL
-  const filename = readdirSync(localD1Directory).find(
-    (name) => name.endsWith('.sqlite') && name !== 'metadata.sqlite'
-  )
-  assert(filename)
-  const db = new DatabaseSync(join(localD1Directory, filename))
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000')
+  const db = openLocalD1()
   const other = await browser.newContext({
     baseURL,
     viewport: { width: 390, height: 844 }
@@ -36,49 +22,12 @@ test('recruitment isolates owners and rejects a stale interviewer submission', a
   const mobile = await other.newPage()
   const a = `hf-${crypto.randomUUID()}`
   const b = `hf-${crypto.randomUUID()}`
-  async function register(client: Page, slug: string) {
-    const email = `${slug}@example.com`
-    const headers = {
-      origin,
-      'cf-connecting-ip': isolatedClientIp(testInfo.testId + slug)
-    }
-    const signup = await client.request.post('/api/auth/sign-up/email', {
-      headers,
-      data: { name: 'Synthetic reviewer', email, password: demoPassword }
-    })
-    await expect(signup).toBeOK()
-    const user = db.prepare('SELECT id FROM user WHERE email=?').get(email)
-    assert(user?.id)
-    db.prepare('INSERT INTO workspaces(id,name,slug) VALUES(?,?,?)').run(
-      slug,
-      slug,
-      slug
-    )
-    db.prepare(
-      "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'owner')"
-    ).run(slug, slug, user.id)
+  async function register(client: typeof page, slug: string) {
+    const id = await registerOwner(db, client, slug, testInfo, origin)
     db.prepare(
       "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
     ).run(slug, slug, `Vacancy ${slug}`)
-    await confirmPasswordForEnrollment(client)
-    await client
-      .getByRole('link', { name: 'Open account security', exact: true })
-      .click()
-    await client.waitForURL('**/account')
-    await client
-      .locator('header [data-slot="select-trigger"]:enabled')
-      .waitFor({ state: 'attached' })
-    await expect(client.getByText(/No passkeys yet/)).toBeVisible()
-    await addVirtualAuthenticator(client.context())
-    await client.getByLabel('Name a new passkey').fill('Recruitment fixture')
-    await client.getByRole('button', { name: 'Add passkey', exact: true }).click()
-    await expect(
-      client
-        .getByRole('region', { name: 'Passkeys' })
-        .getByRole('button', { name: /^Remove .*passkey$/i })
-    ).toBeVisible({ timeout: 15_000 })
-    await verifyWithPasskey(client, '/account')
-    return user.id
+    return id
   }
   function applicant(id: string, stage: string) {
     db.prepare(
@@ -140,14 +89,7 @@ test('recruitment isolates owners and rejects a stale interviewer submission', a
     await expect(mobile.getByRole('button', { name: 'Submit feedback' })).toHaveCount(0)
   } finally {
     await other.close()
-    db.prepare('DELETE FROM workspaces WHERE id IN (?,?)').run(a, b)
-    db.prepare(
-      'DELETE FROM audit_events WHERE actor_user_id IN (SELECT id FROM user WHERE email IN (?,?))'
-    ).run(`${a}@example.com`, `${b}@example.com`)
-    db.prepare('DELETE FROM user WHERE email IN (?,?)').run(
-      `${a}@example.com`,
-      `${b}@example.com`
-    )
+    removeSyntheticCompanies(db, [a, b])
     db.close()
   }
 })
