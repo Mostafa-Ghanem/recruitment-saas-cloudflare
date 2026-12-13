@@ -2,6 +2,7 @@ import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { RecruitmentToday } from './recruitment-today'
+import { CandidateProfile } from './candidate-profile'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { type TodayFilter } from '@/lib/server/recruitment-today'
 import { Label } from '@/components/ui/label'
@@ -180,6 +181,7 @@ export function ReviewQueue({
 }) {
   const [page, setPage] = useState(0)
   const [filter, setFilter] = useState<TodayFilter | null>(null)
+  const [profileId, setProfileId] = useState<string | null>(null)
   const client = useQueryClient()
   const ar = getLocale() === 'ar'
   const enabled = permission === 'manager' || permission === 'interviewer'
@@ -200,6 +202,7 @@ export function ReviewQueue({
     onSuccess: () => {
       void queue.refetch()
       void client.invalidateQueries({ queryKey: ['recruitment-today'] })
+      void client.invalidateQueries({ queryKey: ['candidate-profile'] })
     }
   })
   return (
@@ -212,6 +215,15 @@ export function ReviewQueue({
         <h1 className="text-2xl font-semibold">
           {ar ? 'تقييم المرشحين' : 'Candidate reviews'}
         </h1>
+        {enabled && (
+          <CandidateProfile
+            workspaceSlug={workspaceSlug}
+            applicationId={profileId}
+            actorId={actorId}
+            ar={ar}
+            onClose={() => setProfileId(null)}
+          />
+        )}
         {enabled && (
           <RecruitmentToday
             workspaceSlug={workspaceSlug}
@@ -272,7 +284,18 @@ export function ReviewQueue({
                 }}
               >
                 <h2 className="wrap-anywhere font-semibold">
-                  <bdi>{row.name}</bdi> · <bdi>{row.title}</bdi>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-auto whitespace-normal p-0 text-start text-base font-semibold text-foreground"
+                    aria-label={
+                      ar ? `افتح ملف ${row.name}` : `Open ${row.name}'s profile`
+                    }
+                    onClick={() => setProfileId(row.id)}
+                  >
+                    <bdi>{row.name}</bdi>
+                  </Button>{' '}
+                  · <bdi>{row.title}</bdi>
                 </h2>
                 <p>
                   {stages.get(row.stage)?.[ar ? 0 : 1] ?? '—'} ·{' '}

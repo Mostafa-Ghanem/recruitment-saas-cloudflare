@@ -6,6 +6,7 @@ import { RecruitmentSources } from './recruitment-sources'
 import { HiringPanel } from './hiring-panel'
 import { RecruitmentToday, type TodayMetric } from './recruitment-today'
 import { RecruitmentBoard } from './recruitment-board'
+import { CandidateProfile } from './candidate-profile'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -155,6 +156,7 @@ const words = {
     viewLabel: 'طريقة العرض',
     viewList: 'قائمة',
     viewBoard: 'لوحة',
+    openProfile: (name: string) => `افتح ملف ${name}`,
     stageConflict: 'لم تُحفظ المرحلة: غيّرها عضو آخر قبلك. عرضنا المرحلة الحالية.',
     publishRequirements:
       'قبل نشر الوظيفة، أضف المدينة ووصفًا وظيفيًا واضحًا لا يقل عن 80 حرفًا. يمكنك حفظها كمسودة الآن.',
@@ -244,6 +246,7 @@ const words = {
     viewLabel: 'View',
     viewList: 'List',
     viewBoard: 'Board',
+    openProfile: (name: string) => `Open ${name}'s profile`,
     stageConflict:
       'Stage not saved: someone else changed it first. Showing the current stage.',
     publishRequirements:
@@ -303,6 +306,12 @@ export function RecruitmentDashboard({
   const [candidateStage, setCandidateStage] = useState('all')
   const [hiresOpen, setHiresOpen] = useState(false)
   const [view, setView] = useState<'list' | 'board'>('list')
+  const [profileId, setProfileId] = useState<string | null>(null)
+  // Where the profile was opened from, so closing it returns the reader there.
+  const profileOrigin = useRef<{ scroll: number; trigger: HTMLElement | null }>({
+    scroll: 0,
+    trigger: null
+  })
   const [job, setJob] = useState<FormJob>(initialJob)
   const [editingJobId, setEditingJobId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<FormCandidate>(initialCandidate)
@@ -380,6 +389,7 @@ export function RecruitmentDashboard({
       const result = await action()
       await router.invalidate()
       await queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
+      await queryClient.invalidateQueries({ queryKey: ['candidate-profile'] })
       if (browsing && listing) {
         await results.refetch()
       }
@@ -400,6 +410,24 @@ export function RecruitmentDashboard({
     } finally {
       setBusy(false)
     }
+  }
+
+  function openProfile(applicationId: string) {
+    profileOrigin.current = {
+      scroll: window.scrollY,
+      trigger:
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
+    setProfileId(applicationId)
+  }
+
+  function closeProfile() {
+    setProfileId(null)
+    const { scroll, trigger } = profileOrigin.current
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: scroll })
+      trigger?.focus({ preventScroll: true })
+    })
   }
 
   // The debounced term clears too, so the list matches the metric at once.
@@ -960,7 +988,11 @@ export function RecruitmentDashboard({
                       await queryClient.invalidateQueries({
                         queryKey: ['recruitment-browser']
                       })
+                      await queryClient.invalidateQueries({
+                        queryKey: ['candidate-profile']
+                      })
                     }}
+                    onOpen={openProfile}
                   />
                 ) : (
                   <>
@@ -1012,8 +1044,16 @@ export function RecruitmentDashboard({
                                 {app.full_name.trim().slice(0, 1).toUpperCase()}
                               </div>
                               <div className="min-w-0">
-                                <h2 dir="auto" className="font-semibold">
-                                  {app.full_name}
+                                <h2 className="font-semibold">
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    className="h-auto whitespace-normal p-0 text-start text-base font-semibold text-foreground"
+                                    aria-label={t.openProfile(app.full_name)}
+                                    onClick={() => openProfile(app.id)}
+                                  >
+                                    <bdi>{app.full_name}</bdi>
+                                  </Button>
                                 </h2>
                                 <p className="mt-1 text-xs text-muted-foreground">
                                   <bdi>{app.job_title}</bdi>
@@ -1179,6 +1219,13 @@ export function RecruitmentDashboard({
           )}
         </div>
         <RecruitmentSources workspaceSlug={workspaceSlug} ar={lang === 'ar'} />
+        <CandidateProfile
+          workspaceSlug={workspaceSlug}
+          applicationId={profileId}
+          actorId={actorId}
+          ar={lang === 'ar'}
+          onClose={closeProfile}
+        />
         {data.viewer.role !== 'member' && (
           <>
             <PendingHires
