@@ -19,6 +19,9 @@ export type RecruitmentJob = {
   updated_at: string
 }
 
+/** A move names the stage the viewer saw; a newer change by someone else wins. */
+export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
+
 export type RecruitmentApplication = {
   id: string
   candidate_id: string
@@ -94,7 +97,8 @@ const CreateCandidateInput = Schema.Struct({
 const MoveApplicationInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   applicationId: Schema.NonEmptyString,
-  stage: Schema.String
+  stage: Schema.String,
+  expectedStage: Schema.optional(Schema.String)
 })
 
 export const loadRecruitmentServerFn = createServerFn({ method: 'POST' })
@@ -134,7 +138,7 @@ export const addRecruitmentCandidateServerFn = createServerFn({ method: 'POST' }
 
 export const moveRecruitmentApplicationServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(MoveApplicationInput))
-  .handler(async ({ data }): Promise<void> => {
+  .handler(async ({ data }): Promise<StageMoveResult> => {
     const { moveRecruitmentApplicationHandler } = await import('./recruitment.effects')
     return moveRecruitmentApplicationHandler(data)
   })

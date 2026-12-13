@@ -9,7 +9,8 @@ import {
   type RecruitmentApplication,
   type RecruitmentJob,
   type RecruitmentOverview,
-  type RecruitmentStageEvent
+  type RecruitmentStageEvent,
+  type StageMoveResult
 } from './recruitment'
 import {
   interviewTodaySql,
@@ -23,7 +24,7 @@ import {
  * the client-provided slug is never trusted as a database tenant key.
  * Administration is the default. Delegated access is checked on every request.
  */
-const STAGES = new Set([
+export const STAGES = new Set([
   'new',
   'screening',
   'shortlisted',
@@ -36,7 +37,7 @@ const STAGES = new Set([
 const STATUSES = new Set(['draft', 'published', 'closed'])
 const EMPLOYMENT_TYPES = new Set(['full_time', 'part_time', 'contract', 'internship'])
 
-function clean(value: string, max: number): string {
+export function clean(value: string, max: number): string {
   const normalized = value.trim()
   if (normalized.length > max) {
     throw new Error('Validation: input is too long')
@@ -423,7 +424,9 @@ export async function moveRecruitmentApplicationHandler(input: {
   workspaceSlug: string
   applicationId: string
   stage: string
-}): Promise<void> {
+  /** The stage the viewer saw. A newer change by someone else wins. */
+  expectedStage?: string | undefined
+}): Promise<StageMoveResult> {
   const { workspaceId, actorUserId, db } = await authorizedWorkspace(
     input.workspaceSlug,
     'recruit'
@@ -439,8 +442,11 @@ export async function moveRecruitmentApplicationHandler(input: {
   if (!application) {
     throw new Error('Application not found in this workspace')
   }
+  if (input.expectedStage !== undefined && application.stage !== input.expectedStage) {
+    return { ok: false, reason: 'conflict' }
+  }
   if (application.stage === input.stage) {
-    return
+    return { ok: true }
   }
 
   const now = new Date().toISOString()
@@ -470,8 +476,9 @@ export async function moveRecruitmentApplicationHandler(input: {
       )
   ])
   if (!update || update.meta.changes === 0) {
-    throw new Error('Application was updated by another user. Refresh and try again')
+    return { ok: false, reason: 'conflict' }
   }
+  return { ok: true }
 }
 
 /** Only company owners/admins can enable intake, and only with HTTPS privacy URL. */

@@ -1,0 +1,238 @@
+// Run: node scripts/recruitment-board-smoke.mjs
+// Ways the stage board could fail, each asserted below:
+// 1. A column total counts only its first page, or pages skip or repeat cards.
+// 2. The shared search filters one column but not its total.
+// 3. Another company's cards, or another stage's, appear in a column.
+// 4. A move from a stale stage overwrites a newer change made by someone else,
+//    or writes a history row for a move that did not happen.
+// 5. An unknown stage or page is accepted.
+// 6. Members without recruiting access, or another company's owner, read or move cards.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
+
+const db = new DatabaseSync(':memory:')
+db.exec(`
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT DEFAULT 'Demo', slug TEXT, suspensionStatus TEXT DEFAULT 'active');
+  CREATE TABLE workspace_members(id TEXT PRIMARY KEY, workspaceId TEXT, userId TEXT, role TEXT);
+  INSERT INTO workspaces(id,slug) VALUES ('a','a'), ('b','b');
+`)
+for (const folder of [
+  '20261102173000_recruitment_mvp',
+  '20261102202000_recruitment_application_uniqueness',
+  '20261102213000_recruitment_public_intake',
+  '20261212180000_recruitment_hiring_activities',
+  '20261212182500_recruitment_offer_links',
+  '20261212190000_recruitment_employees',
+  '20261212200000_recruitment_access'
+]) {
+  const url = new URL(
+    `../packages/db/migrations/${folder}/migration.sql`,
+    import.meta.url
+  )
+  db.exec(readFileSync(url, 'utf8'))
+}
+
+// Only the Worker bindings, identity and capability runtime are synthetic.
+const runtime = `data:text/javascript,${encodeURIComponent(`
+  export const env = {}
+  export const requireRequestSession = () => ({user:{id:globalThis.actor.user}})
+  export const runWorkspaceCapabilities = slug => {
+    if (globalThis.actor.workspace !== slug) throw new Error('Workspace not found')
+    return {workspaceId:slug,role:globalThis.actor.role}
+  }
+  export const WorkspaceContext = {}, requireWorkspaceAccess = {}, requireWorkspacePermission = {}
+`)}`
+const mocks = new Set([
+  'cloudflare:workers',
+  './auth',
+  './authorize',
+  '../capabilities',
+  '@b2b-saas-starter/capabilities/workspace-context'
+])
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (mocks.has(specifier)) {
+      return { shortCircuit: true, url: runtime }
+    }
+    if (
+      [
+        './recruitment.effects',
+        './recruitment-today-window',
+        './zoned-day-boundary'
+      ].includes(specifier)
+    ) {
+      return next(`${specifier}.ts`, context)
+    }
+    if (
+      ['./recruitment', './recruitment-board', './recruitment-today'].includes(
+        specifier
+      )
+    ) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
+    return next(specifier, context)
+  }
+})
+const { env } = await import(runtime)
+function statement(sql) {
+  const stmt = db.prepare(sql)
+  return {
+    bind: (...args) => ({
+      first: () => stmt.get(...args) ?? null,
+      all: () => ({ results: stmt.all(...args) }),
+      run: () => ({ meta: stmt.run(...args) })
+    })
+  }
+}
+env.DB = {
+  prepare: statement,
+  batch(statements) {
+    db.exec('BEGIN')
+    const results = statements.map((bound) => bound.run())
+    db.exec('COMMIT')
+    return results
+  }
+}
+const board = await import('../apps/web/src/lib/server/recruitment-board.effects.ts')
+const { moveRecruitmentApplicationHandler } =
+  await import('../apps/web/src/lib/server/recruitment.effects.ts')
+hooks.deregister()
+
+db.exec(`
+  INSERT INTO workspace_members VALUES
+    ('m-owner','a','owner','owner'), ('m-rec','a','rec','member'),
+    ('m-int','a','int','member'), ('m-b','b','other','owner');
+  INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES
+    ('j1','a','Designer','2026-01-01','2026-01-01'),
+    ('jb','b','Other company','2026-01-01','2026-01-01');
+  INSERT INTO recruitment_access VALUES ('m-rec','a','recruiter',NULL), ('m-int','a','interviewer','j1');
+`)
+let serial = 0
+function application(workspace, job, stage, name) {
+  serial += 1
+  const id = `app-${String(serial).padStart(3, '0')}`
+  db.prepare(
+    "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-01-01')"
+  ).run(id, workspace, name ?? `Person ${serial}`, `p${serial}@example.invalid`)
+  // Same updated_at for many rows: the id tiebreak must keep pages stable.
+  db.prepare(
+    "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,'2026-01-01','2026-01-02')"
+  ).run(id, workspace, job, id, stage)
+  return id
+}
+for (let index = 0; index < 45; index += 1) {
+  application('a', 'j1', 'screening')
+}
+for (let index = 0; index < 3; index += 1) {
+  application('a', 'j1', 'offer', `Mona ${index}`)
+}
+application('a', 'j1', 'screening', 'Mona screening')
+application('b', 'jb', 'screening', 'Mona other company')
+
+function as(user, role, workspace = 'a') {
+  globalThis.actor = { user, role, workspace }
+}
+function column(stage, page = 0, search = '', workspaceSlug = 'a') {
+  return board.loadRecruitmentBoardColumnHandler({ workspaceSlug, stage, search, page })
+}
+function move(applicationId, stage, expectedStage, workspaceSlug = 'a') {
+  return moveRecruitmentApplicationHandler({
+    workspaceSlug,
+    applicationId,
+    stage,
+    expectedStage
+  })
+}
+
+// 1. 46 screening cards in company a: pages of 20, 20, 6, each card once.
+as('owner', 'owner')
+const seen = new Set()
+const pages = [
+  await column('screening', 0),
+  await column('screening', 1),
+  await column('screening', 2)
+]
+const sizes = pages.map((result) => result.rows.length)
+for (const [page, result] of pages.entries()) {
+  assert.equal(result.total, 46)
+  assert.equal(result.more, page < 2)
+  for (const row of result.rows) {
+    assert.equal(row.stage, 'screening')
+    seen.add(row.id)
+  }
+}
+assert.deepEqual(sizes, [20, 20, 6])
+assert.equal(seen.size, 46)
+
+// 2-3. Search narrows rows and totals together, per column, inside company a only.
+const offer = await column('offer', 0, 'mona')
+assert.equal(offer.total, 3)
+assert.equal(offer.rows.length, 3)
+const screening = await column('screening', 0, 'mona')
+assert.deepEqual(
+  screening.rows.map((row) => row.full_name),
+  ['Mona screening']
+)
+assert.equal(screening.total, 1)
+const hired = await column('hired')
+assert.equal(hired.total, 0)
+
+// 4. A fresh move succeeds and writes one history row; replaying the same
+// stale expectation, or a racing colleague's older view, is refused.
+const target = screening.rows[0].id
+assert.deepEqual(await move(target, 'interview', 'screening'), { ok: true })
+const interview = await column('interview', 0, 'mona')
+assert.equal(interview.total, 1)
+assert.deepEqual(await move(target, 'rejected', 'screening'), {
+  ok: false,
+  reason: 'conflict'
+})
+assert.equal(
+  db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get(target).stage,
+  'interview'
+)
+assert.equal(
+  db
+    .prepare(
+      'SELECT count(*) AS n FROM recruitment_stage_history WHERE application_id=?'
+    )
+    .get(target).n,
+  1
+)
+assert.deepEqual(await move(target, 'interview', 'interview'), { ok: true })
+assert.equal(
+  db
+    .prepare(
+      'SELECT count(*) AS n FROM recruitment_stage_history WHERE application_id=?'
+    )
+    .get(target).n,
+  1
+)
+
+// 5. Unknown stages and pages are rejected.
+await assert.rejects(column('archived'), /stage/i)
+await assert.rejects(column('new', -1), /page/i)
+await assert.rejects(column('new', 1.5), /page/i)
+await assert.rejects(move(target, 'archived', 'interview'), /stage/i)
+
+// 6. A recruiter works the board; an interviewer cannot; nobody crosses companies.
+as('rec', 'member')
+const recruiterOffer = await column('offer')
+assert.equal(recruiterOffer.total, 3)
+as('int', 'member')
+await assert.rejects(column('offer'), /permission|access|forbidden/i)
+await assert.rejects(move(target, 'offer', 'interview'), /permission|access|forbidden/i)
+as('other', 'owner', 'b')
+const otherCompany = await column('screening', 0, '', 'b')
+assert.equal(otherCompany.total, 1)
+await assert.rejects(move(target, 'offer', 'interview', 'b'), /not found/i)
+await assert.rejects(column('screening', 0, '', 'a'), /not found/i)
+assert.equal(
+  db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get(target).stage,
+  'interview'
+)
+
+console.log('recruitment board smoke passed')
