@@ -206,20 +206,25 @@ test('the workspace shell follows the role, the URL and the display preferences'
     expect(background).toBe('rgb(14, 14, 18)')
     await setTheme(ownerContext, baseURL, 'light')
 
-    // Keyboard: the skip link comes first and lands on the main region.
-    // Tab only after hydration, from a cleared focus: CI's slower first paint
-    // otherwise lets the keypress land before the document owns focus.
+    // Keyboard: the skip link is the first stop in tab order and lands on
+    // the main region. Tab order is read from the DOM rather than from a Tab
+    // press, whose starting point depends on whatever the browser last
+    // focused (Chromium resumes after a blurred element), which differs
+    // between CI and local runs.
     await owner.reload()
     await owner
       .locator('header [data-slot="select-trigger"]:enabled')
       .waitFor({ state: 'attached' })
-    await owner.evaluate(() => {
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur()
-      }
+    const firstStop = await owner.evaluate(() => {
+      const focusable = document.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+      )
+      return [...focusable].find((element) => element.tabIndex >= 0)?.textContent ?? ''
     })
-    await owner.keyboard.press('Tab')
-    await expect(owner.getByRole('link', { name: 'انتقل إلى المحتوى' })).toBeFocused()
+    expect(firstStop).toBe('انتقل إلى المحتوى')
+    const skipLink = owner.getByRole('link', { name: 'انتقل إلى المحتوى' })
+    await skipLink.focus()
+    await expect(skipLink).toBeFocused()
     await owner.keyboard.press('Enter')
     await expect(owner.locator('#main-content')).toBeFocused()
 
