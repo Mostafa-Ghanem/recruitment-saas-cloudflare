@@ -76,12 +76,32 @@ export async function registerOwner(
 }
 
 /** Removes only the given synthetic companies and their owners. */
-export function removeSyntheticCompanies(db: DatabaseSync, slugs: Array<string>) {
-  for (const slug of slugs) {
-    db.prepare('DELETE FROM workspaces WHERE id=?').run(slug)
-    db.prepare(
-      'DELETE FROM audit_events WHERE actor_user_id IN (SELECT id FROM user WHERE email=?)'
-    ).run(`${slug}@example.com`)
-    db.prepare('DELETE FROM user WHERE email=?').run(`${slug}@example.com`)
+/**
+ * Writes synthetic rows as one short transaction. The compiled Worker reads
+ * this file without a busy timeout, so dozens of separate commits from a test
+ * process made its queries fail with SQLITE_BUSY while other workers ran.
+ */
+export function seedInTransaction(db: DatabaseSync, seed: () => void) {
+  db.exec('BEGIN IMMEDIATE')
+  // oxlint-disable-next-line effect/noTryCatch -- A failed seed must release the write lock before the test reports it.
+  try {
+    seed()
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    // oxlint-disable-next-line effect/noThrowStatement -- Playwright reports the original seeding failure.
+    throw error
   }
+}
+
+export function removeSyntheticCompanies(db: DatabaseSync, slugs: Array<string>) {
+  seedInTransaction(db, () => {
+    for (const slug of slugs) {
+      db.prepare('DELETE FROM workspaces WHERE id=?').run(slug)
+      db.prepare(
+        'DELETE FROM audit_events WHERE actor_user_id IN (SELECT id FROM user WHERE email=?)'
+      ).run(`${slug}@example.com`)
+      db.prepare('DELETE FROM user WHERE email=?').run(`${slug}@example.com`)
+    }
+  })
 }

@@ -16,13 +16,19 @@ type Props = {
   /** Controlled by the Today metric that opens the approval queue. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /**
+   * Counts requests from the Today metric. A new value returns an already
+   * open panel to the first page of pending approvals.
+   */
+  request?: number
 }
 
 export function PendingHires({
   workspaceSlug,
   ar,
   open: controlled,
-  onOpenChange
+  onOpenChange,
+  request = 0
 }: Props) {
   const id = useId()
   const [uncontrolled, setUncontrolled] = useState(false)
@@ -30,11 +36,12 @@ export function PendingHires({
   const setOpen = onOpenChange ?? setUncontrolled
   const [employees, setEmployees] = useState(false)
   const [page, setPage] = useState(0)
-  // Each opening, including one from the Today metric, starts on the first
-  // page of pending approvals so the count matches the list it opens.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
+  // Each opening, and each Today request while already open on New
+  // employees or a later page, starts on the first page of pending approvals
+  // so the count matches the list it opens.
+  const [seen, setSeen] = useState({ open, request })
+  if (open !== seen.open || request !== seen.request) {
+    setSeen({ open, request })
     if (open) {
       setEmployees(false)
       setPage(0)

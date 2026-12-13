@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import {
   openLocalD1,
   recruitmentRoute,
   registerOwner,
-  removeSyntheticCompanies
+  removeSyntheticCompanies,
+  seedInTransaction
 } from './recruitment-fixture'
 
 function at(second: number) {
   return new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString()
+}
+
+/** Where focus is relative to the sheet, named so a failure says where it went. */
+function focusIn(sheet: Locator) {
+  return sheet.evaluate((node) => {
+    const active = document.activeElement
+    if (active && node.contains(active)) {
+      return 'inside'
+    }
+    return `${active?.tagName ?? 'none'} ${active?.getAttribute('aria-label') ?? active?.textContent.slice(0, 40) ?? ''}`
+  })
 }
 
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-profile.spec.ts --project=chromium --no-deps --workers=1
@@ -38,42 +50,44 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
     db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
     await ownerContext.clearCookies({ name: 'starter_locale' })
     await memberContext.clearCookies({ name: 'starter_locale' })
-    db.prepare(
-      "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
-    ).run(`${a}-member`, a, member)
-    for (const [job, title] of [
-      [`${a}-design`, 'Product designer'],
-      [`${a}-sales`, 'Sales lead']
-    ]) {
-      db.prepare(
-        "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
-      ).run(job, a, title)
-    }
-    db.prepare("INSERT INTO recruitment_access VALUES(?,?,'interviewer',?)").run(
-      `${a}-member`,
-      a,
-      `${a}-design`
-    )
-    // Noor applied first, so she sits low on the first page of 40.
     const noor = `${a}-noor`
-    db.prepare(
-      "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,'Noor Profile','noor@example.org','+201000000001','2026-01-01')"
-    ).run(noor, a)
-    db.prepare(
-      'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
-    ).run(`${noor}-design`, a, `${a}-design`, noor, 'interview', at(1), at(1))
-    db.prepare(
-      'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
-    ).run(`${noor}-sales`, a, `${a}-sales`, noor, 'rejected', at(2), at(2))
-    for (let i = 0; i < 30; i += 1) {
-      const id = `${a}-${i}`
+    seedInTransaction(db, () => {
       db.prepare(
-        "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-01-01')"
-      ).run(id, a, `Applicant ${i}`, `${id}@example.org`)
+        "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
+      ).run(`${a}-member`, a, member)
+      for (const [job, title] of [
+        [`${a}-design`, 'Product designer'],
+        [`${a}-sales`, 'Sales lead']
+      ]) {
+        db.prepare(
+          "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
+        ).run(job, a, title)
+      }
+      db.prepare("INSERT INTO recruitment_access VALUES(?,?,'interviewer',?)").run(
+        `${a}-member`,
+        a,
+        `${a}-design`
+      )
+      // Noor applied first, so she sits low on the first page of 40.
       db.prepare(
-        "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,'new',?,?)"
-      ).run(id, a, `${a}-sales`, id, at(10 + i), at(10 + i))
-    }
+        "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,'Noor Profile','noor@example.org','+201000000001','2026-01-01')"
+      ).run(noor, a)
+      db.prepare(
+        'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
+      ).run(`${noor}-design`, a, `${a}-design`, noor, 'interview', at(1), at(1))
+      db.prepare(
+        'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
+      ).run(`${noor}-sales`, a, `${a}-sales`, noor, 'rejected', at(2), at(2))
+      for (let i = 0; i < 30; i += 1) {
+        const id = `${a}-${i}`
+        db.prepare(
+          "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-01-01')"
+        ).run(id, a, `Applicant ${i}`, `${id}@example.org`)
+        db.prepare(
+          "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,'new',?,?)"
+        ).run(id, a, `${a}-sales`, id, at(10 + i), at(10 + i))
+      }
+    })
     function activity(
       application: string,
       actor: string,
@@ -97,11 +111,13 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
         at(200)
       )
     }
-    activity(`${noor}-design`, owner, 'interview', 'Portfolio review')
-    activity(`${noor}-design`, owner, 'note', 'Private recruiter note')
-    activity(`${noor}-design`, owner, 'feedback', 'Owner feedback', 4)
-    activity(`${noor}-design`, member, 'feedback', 'Interviewer feedback', 5)
-    activity(`${noor}-sales`, owner, 'note', 'Sales note')
+    seedInTransaction(db, () => {
+      activity(`${noor}-design`, owner, 'interview', 'Portfolio review')
+      activity(`${noor}-design`, owner, 'note', 'Private recruiter note')
+      activity(`${noor}-design`, owner, 'feedback', 'Owner feedback', 4)
+      activity(`${noor}-design`, member, 'feedback', 'Interviewer feedback', 5)
+      activity(`${noor}-sales`, owner, 'note', 'Sales note')
+    })
 
     // Owner: open from the list, see both applications and everything.
     await page.goto(recruitmentRoute(a))
@@ -123,12 +139,35 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
     await expect(sheet).toContainText('Portfolio review')
     await page.screenshot({ path: testInfo.outputPath('profile-en.png') })
 
+    // The owner reaches each application's CV from the profile. This local
+    // Worker has no CV bucket, so the control reports that honestly.
+    await sheet.getByRole('button', { name: 'CV', exact: true }).first().click()
+    await expect(sheet.getByText('No CV attached. Uploads are disabled.')).toBeVisible()
+
     // Closing returns to the same place in the list and to the same button.
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
     await expect(open).toBeInViewport()
     const after = await page.evaluate(() => window.scrollY)
     expect(Math.abs(after - before)).toBeLessThan(80)
+    await expect(open).toBeFocused()
+
+    // Keyboard only: Enter opens it, focus moves into the sheet and stays
+    // there while tabbing, Escape returns focus to the same name.
+    await page.keyboard.press('Enter')
+    await expect(sheet.getByRole('heading', { name: 'Noor Profile' })).toBeVisible()
+    await expect.poll(() => focusIn(sheet)).toBe('inside')
+    // oxlint-disable no-await-in-loop -- Each Tab moves focus from where the last one left it.
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press('Tab')
+      // The dialog's focus guard hands focus back on the next frame.
+      await expect
+        .poll(async () => `${step}: ${await focusIn(sheet)}`)
+        .toBe(`${step}: inside`)
+    }
+    // oxlint-enable no-await-in-loop
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
     await expect(open).toBeFocused()
 
     // The board opens the same profile.
@@ -155,6 +194,16 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
     await expect(mobileSheet).not.toContainText(
       /noor@example\.org|\+201000000001|Sales lead|Private recruiter note|Owner feedback|Sales note/
     )
+    // No CV control for an interviewer; the CV server refuses them too.
+    await expect(
+      mobileSheet.getByRole('button', { name: 'السيرة الذاتية' })
+    ).toHaveCount(0)
+    // The sheet fits the phone: nothing scrolls sideways.
+    const box = await mobileSheet.boundingBox()
+    expect(box?.width).toBeLessThanOrEqual(391)
+    expect(
+      await mobileSheet.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
+    ).toBe(true)
     await mobile.screenshot({ path: testInfo.outputPath('profile-ar-interviewer.png') })
   } finally {
     await ownerContext.close()

@@ -16,7 +16,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { causeMessage } from '@/lib/cause-message'
 import { cn } from '@/lib/utils'
-import { useRouter } from '@tanstack/react-router'
 import {
   BriefcaseBusinessIcon,
   CheckCircle2Icon,
@@ -295,7 +294,6 @@ export function RecruitmentDashboard({
   data: RecruitmentOverview
   systemRole?: string | null
 }) {
-  const router = useRouter()
   const queryClient = useQueryClient()
   const lang = getLocale()
   const t = words[lang]
@@ -305,6 +303,7 @@ export function RecruitmentDashboard({
   const [filter, setFilter] = useState('all')
   const [candidateStage, setCandidateStage] = useState('all')
   const [hiresOpen, setHiresOpen] = useState(false)
+  const [hiresRequest, setHiresRequest] = useState(0)
   const [view, setView] = useState<'list' | 'board'>('list')
   const [profileId, setProfileId] = useState<string | null>(null)
   // Where the profile was opened from, so closing it returns the reader there.
@@ -376,6 +375,16 @@ export function RecruitmentDashboard({
   const filteredApplications = visible?.applications ?? []
   const hasMore = jobsTab ? visible?.moreJobs : visible?.moreApplications
 
+  // Refreshes the route's own query instead of calling router.invalidate():
+  // a router reload re-renders the route, and TanStack Router then scrolls
+  // the window to the top, pulling the page away mid-task (seen in a drag
+  // right after an earlier move).
+  async function refreshOverview() {
+    await queryClient.invalidateQueries({
+      queryKey: ['recruitment', actorId, workspaceSlug]
+    })
+  }
+
   async function act<Result>(
     action: () => Promise<Result>,
     close = false,
@@ -387,7 +396,7 @@ export function RecruitmentDashboard({
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary converts server failures to accessible notices
     try {
       const result = await action()
-      await router.invalidate()
+      await refreshOverview()
       await queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
       await queryClient.invalidateQueries({ queryKey: ['candidate-profile'] })
       if (browsing && listing) {
@@ -439,6 +448,7 @@ export function RecruitmentDashboard({
   function openToday(metric: TodayMetric) {
     if (metric === 'approvals') {
       setHiresOpen(true)
+      setHiresRequest((count) => count + 1)
       document.querySelector('#ats-hires')?.scrollIntoView({ block: 'start' })
       return
     }
@@ -564,7 +574,7 @@ export function RecruitmentDashboard({
       <section
         lang={lang}
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
-        className="mx-auto max-w-7xl space-y-6 pb-14 font-sans"
+        className="mx-auto w-full min-w-0 max-w-7xl space-y-6 pb-14 font-sans"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-medium tracking-wide text-muted-foreground">
@@ -981,7 +991,7 @@ export function RecruitmentDashboard({
                     search={term}
                     stageLabels={stageLabels}
                     onMoved={async () => {
-                      await router.invalidate()
+                      await refreshOverview()
                       await queryClient.invalidateQueries({
                         queryKey: ['recruitment-today']
                       })
@@ -1233,6 +1243,7 @@ export function RecruitmentDashboard({
               ar={lang === 'ar'}
               open={hiresOpen}
               onOpenChange={setHiresOpen}
+              request={hiresRequest}
             />
             <TeamAssignments
               workspaceSlug={workspaceSlug}

@@ -4,7 +4,8 @@ import {
   openLocalD1,
   recruitmentRoute,
   registerOwner,
-  removeSyntheticCompanies
+  removeSyntheticCompanies,
+  seedInTransaction
 } from './recruitment-fixture'
 
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-board.spec.ts --project=chromium --no-deps --workers=1
@@ -42,16 +43,18 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
     await ownerContext.clearCookies({ name: 'starter_locale' })
     await memberContext.clearCookies({ name: 'starter_locale' })
-    db.prepare(
-      "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,'Synthetic role','2026-01-01','2026-01-01')"
-    ).run(a, a)
-    db.prepare(
-      "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
-    ).run(`${a}-member`, a, member)
-    db.prepare("INSERT INTO recruitment_access VALUES(?,?,'recruiter',NULL)").run(
-      `${a}-member`,
-      a
-    )
+    seedInTransaction(db, () => {
+      db.prepare(
+        "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,'Synthetic role','2026-01-01','2026-01-01')"
+      ).run(a, a)
+      db.prepare(
+        "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
+      ).run(`${a}-member`, a, member)
+      db.prepare("INSERT INTO recruitment_access VALUES(?,?,'recruiter',NULL)").run(
+        `${a}-member`,
+        a
+      )
+    })
     const ids = new Map<string, string>()
     let serial = 0
     function application(stage: string, name = `Applicant ${serial + 1}`) {
@@ -72,14 +75,16 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
         .get(ids.get(name) ?? '')
       return { stage: String(row?.stage) }
     }
-    // 22 new applications: one more page than a column shows.
-    for (let i = 0; i < 22; i += 1) {
-      application('new')
-    }
-    for (const name of ['Dana Drag', 'Kim Keys', 'Fay Fail', 'Cy Conflict']) {
-      application('screening', name)
-    }
-    application('shortlisted', 'Lina Phone')
+    seedInTransaction(db, () => {
+      // 22 new applications: one more page than a column shows.
+      for (let i = 0; i < 22; i += 1) {
+        application('new')
+      }
+      for (const name of ['Dana Drag', 'Kim Keys', 'Fay Fail', 'Cy Conflict']) {
+        application('screening', name)
+      }
+      application('shortlisted', 'Lina Phone')
+    })
 
     await page.goto(recruitmentRoute(a))
     await page.getByRole('tab', { name: 'Candidates' }).click()
@@ -115,6 +120,45 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await page.getByRole('menuitem', { name: 'Offer' }).press('Enter')
     await expect(column(page, 'offer')).toContainText('Kim Keys')
     await expect.poll(() => stageOf('Kim Keys').stage).toBe('offer')
+
+    // Drag to a column that starts off-screen: holding the card near the
+    // strip's edge scrolls the strip until the column can take the drop.
+    const strip = page.getByRole('list', { name: 'Stage board' })
+    const withdrawn = column(page, 'withdrawn')
+    const source = card(page, 'Applicant 21')
+    await source.scrollIntoViewIfNeeded()
+    const stripBox = await strip.boundingBox()
+    const sourceBox = await source.boundingBox()
+    assert(stripBox && sourceBox)
+    const stripRight = stripBox.x + stripBox.width
+    const offscreen = await withdrawn.boundingBox()
+    expect(offscreen?.x).toBeGreaterThan(stripRight)
+    const y = sourceBox.y + sourceBox.height / 2
+    await page.mouse.move(sourceBox.x + sourceBox.width / 2, y)
+    await page.mouse.down()
+    await page.mouse.move(stripRight - 30, y, { steps: 8 })
+    // The drag has started: snapping is off while a card is held.
+    await expect(strip).not.toHaveClass(/snap-mandatory/)
+    // One more dragover at the edge, then the pointer rests: the strip keeps
+    // scrolling on its own until the last column is fully in view.
+    await page.mouse.move(stripRight - 10, y)
+    await expect
+      .poll(async () => {
+        const box = await withdrawn.boundingBox()
+        return box ? box.x + box.width <= stripRight + 1 : false
+      })
+      .toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('board-drag-edge.png') })
+    const target = await withdrawn.boundingBox()
+    assert(target)
+    expect(target.x + target.width).toBeLessThanOrEqual(stripRight + 1)
+    // Drop on the column at the card's height, clear of the edge zone.
+    await page.mouse.move(target.x + target.width / 2, y, { steps: 4 })
+    await page.mouse.up()
+    await expect(page.getByText('Moved Applicant 21 to Withdrawn.')).toBeVisible()
+    await expect(withdrawn).toContainText('Applicant 21')
+    await expect.poll(() => stageOf('Applicant 21').stage).toBe('withdrawn')
+    await strip.evaluate((element) => element.scrollTo({ left: 0 }))
 
     // A failed save returns the card and says why.
     await page.route('**/_serverFn/**', (route) =>

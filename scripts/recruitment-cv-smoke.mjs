@@ -35,7 +35,8 @@ db.exec(`
 // binding order, persistence, and readback run through the real handlers.
 const auth =
   'data:text/javascript,export const context = {};export const env = {};' +
-  'export const authorizedWorkspace = workspaceId => ({...context,workspaceId})'
+  'export const levels = [];' +
+  'export const authorizedWorkspace = (workspaceId, level) => (levels.push(level), {...context,workspaceId})'
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'cloudflare:workers') {
@@ -71,7 +72,7 @@ context.db = {
   }
 }
 
-const { env } = await import(auth)
+const { env, levels } = await import(auth)
 const { handleCv } =
   await import('../apps/web/src/lib/server/recruitment-cv.effects.ts')
 hooks.deregister()
@@ -104,5 +105,9 @@ await call('delete')
 assert.equal(objects.size, 0)
 const callResult93 = await call('status')
 assert.equal(callResult93.bytes, 0)
+// Every CV action asks for recruiting access, which interviewers and
+// hiring managers lack (the board smoke proves that refusal).
+assert.ok(levels.length >= 10)
+assert.deepEqual(new Set(levels), new Set(['recruit']))
 db.close()
 console.log('CV smoke passed')

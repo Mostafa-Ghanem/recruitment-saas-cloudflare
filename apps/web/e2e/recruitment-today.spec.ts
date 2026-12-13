@@ -4,7 +4,8 @@ import {
   openLocalD1,
   recruitmentRoute,
   registerOwner,
-  removeSyntheticCompanies
+  removeSyntheticCompanies,
+  seedInTransaction
 } from './recruitment-fixture'
 
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-today.spec.ts --project=chromium --no-deps --workers=1
@@ -83,17 +84,19 @@ test('today metrics follow role, time zone and open matching lists across pages'
         kind === 'feedback' ? at : iso(0)
       )
     }
-    // 41 interviews a minute ago, already evaluated: one more than a page.
-    for (let i = 0; i < 41; i += 1) {
-      const id = application('interview')
-      activity(id, 'interview', iso(-60_000))
-      activity(id, 'feedback', iso(0))
-    }
-    // Two interviews yesterday without evaluation, one hire awaiting HR.
-    for (let i = 0; i < 2; i += 1) {
-      activity(application('interview'), 'interview', iso(-30 * 3_600_000))
-    }
-    activity(application('hired'), 'handoff', '')
+    seedInTransaction(db, () => {
+      // 41 interviews a minute ago, already evaluated: one more than a page.
+      for (let i = 0; i < 41; i += 1) {
+        const id = application('interview')
+        activity(id, 'interview', iso(-60_000))
+        activity(id, 'feedback', iso(0))
+      }
+      // Two interviews yesterday without evaluation, one hire awaiting HR.
+      for (let i = 0; i < 2; i += 1) {
+        activity(application('interview'), 'interview', iso(-30 * 3_600_000))
+      }
+      activity(application('hired'), 'handoff', '')
+    })
 
     // Loading then a failed request: an alert with Retry, no stale numbers.
     // The request is held until the loading state has been observed.
@@ -136,6 +139,22 @@ test('today metrics follow role, time zone and open matching lists across pages'
       page.getByRole('button', { name: 'Approve and create employee' })
     ).toHaveCount(1)
     await page.screenshot({ path: testInfo.outputPath('today-en.png') })
+    // The panel is already open on New employees: the metric still returns
+    // to the pending approvals it counts.
+    const pendingTab = page.getByRole('button', {
+      name: 'Pending approval',
+      exact: true
+    })
+    await page.getByRole('button', { name: 'New employees', exact: true }).click()
+    await expect(pendingTab).toHaveAttribute('aria-pressed', 'false')
+    await expect(
+      page.getByRole('button', { name: 'Approve and create employee' })
+    ).toHaveCount(0)
+    await metric(page, 'approvals').click()
+    await expect(pendingTab).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      page.getByRole('button', { name: 'Approve and create employee' })
+    ).toHaveCount(1)
 
     // Recruiter on a phone in Arabic: no HR approval metric.
     db.prepare(

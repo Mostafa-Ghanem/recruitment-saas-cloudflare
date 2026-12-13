@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeftIcon, ChevronRightIcon, MoveIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -95,6 +95,28 @@ export function RecruitmentBoard({
   const [pending, setPending] = useState<Record<string, Pending>>({})
   const dragging = useRef<RecruitmentApplication | null>(null)
   const [over, setOver] = useState<string | null>(null)
+  // Snap points pull the strip back while it auto-scrolls, so a drag turns
+  // them off until the card is dropped.
+  const [dragActive, setDragActive] = useState(false)
+  // Where a held card last hovered the strip. Browsers send dragover only
+  // every few hundred milliseconds while the pointer rests, so a frame loop
+  // keeps the strip moving between them.
+  const edge = useRef<{ strip: HTMLElement; x: number } | null>(null)
+  const frame = useRef(0)
+  function stopEdgeScroll() {
+    edge.current = null
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+  }
+  function edgeScroll() {
+    const current = edge.current
+    if (!current || !dragging.current || !scrollNearEdge(current.strip, current.x)) {
+      frame.current = 0
+      return
+    }
+    frame.current = requestAnimationFrame(edgeScroll)
+  }
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
   const columns = useQueries({
     queries: BOARD_STAGES.map((stage) => ({
@@ -173,9 +195,30 @@ export function RecruitmentBoard({
       >
         {message?.text}
       </p>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- edge scrolling only serves pointer drags; the Move menu reaches every column without scrolling */}
       <ul
         aria-label={t.board}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3"
+        onDragOver={(event) => {
+          if (!dragging.current) {
+            return
+          }
+          // Gaps between columns keep the drag alive; a drop there is ignored.
+          event.preventDefault()
+          edge.current = { strip: event.currentTarget, x: event.clientX }
+          if (!frame.current) {
+            frame.current = requestAnimationFrame(edgeScroll)
+          }
+        }}
+        onDragLeave={(event) => {
+          const next = event.relatedTarget
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+            stopEdgeScroll()
+          }
+        }}
+        className={cn(
+          'flex gap-3 overflow-x-auto pb-3',
+          !dragActive && 'snap-x snap-mandatory'
+        )}
       >
         {BOARD_STAGES.map((stage, index) => {
           const query = columns[index]
@@ -211,6 +254,7 @@ export function RecruitmentBoard({
               }
               onDrop={(event) => {
                 event.preventDefault()
+                stopEdgeScroll()
                 setOver(null)
                 if (dragging.current) {
                   void move(dragging.current, stage)
@@ -271,9 +315,12 @@ export function RecruitmentBoard({
                         onMove={(target) => void move(app, target)}
                         onDragStart={() => {
                           dragging.current = app
+                          setDragActive(true)
                         }}
                         onDragEnd={() => {
+                          stopEdgeScroll()
                           dragging.current = null
+                          setDragActive(false)
                           setOver(null)
                         }}
                       />
@@ -318,6 +365,31 @@ export function RecruitmentBoard({
       </ul>
     </div>
   )
+}
+
+/**
+ * Scrolls the column strip one frame's step while a dragged card is held near
+ * either edge, so columns that start off-screen can be reached with the
+ * pointer. The closer to the edge, the faster. Physical left and right hold in
+ * RTL too. Returns whether the pointer is still in an edge zone.
+ */
+function scrollNearEdge(strip: HTMLElement, x: number) {
+  const box = strip.getBoundingClientRect()
+  const zone = Math.min(96, box.width / 4)
+  const fromStart = x - box.left
+  const fromEnd = box.right - x
+  function speed(distance: number) {
+    return Math.ceil(((zone - distance) / zone) * 16)
+  }
+  if (fromStart < zone) {
+    strip.scrollBy({ left: -speed(Math.max(fromStart, 0)) })
+    return true
+  }
+  if (fromEnd < zone) {
+    strip.scrollBy({ left: speed(Math.max(fromEnd, 0)) })
+    return true
+  }
+  return false
 }
 
 /** One draggable card with a Move menu for keyboard and touch. */
