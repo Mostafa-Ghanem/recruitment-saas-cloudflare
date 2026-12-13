@@ -9,6 +9,7 @@ import { RecruitmentBoard } from './recruitment-board'
 import { CandidateProfile } from './candidate-profile'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -297,14 +298,36 @@ export function RecruitmentDashboard({
   const queryClient = useQueryClient()
   const lang = getLocale()
   const t = words[lang]
-  const [tab, setTab] = useState<Tab>('jobs')
+  // The tab, the candidate view and the approvals panel live in the URL, so
+  // the sidebar can deep-link to them and Back/Forward retrace them.
+  const navigate = useNavigate()
+  const routeSearch = useSearch({ strict: false })
+  const tab: Tab = routeSearch.tab === 'candidates' ? 'candidates' : 'jobs'
+  const view: 'list' | 'board' =
+    tab === 'candidates' && routeSearch.view === 'board' ? 'board' : 'list'
+  function showView(nextTab: Tab, nextView: 'list' | 'board' = view) {
+    void navigate({
+      to: '.',
+      search: (previous) => ({
+        ...previous,
+        tab: nextTab,
+        view: nextTab === 'candidates' && nextView === 'board' ? 'board' : undefined
+      }),
+      resetScroll: false
+    })
+  }
+  function setTab(next: Tab) {
+    showView(next)
+  }
+  function setView(next: 'list' | 'board') {
+    showView('candidates', next)
+  }
   const [dialog, setDialog] = useState<Dialog>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [candidateStage, setCandidateStage] = useState('all')
   const [hiresOpen, setHiresOpen] = useState(false)
   const [hiresRequest, setHiresRequest] = useState(0)
-  const [view, setView] = useState<'list' | 'board'>('list')
   const [profileId, setProfileId] = useState<string | null>(null)
   // Where the profile was opened from, so closing it returns the reader there.
   const profileOrigin = useRef<{ scroll: number; trigger: HTMLElement | null }>({
@@ -439,6 +462,21 @@ export function RecruitmentDashboard({
     })
   }
 
+  // The sidebar's "Hiring approvals" entry deep-links here with
+  // `?action=hires` (and scrolls to the panel through its hash): the URL
+  // opens the pending-hires panel, and closing it drops the action again.
+  const approvalsRequested = routeSearch.action === 'hires'
+  function changeHiresOpen(next: boolean) {
+    setHiresOpen(next)
+    if (!next && approvalsRequested) {
+      void navigate({
+        to: '.',
+        search: (previous) => ({ ...previous, action: undefined }),
+        resetScroll: false
+      })
+    }
+  }
+
   // The debounced term clears too, so the list matches the metric at once.
   function clearSearch() {
     setSearch('')
@@ -452,9 +490,8 @@ export function RecruitmentDashboard({
       document.querySelector('#ats-hires')?.scrollIntoView({ block: 'start' })
       return
     }
-    setTab('candidates')
+    showView('candidates', 'list')
     setCandidateStage(metric === 'interviews' ? 'today' : 'evaluation')
-    setView('list')
     setPage(0)
     clearSearch()
     document.querySelector('#ats-list')?.scrollIntoView({ block: 'start' })
@@ -1241,8 +1278,8 @@ export function RecruitmentDashboard({
             <PendingHires
               workspaceSlug={workspaceSlug}
               ar={lang === 'ar'}
-              open={hiresOpen}
-              onOpenChange={setHiresOpen}
+              open={hiresOpen || approvalsRequested}
+              onOpenChange={changeHiresOpen}
               request={hiresRequest}
             />
             <TeamAssignments

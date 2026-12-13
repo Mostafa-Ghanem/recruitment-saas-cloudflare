@@ -41,7 +41,7 @@ export function WorkspaceSwitcher({
     // No directory (system surfaces) or nothing to switch between: the
     // current name is a label, not a menu.
     return (
-      <div className="truncate rounded-md border border-sidebar-border px-3 py-2 text-sm font-medium text-sidebar-foreground">
+      <div className="truncate rounded-md border border-sidebar-border px-3 py-2 text-sm font-medium text-sidebar-foreground bidi-plaintext">
         {current?.name ?? fallbackName ?? workspaceSlug}
       </div>
     )
@@ -58,7 +58,7 @@ export function WorkspaceSwitcher({
           />
         }
       >
-        <span className="min-w-0 truncate">{current.name}</span>
+        <span className="min-w-0 truncate bidi-plaintext">{current.name}</span>
         <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-(--anchor-width)">
@@ -83,7 +83,7 @@ export function WorkspaceSwitcher({
                   <CheckIcon className="size-4" />
                 ) : null}
               </span>
-              <span className="min-w-0 truncate">{workspace.name}</span>
+              <span className="min-w-0 truncate bidi-plaintext">{workspace.name}</span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>

@@ -2,6 +2,8 @@ import { workspaceViewSearch } from '@/lib/workspace-view'
 import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
 
 import { loadWorkspaceSuspensionServerFn } from '@/lib/server/workspace-suspension'
+import { accessForViewer } from '@/lib/server/recruitment-team'
+import { type RecruitmentAccess } from '@/lib/workspace-nav'
 
 /**
  * Membership-safe suspension and privileged-authentication gate for every
@@ -11,7 +13,7 @@ import { loadWorkspaceSuspensionServerFn } from '@/lib/server/workspace-suspensi
  */
 export const Route = createFileRoute('/workspaces/$workspaceSlug')({
   validateSearch: workspaceViewSearch,
-  beforeLoad: async ({ params, location }) => {
+  beforeLoad: async ({ params, location, context }) => {
     const suspension = await loadWorkspaceSuspensionServerFn({
       data: { workspaceSlug: params.workspaceSlug }
     })
@@ -44,7 +46,29 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug')({
         search: { redirect: location.href }
       })
     }
-    return { suspension }
+    // The sidebar shows recruitment rows by the viewer's recruitment role.
+    // Read after the gates above (owners and admins resolve it through the
+    // same privileged check they just passed), cached for a minute per user
+    // and workspace so ordinary navigation does not repeat it. A member the
+    // workspace's product access refuses simply gets no recruitment rows.
+    // Presentation only: every recruitment read and write is authorized on
+    // the server again.
+    const recruitmentAccess: RecruitmentAccess = onRecoveryPath
+      ? 'none'
+      : await context.queryClient
+          .query({
+            queryKey: [
+              'recruitment-nav-access',
+              context.session.user.id,
+              params.workspaceSlug
+            ],
+            queryFn: () =>
+              accessForViewer({ data: { workspaceSlug: params.workspaceSlug } }),
+            staleTime: 60_000,
+            retry: false
+          })
+          .catch(() => 'none' as const)
+    return { suspension, recruitmentAccess }
   },
   component: Outlet
 })

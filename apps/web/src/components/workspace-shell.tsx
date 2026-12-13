@@ -1,8 +1,15 @@
 import { cn } from '@/lib/utils'
 import { SupportDetails } from '@/components/support-details'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
-import { Link, useRouter } from '@tanstack/react-router'
-import { BellIcon, LogOutIcon, ShieldIcon, UserRoundIcon } from 'lucide-react'
+import { Link, useMatch, useRouter } from '@tanstack/react-router'
+import {
+  BellIcon,
+  LogOutIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  ShieldIcon,
+  UserRoundIcon
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,6 +39,8 @@ import {
 import { WorkspaceNav } from '@/components/workspace-nav'
 import { PreviewShell } from '@/components/preview-shell'
 import { MobileNavSheet } from '@/components/mobile-nav-sheet'
+import { MobileBottomNav } from '@/components/mobile-bottom-nav'
+import { saveUiPreference, useUiPreferences } from '@/lib/ui-preferences'
 import { usePreview } from '@/lib/preview-context'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { LanguageSwitcher } from '@/components/language-switcher'
@@ -94,6 +103,13 @@ function AuthenticatedWorkspaceShell({
   readonly stopImpersonating?: StopImpersonating | undefined
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const { sidebar } = useUiPreferences()
+  const collapsed = sidebar === 'collapsed'
+  // The viewer's recruitment role, resolved once by the workspace layout's
+  // `beforeLoad`; null on surfaces outside a workspace.
+  const recruitmentAccess =
+    useMatch({ from: '/workspaces/$workspaceSlug', shouldThrow: false })?.context
+      .recruitmentAccess ?? null
   // Read off the route context rather than threaded in: every gated route
   // carries `session`, and the banner has to show on all of them (ADR 0054).
   const impersonation = useImpersonation()
@@ -112,6 +128,7 @@ function AuthenticatedWorkspaceShell({
     { failureMessage: m.auth_sign_out_failed(), invalidate: false }
   )
   const directory = useWorkspaceDirectory()
+  const viewerRole = viewer?.role ?? null
   // The header names the workspace on every page. The directory carries the
   // display name; the slug is the fallback when the page's payload has none.
   const workspaceName =
@@ -125,31 +142,70 @@ function AuthenticatedWorkspaceShell({
   const sidebarWorkspace: SidebarWorkspace | null =
     workspaceSlug === null
       ? lastVisitedWorkspace(router)
-      : { slug: workspaceSlug, name: workspaceName ?? workspaceSlug }
+      : {
+          slug: workspaceSlug,
+          name: workspaceName ?? workspaceSlug,
+          recruitmentAccess,
+          viewer
+        }
   // Remember the visited workspace (client-session memory in router context)
   // so the next non-workspace surface can anchor its sidebar to it.
   useEffect(() => {
     if (workspaceSlug === null || workspaceName === null) {
       return
     }
-    rememberWorkspace(router, { slug: workspaceSlug, name: workspaceName })
-  }, [router, workspaceSlug, workspaceName])
+    rememberWorkspace(router, {
+      slug: workspaceSlug,
+      name: workspaceName,
+      recruitmentAccess,
+      viewer: viewerRole === null ? null : { role: viewerRole }
+    })
+  }, [router, workspaceSlug, workspaceName, recruitmentAccess, viewerRole])
   return (
     // prettier-ignore
-    <CommandPaletteProvider viewer={viewer} systemRole={systemRole}>
-      <div className="grid min-h-dvh bg-background lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <CommandPaletteProvider viewer={viewer} systemRole={systemRole} recruitmentAccess={recruitmentAccess}>
+      <div className="grid min-h-dvh bg-background lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-primary px-3 py-2 text-sm focus:text-primary-foreground"
       >
         {m.common_skip_to_content()}
       </a>
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-e border-sidebar-border bg-sidebar text-sidebar-foreground p-4 lg:block">
-        <WorkspaceNav
-          workspace={sidebarWorkspace}
-          viewer={viewer}
-          systemRole={systemRole}
-        />
+      <aside
+        id="workspace-sidebar"
+        className={cn('sticky top-0 hidden h-dvh flex-col overflow-y-auto border-e border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex', collapsed ? 'items-center px-2 py-4' : 'p-4')}
+      >
+        <div className="flex-1">
+          <WorkspaceNav
+            workspace={sidebarWorkspace}
+            viewer={viewer}
+            systemRole={systemRole}
+            recruitmentAccess={recruitmentAccess}
+            collapsed={collapsed}
+          />
+        </div>
+        {/* Collapsing keeps every destination one click away as an icon
+            rail; the choice persists per device (cookie) so the server
+            paints the same width on the next page — no layout shift. */}
+        <Button
+          type="button"
+          variant="ghost"
+          size={collapsed ? 'icon' : 'default'}
+          aria-controls="workspace-sidebar"
+          aria-expanded={!collapsed}
+          title={collapsed ? m.nav_expand_sidebar() : undefined}
+          className={cn('mt-3 text-muted-foreground aria-expanded:bg-transparent', collapsed ? '' : 'justify-start gap-2')}
+          onClick={() => saveUiPreference('sidebar', collapsed ? 'expanded' : 'collapsed')}
+        >
+          {collapsed ? (
+            <PanelLeftOpenIcon aria-hidden="true" className="size-4 rtl:-scale-x-100" />
+          ) : (
+            <PanelLeftCloseIcon aria-hidden="true" className="size-4 rtl:-scale-x-100" />
+          )}
+          <span className={collapsed ? 'sr-only' : undefined}>
+            {collapsed ? m.nav_expand_sidebar() : m.nav_collapse_sidebar()}
+          </span>
+        </Button>
       </aside>
       <div className="min-w-0">
         {impersonation === null ? null : (
@@ -166,6 +222,8 @@ function AuthenticatedWorkspaceShell({
               workspace={sidebarWorkspace}
               viewer={viewer}
               systemRole={systemRole}
+              recruitmentAccess={recruitmentAccess}
+              showTrigger={sidebarWorkspace === null}
             />
             {workspaceSlug === null ? (
               <div className="min-w-0 flex-1" />
@@ -173,10 +231,16 @@ function AuthenticatedWorkspaceShell({
               <Link
                 to="/workspaces/$workspaceSlug"
                 params={{ workspaceSlug }}
-                className="min-w-0 flex-1 truncate text-sm text-muted-foreground hover:text-foreground hover:underline underline-offset-4 lg:invisible"
+                // The sidebar's switcher names the company on wide screens;
+                // the header takes over when it is a rail or a bottom bar.
+                className={cn('min-w-0 flex-1 truncate text-sm font-medium text-foreground hover:underline underline-offset-4', !collapsed && 'lg:invisible')}
                 title={workspaceName ?? workspaceSlug}
               >
-                {workspaceName}
+                {/* Plaintext bidi lets an Arabic company name truncate at its
+                    own end inside an English header, and vice versa. */}
+                <span className="block truncate bidi-plaintext">
+                  {workspaceName}
+                </span>
               </Link>
             )}
             {/* The secondary controls move into the mobile sheet below md. */}
@@ -218,7 +282,8 @@ function AuthenticatedWorkspaceShell({
           )}
         </div>
         {/* Forms keep a reading width; operational lists can use the available space. */}
-        <main id="main-content" tabIndex={-1} className="px-4 py-8 sm:px-8 outline-none">
+        {/* Below lg the bottom bar overlays the page: reserve its height. */}
+        <main id="main-content" tabIndex={-1} className={cn('px-4 py-8 sm:px-8 outline-none', sidebarWorkspace !== null && 'max-lg:pb-28')}>
           <div className={cn('mx-auto grid w-full min-w-0 grid-cols-1 gap-8', layout === 'wide' ? 'max-w-7xl' : 'max-w-4xl')}>
             {children}
             <footer className="border-t border-border pt-6">
@@ -235,6 +300,13 @@ function AuthenticatedWorkspaceShell({
         </main>
       </div>
       </div>
+      <MobileBottomNav
+        workspace={sidebarWorkspace}
+        viewer={viewer}
+        recruitmentAccess={recruitmentAccess}
+        moreOpen={mobileNavOpen}
+        onMore={() => setMobileNavOpen(true)}
+      />
     </CommandPaletteProvider>
   )
 }

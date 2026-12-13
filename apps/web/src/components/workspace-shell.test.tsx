@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
 import { authClientDouble } from '@/test/fake-auth-client'
@@ -75,6 +75,11 @@ function renderOptions(
   }
 }
 
+/** The sidebar's navigation (the bottom bar repeats a few destinations). */
+function sidebar() {
+  return within(screen.getByRole('navigation', { name: 'Main navigation' }))
+}
+
 describe('WorkspaceShell', () => {
   beforeEach(() => {
     signOut.mockClear()
@@ -104,7 +109,7 @@ describe('WorkspaceShell', () => {
     expect(screen.queryByRole('button', { name: 'Open user menu' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Stop impersonating' })).toBeNull()
     expect(router.options.context.lastWorkspace).toEqual(remembered)
-    const members = screen.getByRole('link', { name: /^Members$/ })
+    const members = sidebar().getByRole('link', { name: 'Team & permissions' })
     expect(members.getAttribute('href')).toBe('/demo/members')
     fireEvent.click(members)
     await waitFor(() => expect(router.state.location.pathname).toBe('/demo/members'))
@@ -138,7 +143,9 @@ describe('WorkspaceShell', () => {
     await waitFor(() =>
       expect(router.options.context.lastWorkspace).toEqual({
         slug: 'starter-lab',
-        name: 'starter-lab'
+        name: 'starter-lab',
+        recruitmentAccess: null,
+        viewer: { role: 'member' }
       })
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open user menu' }))
@@ -161,42 +168,40 @@ describe('WorkspaceShell', () => {
     expect(screen.queryByRole('link', { name: 'System admin' })).toBeNull()
   })
 
-  it('groups the nav Workspace, then Developer, then You — never inherited', async () => {
-    // Owner: both Developer rows are permission-gated, and the group's label
-    // only prints when one of its rows survives the filter.
+  it('groups the nav Workspace, Company, then the folded developer tools, then the user rows', async () => {
+    // Owner: the developer rows are permission-gated and folded behind their
+    // own disclosure; the user rows close the column after all of them.
     await renderShell({ role: 'owner', systemRole: 'admin' })
-    const workspaceLabel = screen.getByText('Workspace')
-    const developerLabel = screen.getByText('Developer')
-    const youLabel = screen.getByText('You')
-    // The old bug appended Account and System admin after the group loop,
-    // under whatever label printed last. Now they follow their own.
+    const nav = sidebar()
+    const workspaceLabel = nav.getByText('Workspace')
+    const companyLabel = nav.getByText('Company')
+    const developer = nav.getByText('Developer tools')
+    expect(developer.closest('details')?.open).toBe(false)
     expect(
-      workspaceLabel.compareDocumentPosition(developerLabel) &
+      workspaceLabel.compareDocumentPosition(companyLabel) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
     expect(
-      developerLabel.compareDocumentPosition(youLabel) &
-        Node.DOCUMENT_POSITION_FOLLOWING
+      companyLabel.compareDocumentPosition(developer) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
     for (const link of [
-      screen.getByRole('link', { name: 'Account' }),
-      screen.getByRole('link', { name: 'System admin' })
+      nav.getByRole('link', { name: 'Account' }),
+      nav.getByRole('link', { name: 'System admin' })
     ]) {
       expect(
-        youLabel.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING
+        developer.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy()
     }
-    expect(screen.getByText('Administration')).toBeTruthy()
+    nav.getByRole('link', { name: 'Company settings' })
   })
 
   it('keeps the sidebar column but not its workspace rows when no workspace is in play', async () => {
     await renderShell({ workspaceSlug: null, systemRole: 'admin' })
     expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Company settings' })).toBeNull()
     // The degenerate column stays honest: the picker's doorway stands in for
-    // the switcher, the user rows render under their own label.
+    // the switcher, the user rows still close the column.
     screen.getByRole('link', { name: 'Choose a workspace…' })
-    screen.getByText('You')
     screen.getByRole('link', { name: 'Account' })
     screen.getByRole('link', { name: 'System admin' })
   })
@@ -206,12 +211,16 @@ describe('WorkspaceShell', () => {
       workspaceSlug: null,
       systemRole: 'admin',
       routerContext: {
-        lastWorkspace: { slug: 'starter-lab', name: 'Starter Lab' }
+        lastWorkspace: {
+          slug: 'starter-lab',
+          name: 'Starter Lab',
+          viewer: { role: 'owner' }
+        }
       }
     })
-    const overview = screen.getByRole('link', { name: 'Overview' })
+    const overview = sidebar().getByRole('link', { name: 'Overview' })
     expect(overview.getAttribute('href')).toBe('/workspaces/starter-lab')
-    screen.getByRole('link', { name: 'Settings' })
+    sidebar().getByRole('link', { name: 'Company settings' })
     // The switcher names the remembered workspace even with no directory in
     // context to look it up in.
     screen.getByText('Starter Lab')
@@ -222,16 +231,30 @@ describe('WorkspaceShell', () => {
   it('hides permission-gated entries from a member and shows them to an owner', async () => {
     // Same nav, same page: the gated rows ask `viewerCan` on the shell's one
     // `viewer` prop, not per-page booleans that flicker between routes.
-    await renderShell({ role: 'member' })
-    expect(screen.queryByRole('link', { name: 'API tokens' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Webhook endpoints' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Audit trail' })).toBeNull()
-    screen.getByRole('link', { name: 'Overview' })
+    const member = await renderShell({ role: 'member' })
+    for (const name of [
+      'API tokens',
+      'Webhook endpoints',
+      'Audit trail',
+      'Company settings',
+      'Billing'
+    ]) {
+      expect(screen.queryByRole('link', { name })).toBeNull()
+    }
+    sidebar().getByRole('link', { name: 'Overview' })
+    sidebar().getByRole('link', { name: 'Team & permissions' })
+    member.unmount()
 
     const { unmount } = await renderShell({ role: 'owner' })
-    screen.getByRole('link', { name: 'API tokens' })
-    screen.getByRole('link', { name: 'Webhook endpoints' })
-    screen.getByRole('link', { name: 'Audit trail' })
+    for (const name of [
+      'API tokens',
+      'Webhook endpoints',
+      'Audit trail',
+      'Company settings',
+      'Billing'
+    ]) {
+      sidebar().getByRole('link', { name })
+    }
     unmount()
   })
 
