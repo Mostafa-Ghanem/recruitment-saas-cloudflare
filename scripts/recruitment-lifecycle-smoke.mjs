@@ -26,14 +26,12 @@ for (const folder of [
 }
 
 // Only the Worker bindings, identity and capability runtime are synthetic.
-const runtime =
-  'data:text/javascript,' +
-  encodeURIComponent(`
+const runtime = `data:text/javascript,${encodeURIComponent(`
   export const env = {}
   export const requireRequestSession = () => ({user:{id:'owner'}})
   export const runWorkspaceCapabilities = workspaceId => ({workspaceId,role:'owner'})
   export const WorkspaceContext = {}, requireWorkspaceAccess = {}, requireWorkspacePermission = {}
-`)
+`)}`
 const mocks = new Set([
   'cloudflare:workers',
   './auth',
@@ -43,7 +41,9 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (mocks.has(specifier)) return { shortCircuit: true, url: runtime }
+    if (mocks.has(specifier)) {
+      return { shortCircuit: true, url: runtime }
+    }
     if (specifier === './recruitment.effects') {
       return next('./recruitment.effects.ts', context)
     }
@@ -111,17 +111,23 @@ const candidate = {
   email: 'test@example.invalid',
   phone: ''
 }
-for (const alreadyExists of [false, true]) {
-  assert.deepEqual(await jobs.addRecruitmentCandidateHandler(candidate), {
-    alreadyExists
-  })
-}
+assert.deepEqual(await jobs.addRecruitmentCandidateHandler(candidate), {
+  alreadyExists: false
+})
+assert.deepEqual(await jobs.addRecruitmentCandidateHandler(candidate), {
+  alreadyExists: true
+})
 const applications = db.prepare('SELECT id FROM recruitment_applications').all()
 assert.equal(applications.length, 1)
 const scope = { workspaceSlug, applicationId: applications[0].id }
-const move = (stage) => jobs.moveRecruitmentApplicationHandler({ ...scope, stage })
+function move(stage) {
+  return jobs.moveRecruitmentApplicationHandler({ ...scope, stage })
+}
 const stages = ['screening', 'shortlisted', 'interview', 'offer', 'hired']
-for (const stage of stages.slice(0, 4)) await move(stage)
+await move('screening')
+await move('shortlisted')
+await move('interview')
+await move('offer')
 await add({ ...scope, kind: 'offer', details: 'Demo terms', offerStatus: 'draft' })
 const [draft] = await read(scope)
 const offer = { ...scope, activityId: draft.id }
@@ -131,18 +137,24 @@ assert.equal(await respondOffer({ ...decision, workspaceSlug: 'b' }), false)
 assert.equal(await respondOffer(decision), true)
 assert.equal(await respondOffer(decision), false)
 assert.equal(await issueOffer(offer), null)
-assert.equal((await read(scope)).filter((x) => x.offerStatus === 'accepted').length, 1)
-const approve = (slug = workspaceSlug) =>
-  convertHire({ ...scope, workspaceSlug: slug, startDate: '2027-01-03' })
-const handoff = () => add({ ...scope, kind: 'handoff', details: '' })
+const activities = await read(scope)
+assert.equal(activities.filter((x) => x.offerStatus === 'accepted').length, 1)
+function approve(slug = workspaceSlug) {
+  return convertHire({ ...scope, workspaceSlug: slug, startDate: '2027-01-03' })
+}
+function handoff() {
+  return add({ ...scope, kind: 'handoff', details: '' })
+}
 await assert.rejects(handoff(), /unavailable/)
 await move('hired')
 await assert.rejects(approve(), /unavailable/)
 await handoff()
 await assert.rejects(handoff(), /already recorded/)
 await assert.rejects(approve('b'), /unavailable/)
-const employees = async (slug) =>
-  (await loadHires({ workspaceSlug: slug, employees: true, page: 0 })).rows
+async function employees(slug) {
+  const result = await loadHires({ workspaceSlug: slug, employees: true, page: 0 })
+  return result.rows
+}
 assert.deepEqual(await employees('a'), [])
 await approve()
 await assert.rejects(approve(), /already approved/)
