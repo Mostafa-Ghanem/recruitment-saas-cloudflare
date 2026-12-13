@@ -47,6 +47,7 @@ export function LocaleBootstrap() {
         m.shell_save_error()
       ).then((result) => {
         if (result.ok) {
+          document.documentElement.dataset.timeZone = timeZone
           document.documentElement.dataset.needsTimeZone = 'false'
         }
         return null

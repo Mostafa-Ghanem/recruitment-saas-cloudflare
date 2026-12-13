@@ -30,6 +30,16 @@ export function PendingHires({
   const setOpen = onOpenChange ?? setUncontrolled
   const [employees, setEmployees] = useState(false)
   const [page, setPage] = useState(0)
+  // Each opening, including one from the Today metric, starts on the first
+  // page of pending approvals so the count matches the list it opens.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setEmployees(false)
+      setPage(0)
+    }
+  }
   const client = useQueryClient()
   // A second click can arrive before the mutation state re-renders. One
   // approval per form submission keeps a duplicate from replacing success.

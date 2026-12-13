@@ -46,7 +46,18 @@ export async function todayWindow(
   let day: string
   // oxlint-disable-next-line effect/noTryCatch -- Intl throws RangeError for unknown zones
   try {
-    day = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)
+    // Assemble the ISO day from parts; a locale's default pattern can change.
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(now)
+    day = ['year', 'month', 'day']
+      .map((type) => parts.find((item) => item.type === type)?.value ?? '')
+      .join('-')
   } catch {
     throw new Error('Validation: unsupported time zone')
   }

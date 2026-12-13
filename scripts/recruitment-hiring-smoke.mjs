@@ -89,6 +89,17 @@ function write(kind, values = {}) {
 await assert.rejects(write('note', { workspaceSlug: 'b' }), /unavailable/)
 await assert.rejects(write('note', { details: ' ' }), /details/)
 await assert.rejects(write('interview', { scheduledAt: 'bad' }), /time/)
+// Expanded years round-trip through toISOString but sort wrongly as text.
+for (const scheduledAt of [
+  '+010000-01-01T00:00:00.000Z',
+  '-000001-01-01T00:00:00.000Z',
+  '1999-12-31T23:59:59.999Z',
+  '2101-01-01T00:00:00.000Z',
+  '2030-01-01T12:00:00Z'
+]) {
+  // oxlint-disable-next-line no-await-in-loop -- each rejection is checked in order
+  await assert.rejects(write('interview', { scheduledAt }), /time/)
+}
 await assert.rejects(write('offer', { offerStatus: 'bad' }), /status/)
 await assert.rejects(write('feedback', { score: 0 }), /score/)
 await assert.rejects(write('feedback', { score: 2.5 }), /score/)

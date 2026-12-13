@@ -1,6 +1,7 @@
 import { ShareOffer, InterviewInvite } from './offer-sharing'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
+import { DateTime, Option } from 'effect'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,15 +13,27 @@ import {
   loadHiringActivities,
   type HiringActivity
 } from '@/lib/server/hiring'
+import { viewerTimeZone } from '@/lib/viewer-time-zone'
 
-const arabicActivityDates = new Intl.DateTimeFormat('ar', {
-  dateStyle: 'medium',
-  timeStyle: 'short'
-})
-const englishActivityDates = new Intl.DateTimeFormat('en', {
-  dateStyle: 'medium',
-  timeStyle: 'short'
-})
+/**
+ * Reads a `datetime-local` value as wall-clock time in the viewer's account
+ * zone, the same zone the Today window uses, and returns the UTC instant.
+ */
+function zonedInterviewTime(value: string, timeZone: string) {
+  const wall = DateTime.make(`${value}Z`)
+  if (Option.isNone(wall)) {
+    return null
+  }
+  const zoned = DateTime.makeZoned(wall.value, {
+    timeZone,
+    adjustForTimeZone: true,
+    disambiguation: 'compatible'
+  })
+  return Option.isNone(zoned)
+    ? null
+    : new Date(DateTime.toEpochMillis(zoned.value)).toISOString()
+}
+
 const kinds = ['note', 'interview', 'feedback', 'offer', 'handoff'] as const
 const statuses = ['draft', 'sent', 'accepted', 'declined'] as const
 type Kind = (typeof kinds)[number]
@@ -99,7 +112,11 @@ export function HiringPanel({
     const detailsValue = fields.get('details')
     const scheduled = fields.get('scheduledAt')
     const details = detailsValue instanceof File ? '' : (detailsValue ?? '').trim()
-    if (kind === 'interview' && (!scheduled || scheduled instanceof File)) {
+    const scheduledAt =
+      kind === 'interview' && scheduled && !(scheduled instanceof File)
+        ? zonedInterviewTime(scheduled, viewerTimeZone())
+        : null
+    if (kind === 'interview' && !scheduledAt) {
       setMessage('empty')
       return
     }
@@ -117,12 +134,7 @@ export function HiringPanel({
           ...scope,
           kind,
           details,
-          scheduledAt:
-            kind === 'interview'
-              ? new Date(
-                  scheduled instanceof File ? '' : (scheduled ?? '')
-                ).toISOString()
-              : '',
+          scheduledAt: scheduledAt ?? '',
           score: Number(fields.get('score')),
           offerStatus: offerStatus ?? ''
         }
@@ -135,7 +147,15 @@ export function HiringPanel({
     form.reset()
     setKind('note')
     setMessage('saved')
-    void queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
+    // Today counts and the lists they open must change together.
+    for (const queryKey of [
+      ['recruitment-today'],
+      ['recruitment-browser'],
+      ['pending-hires'],
+      ['candidate-profile']
+    ]) {
+      void queryClient.invalidateQueries({ queryKey })
+    }
     await refresh()
   }
 
@@ -201,9 +221,8 @@ export function HiringPanel({
                     {kind === 'interview' && (
                       <>
                         <Label htmlFor={`${id}-date`}>
-                          {ar
-                            ? 'موعد المقابلة بتوقيت جهازك'
-                            : 'Interview in local time'}
+                          {ar ? 'موعد المقابلة بتوقيت ' : 'Interview time in '}
+                          <bdi>{viewerTimeZone()}</bdi>
                         </Label>
                         <Input
                           id={`${id}-date`}
@@ -323,7 +342,16 @@ function ActivityList({
   ar: boolean
 }) {
   const latestOffer = activities.find((item) => item.kind === 'offer')
-  const dates = ar ? arabicActivityDates : englishActivityDates
+  // Rendered only after the panel opens on the client, so the zone is known.
+  const timeZone = viewerTimeZone()
+  const dates = {
+    format: (date: Date) =>
+      date.toLocaleString(ar ? 'ar' : 'en', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone
+      })
+  }
   if (!activities.length) {
     return (
       <p className="text-muted-foreground">
