@@ -207,7 +207,17 @@ test('the workspace shell follows the role, the URL and the display preferences'
     await setTheme(ownerContext, baseURL, 'light')
 
     // Keyboard: the skip link comes first and lands on the main region.
+    // Tab only after hydration, from a cleared focus: CI's slower first paint
+    // otherwise lets the keypress land before the document owns focus.
     await owner.reload()
+    await owner
+      .locator('header [data-slot="select-trigger"]:enabled')
+      .waitFor({ state: 'attached' })
+    await owner.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+    })
     await owner.keyboard.press('Tab')
     await expect(owner.getByRole('link', { name: 'انتقل إلى المحتوى' })).toBeFocused()
     await owner.keyboard.press('Enter')
