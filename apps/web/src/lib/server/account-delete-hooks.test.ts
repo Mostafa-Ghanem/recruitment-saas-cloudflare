@@ -132,7 +132,7 @@ describe('user delete hooks', () => {
     })
     await hooks.beforeDelete({ id: 'usr_leaver' }, request)
     await hooks.afterDelete(
-      { id: 'usr_leaver', email: 'martin@example.com', locale: 'nb' },
+      { id: 'usr_leaver', email: 'martin@example.com', locale: 'ar' },
       request
     )
     expect(sent).toEqual([
@@ -140,7 +140,7 @@ describe('user delete hooks', () => {
         email: 'martin@example.com',
         workspacesLeft: 1,
         workspacesDeleted: 0,
-        locale: 'nb'
+        locale: 'ar'
       }
     ])
   })

@@ -1,14 +1,11 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
+import { LanguageSwitcher } from '@/components/language-switcher'
 import { pickOptionalStrings } from '@/lib/utils'
 import { OfferReply } from '@/components/recruitment/offer-reply'
 import { Button } from '@/components/ui/button'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  BriefcaseBusinessIcon,
-  MapPinIcon,
-  ArrowUpRightIcon,
-  Globe2Icon
-} from 'lucide-react'
+import { BriefcaseBusinessIcon, MapPinIcon, ArrowUpRightIcon } from 'lucide-react'
 import { publicCareersServerFn } from '@/lib/server/public-careers'
 import { PublicApplicationForm } from '@/components/recruitment/public-application-form'
 
@@ -48,8 +45,18 @@ export const Route = createFileRoute('/careers/$workspaceSlug')({
   component: CareersRoute,
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData?.company ? `${loaderData.company} | Careers` : 'Careers' },
-      { name: 'description', content: 'Open positions and career opportunities.' },
+      {
+        title: [loaderData?.company, getLocale() === 'ar' ? 'الوظائف' : 'Careers']
+          .filter(Boolean)
+          .join(' | ')
+      },
+      {
+        name: 'description',
+        content:
+          getLocale() === 'ar'
+            ? 'الوظائف المتاحة وفرص العمل.'
+            : 'Open positions and career opportunities.'
+      },
       { name: 'robots', content: 'noindex,nofollow' }
     ]
   })
@@ -57,7 +64,7 @@ export const Route = createFileRoute('/careers/$workspaceSlug')({
 
 function CareersRoute() {
   const data = Route.useLoaderData()
-  const [locale, setLocale] = useState<'ar' | 'en'>('ar')
+  const locale = getLocale()
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const ar = locale === 'ar'
   const copy = ar
@@ -75,29 +82,22 @@ function CareersRoute() {
       }
   return (
     <main
-      lang={ar ? 'ar-SA' : 'en'}
+      lang={locale}
       dir={ar ? 'rtl' : 'ltr'}
       className="min-h-dvh bg-background text-foreground"
     >
       <OfferReply workspaceSlug={data.slug} ar={ar} />
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 p-5">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 p-4 sm:p-5">
+          <div className="flex min-w-0 items-center gap-2">
             <div className="rounded-xl bg-primary/10 p-2.5">
               <BriefcaseBusinessIcon className="size-6 text-primary" />
             </div>
-            <span className="text-base font-semibold">
+            <span className="min-w-0 wrap-anywhere text-base font-semibold" dir="auto">
               {data.company || (ar ? 'الوظائف' : 'Careers')}
             </span>
           </div>
-          <Button
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm hover:bg-muted"
-            type="button"
-            onClick={() => setLocale(ar ? 'en' : 'ar')}
-          >
-            <Globe2Icon className="size-4" />
-            {ar ? 'English' : 'العربية'}
-          </Button>
+          <LanguageSwitcher />
         </div>
       </header>
       <div className="mx-auto max-w-5xl px-5 pb-20 pt-12 sm:pt-20">
@@ -105,7 +105,7 @@ function CareersRoute() {
           <span className="mb-3 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
             {ar ? 'انضم لفريقنا' : 'Join our team'}
           </span>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="text-3xl font-bold leading-snug sm:text-5xl">
             {ar ? 'فرصتك الجديدة تبدأ هنا' : 'Your next opportunity starts here'}
           </h1>
           <p className="mt-5 text-base leading-7 text-muted-foreground">
@@ -128,17 +128,19 @@ function CareersRoute() {
               <article
                 key={job.id}
                 id={`job-${job.id}`}
-                className="scroll-mt-10 rounded-2xl border border-border bg-card p-5 sm:p-7"
+                className="min-w-0 wrap-anywhere scroll-mt-10 rounded-2xl border border-border bg-card p-5 sm:p-7"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="max-w-2xl">
-                    <h3 className="text-xl font-semibold">{job.title}</h3>
+                    <h3 dir="auto" className="text-xl font-semibold">
+                      {job.title}
+                    </h3>
                     <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                      {job.department && <span>{job.department}</span>}
+                      {job.department && <bdi>{job.department}</bdi>}
                       {job.location && (
                         <span className="inline-flex items-center gap-1">
                           <MapPinIcon className="size-4" />
-                          {job.location}
+                          <bdi>{job.location}</bdi>
                         </span>
                       )}
                     </div>
@@ -148,7 +150,10 @@ function CareersRoute() {
                   </span>
                 </div>
                 {job.description && (
-                  <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+                  <p
+                    dir="auto"
+                    className="mt-5 whitespace-pre-wrap text-sm leading-7 text-muted-foreground"
+                  >
                     {job.description}
                   </p>
                 )}
@@ -162,7 +167,9 @@ function CareersRoute() {
                     <Button
                       type="button"
                       aria-expanded={activeJobId === job.id}
-                      aria-controls={`apply-${job.id}`}
+                      aria-controls={
+                        activeJobId === job.id ? `apply-${job.id}` : undefined
+                      }
                       onClick={() =>
                         setActiveJobId(activeJobId === job.id ? null : job.id)
                       }

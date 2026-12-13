@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import * as m from '@b2b-saas-starter/i18n/messages'
 import { isLocale, type Locale } from '@b2b-saas-starter/i18n/locale'
-import { getLocale, setLocale } from '@b2b-saas-starter/i18n/runtime'
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -20,7 +20,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useClientValue } from '@/lib/client-only-value'
-import { presentationSettings } from '@/lib/i18n'
+import { presentationSettings, selectDisplayLocale } from '@/lib/i18n'
 import { hasEditedForms } from '@/lib/unsaved-form'
 import { useServerAction } from '@/hooks/use-server-action'
 import { setLocalePreferencesServerFn } from '@/lib/server/account-preferences'
@@ -37,13 +37,13 @@ export function LanguageSwitcher() {
       failureMessage: m.shell_save_error(),
       invalidate: false,
       onSuccess: async (_, locale) => {
-        await setLocale(locale)
+        await selectDisplayLocale(locale)
       }
     }
   )
   function selectLanguage(locale: Locale) {
     if (preview || !presentationSettings().authenticated) {
-      void setLocale(locale)
+      void selectDisplayLocale(locale)
     } else {
       switchLanguage.run(locale)
     }
@@ -71,11 +71,11 @@ export function LanguageSwitcher() {
       >
         <SelectTrigger
           aria-label={m.shell_language()}
-          className="min-w-32 max-w-40 pr-3 text-base sm:text-xs"
+          className="min-w-24 max-w-40 pe-2 text-sm"
         >
           <SelectValue>
             <LocaleFlag locale={getLocale()} />
-            {getLocale() === 'nb' ? 'Norsk' : 'English'}
+            {getLocale() === 'ar' ? 'العربية' : 'English'}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -84,9 +84,9 @@ export function LanguageSwitcher() {
               <LocaleFlag locale="en" />
               English
             </SelectItem>
-            <SelectItem value="nb">
-              <LocaleFlag locale="nb" />
-              Norsk
+            <SelectItem value="ar">
+              <LocaleFlag locale="ar" />
+              العربية
             </SelectItem>
           </SelectGroup>
         </SelectContent>

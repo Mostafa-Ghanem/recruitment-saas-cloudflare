@@ -1,3 +1,4 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { type ReactNode } from 'react'
 import {
   BriefcaseBusinessIcon,
@@ -89,7 +90,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
     },
     {
       to: '/workspaces/$workspaceSlug/recruitment',
-      label: 'Recruitment / التوظيف',
+      label: getLocale() === 'ar' ? 'التوظيف' : 'Recruitment',
       group: m.nav_workspace_group(),
       icon: <BriefcaseBusinessIcon className="size-4" />
     },

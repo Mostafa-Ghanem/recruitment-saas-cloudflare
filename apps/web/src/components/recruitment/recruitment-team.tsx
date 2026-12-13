@@ -1,3 +1,4 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,22 @@ import {
   type Review
 } from '@/lib/server/recruitment-team'
 
+const roles = new Map<string, [string, string]>([
+  ['none', ['بدون صلاحية', 'No access']],
+  ['manager', ['مدير توظيف', 'Hiring manager']],
+  ['interviewer', ['محاور', 'Interviewer']],
+  ['recruiter', ['مسؤول توظيف', 'Recruiter']]
+])
+const stages = new Map<string, [string, string]>([
+  ['new', ['جديد', 'New']],
+  ['screening', ['مراجعة', 'Screening']],
+  ['shortlisted', ['القائمة المختصرة', 'Shortlisted']],
+  ['interview', ['مقابلة', 'Interview']],
+  ['offer', ['عرض وظيفي', 'Offer']],
+  ['hired', ['تم التوظيف', 'Hired']],
+  ['rejected', ['مرفوض', 'Rejected']],
+  ['withdrawn', ['انسحب', 'Withdrawn']]
+])
 function field(fields: FormData, key: string) {
   const value = fields.get(key)
   return value instanceof File ? '' : (value ?? '')
@@ -42,8 +59,14 @@ export function TeamAssignments({
     }
   })
   return (
-    <section className="space-y-4 rounded-2xl border bg-card p-5">
-      <Button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 sm:p-5">
+      <Button
+        type="button"
+        variant="outline"
+        className="max-w-full whitespace-normal"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {ar ? 'صلاحيات فريق التوظيف' : 'Recruitment permissions'}
       </Button>
       {open && (
@@ -86,7 +109,8 @@ export function TeamAssignments({
                 </option>
                 {list.data.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} · {m.email} · {m.permission} {m.title}
+                    {m.name} · {m.email} ·{' '}
+                    {roles.get(m.permission)?.[ar ? 0 : 1] ?? '—'} {m.title}
                   </option>
                 ))}
               </select>
@@ -152,7 +176,7 @@ export function ReviewQueue({
   permission: string
 }) {
   const [page, setPage] = useState(0)
-  const [ar, setAr] = useState(true)
+  const ar = getLocale() === 'ar'
   const enabled = permission === 'manager' || permission === 'interviewer'
   const queue = useQuery({
     queryKey: ['ats-reviews', workspaceSlug, actorId, permission, page],
@@ -174,7 +198,6 @@ export function ReviewQueue({
       layout="wide"
     >
       <section className="mx-auto max-w-3xl space-y-5" dir={ar ? 'rtl' : 'ltr'}>
-        <Button onClick={() => setAr(!ar)}>{ar ? 'English' : 'العربية'}</Button>
         <h1 className="text-2xl font-semibold">
           {ar ? 'تقييم المرشحين' : 'Candidate reviews'}
         </h1>
@@ -206,11 +229,12 @@ export function ReviewQueue({
                   )
                 }}
               >
-                <h2 className="font-semibold">
-                  {row.name} · {row.title}
+                <h2 className="wrap-anywhere font-semibold">
+                  <bdi>{row.name}</bdi> · <bdi>{row.title}</bdi>
                 </h2>
                 <p>
-                  {row.stage} · {ar ? 'تقييماتك' : 'Your reviews'} {row.submitted}
+                  {stages.get(row.stage)?.[ar ? 0 : 1] ?? '—'} ·{' '}
+                  {ar ? 'تقييماتك' : 'Your reviews'} {row.submitted}
                 </p>
                 <Label>
                   {ar ? 'الدرجة من ٥' : 'Rating out of 5'}{' '}

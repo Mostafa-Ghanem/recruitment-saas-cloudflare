@@ -4,7 +4,7 @@ test('public agent indexes serve English Markdown and linked articles', async ({
   request
 }) => {
   const indexResponse = await request.get('/agent-docs/index.json', {
-    headers: { 'Accept-Language': 'nb' }
+    headers: { 'Accept-Language': 'ar' }
   })
   expect(indexResponse.status()).toBe(200)
   const index = await indexResponse.json()
@@ -18,7 +18,7 @@ test('public agent indexes serve English Markdown and linked articles', async ({
       '/agent-docs/architecture/overview.md',
       '/agent-docs/capability-interfaces/sdk.md'
     ].map(async (path) => {
-      const response = await request.get(path, { headers: { 'Accept-Language': 'nb' } })
+      const response = await request.get(path, { headers: { 'Accept-Language': 'ar' } })
       expect(response.status()).toBe(200)
       expect(new URL(response.url()).pathname).toBe(path)
       const body = await response.text()

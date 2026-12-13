@@ -10,37 +10,37 @@ import {
 import { paraglideMiddleware } from './server.ts'
 
 describe('localized public URLs', () => {
-  it('prefixes only Norwegian and preserves query and hash values', () => {
+  it('prefixes only Arabic and preserves query and hash values', () => {
     expect(localizeHref('/pricing?plan=team#compare', { locale: 'en' })).toBe(
       '/pricing?plan=team#compare'
     )
     expect(
-      localizeUrl('https://starter.test/pricing?plan=team#compare', { locale: 'nb' })
+      localizeUrl('https://starter.test/pricing?plan=team#compare', { locale: 'ar' })
         .href
-    ).toBe('https://starter.test/no/pricing?plan=team#compare')
+    ).toBe('https://starter.test/ar/pricing?plan=team#compare')
     expect(
-      deLocalizeUrl('https://starter.test/no/pricing?plan=team#compare').href
+      deLocalizeUrl('https://starter.test/ar/pricing?plan=team#compare').href
     ).toBe('https://starter.test/pricing?plan=team#compare')
   })
 
   it('leaves private and transport URLs unprefixed', () => {
-    expect(localizeHref('/account?tab=security#passkeys', { locale: 'nb' })).toBe(
+    expect(localizeHref('/account?tab=security#passkeys', { locale: 'ar' })).toBe(
       '/account?tab=security#passkeys'
     )
-    expect(localizeHref('/api/workspaces?limit=10', { locale: 'nb' })).toBe(
+    expect(localizeHref('/api/workspaces?limit=10', { locale: 'ar' })).toBe(
       '/api/workspaces?limit=10'
     )
     expect(
-      localizeHref('/.well-known/oauth-authorization-server', { locale: 'nb' })
+      localizeHref('/.well-known/oauth-authorization-server', { locale: 'ar' })
     ).toBe('/.well-known/oauth-authorization-server')
   })
 
   it('excludes known static assets without treating dotted public slugs as assets', () => {
     for (const path of ['/assets/app.123.js', '/favicon.svg', '/robots.txt']) {
-      expect(localizeHref(path, { locale: 'nb' })).toBe(path)
+      expect(localizeHref(path, { locale: 'ar' })).toBe(path)
     }
-    expect(localizeHref('/blog/release.v2', { locale: 'nb' })).toBe(
-      '/no/blog/release.v2'
+    expect(localizeHref('/blog/release.v2', { locale: 'ar' })).toBe(
+      '/ar/blog/release.v2'
     )
 
     for (const path of ['/assets/:path(.*)?', '/favicon.svg', '/robots.txt']) {
@@ -57,11 +57,11 @@ describe('server locale isolation', () => {
       })
       return new Response(getLocale())
     }
-    const [english, norwegian] = await Promise.all([
+    const [english, arabic] = await Promise.all([
       paraglideMiddleware(new Request('https://starter.test/pricing'), resolve),
-      paraglideMiddleware(new Request('https://starter.test/no/pricing'), resolve)
+      paraglideMiddleware(new Request('https://starter.test/ar/pricing'), resolve)
     ])
     expect(await english.text()).toBe('en')
-    expect(await norwegian.text()).toBe('nb')
+    expect(await arabic.text()).toBe('ar')
   })
 })

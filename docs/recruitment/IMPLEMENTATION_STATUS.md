@@ -71,3 +71,9 @@ Local smoke tests use SQLite and provider adapters. A mobile Chrome check of the
 ## CI & release instructions
 
 Do not merge or enable real public intake until release blockers pass. Treat this branch as a draft feature branch, keep the existing app and personal Cloudflare resources untouched, and only use synthetic data in staging.
+
+## Arabic and English display language
+
+The app supports Arabic (RTL) and English (LTR). In this staging build, set `VITE_HIREFLOW_PRIVATE=true` when building the web client to hide unavailable sign-up and email actions. This presentation setting does not enforce server access. Keep the staging registration restrictions in the Worker.
+
+A language explicitly selected on this browser takes priority over the stored account preference. A signed-in switch also saves the preference for the account. Careers, interview reviews and the recruitment dashboard use the same locale runtime as the sign-in page. Job descriptions, names and other user-entered content keep their original language. Rebuild both server and client together and check their asset paths before deploying.

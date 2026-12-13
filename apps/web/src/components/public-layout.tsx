@@ -107,7 +107,7 @@ export function PublicLayout({ children }: { readonly children: ReactNode }) {
             className="flex items-center gap-2 font-semibold whitespace-nowrap"
           >
             <img src="/assets/starter-logo.png" alt="" width={40} height={40} className="size-10 shrink-0" />
-            <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">B2B SaaS Starter</span>
+            <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">HireFlow</span>
           </Link>
           <nav
             aria-label={m.common_site_navigation()}

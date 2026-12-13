@@ -1,3 +1,4 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { TeamAssignments } from './recruitment-team'
 import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
@@ -22,8 +23,7 @@ import {
   SearchIcon,
   UsersRoundIcon,
   XIcon,
-  ArrowUpRightIcon,
-  SparklesIcon
+  ArrowUpRightIcon
 } from 'lucide-react'
 import {
   addRecruitmentCandidateServerFn,
@@ -39,7 +39,6 @@ import {
 } from '@/lib/server/recruitment'
 import { WorkspaceShell } from '@/components/workspace-shell'
 
-type Lang = 'ar' | 'en'
 type Tab = 'jobs' | 'candidates'
 type Dialog = 'job' | 'candidate' | null
 type FormJob = {
@@ -78,8 +77,8 @@ const initialCandidate: FormCandidate = {
 const words = {
   ar: {
     eyebrow: 'مساحة العمل / إدارة المواهب',
-    title: 'التوظيف ببساطة',
-    intro: 'كل وظيفة وكل مرشح في مكان واحد، بدون خطوات معقدة.',
+    title: 'إدارة التوظيف',
+    intro: 'تابع الوظائف وطلبات التوظيف من التقديم حتى التعيين.',
     newJob: 'وظيفة جديدة',
     editJob: 'تعديل الوظيفة',
     saveChanges: 'حفظ التعديلات',
@@ -93,13 +92,14 @@ const words = {
     all: 'الكل',
     live: 'منشورة',
     draft: 'مسودات',
+    draftBadge: 'مسودة',
     closed: 'مغلقة',
     publish: 'نشر الوظيفة',
     unpublish: 'إيقاف النشر',
     closeJob: 'إغلاق الوظيفة',
-    emptyJobs: 'لسه ما أضفتش أي وظيفة',
-    emptyJobsBody: 'ابدأ بإضافة أول وظيفة، وبعدين تقدر تنشرها وتربط بها المرشحين.',
-    emptyCandidates: 'مفيش مرشحين لسه',
+    emptyJobs: 'لا توجد وظائف بعد',
+    emptyJobsBody: 'أضف وظيفة لنشرها وربط المرشحين بها.',
+    emptyCandidates: 'لا يوجد مرشحون بعد',
     emptyCandidatesBody: 'أضف أول مرشح واختر الوظيفة المتقدم لها.',
     jobTitle: 'المسمى الوظيفي',
     department: 'القسم',
@@ -120,12 +120,12 @@ const words = {
     saveCandidate: 'إضافة المرشح',
     quickJob: 'إنشاء وظيفة',
     quickCandidate: 'مرشح جديد',
-    jobHint: 'المسمى الوظيفي فقط مطلوب. تقدر تكمل باقي التفاصيل بعدين.',
-    candidateHint: 'الاسم وطريقة واحدة للتواصل كفاية.',
+    jobHint: 'أدخل المسمى الوظيفي. يمكنك استكمال التفاصيل لاحقًا.',
+    candidateHint: 'أدخل الاسم ورقم الهاتف أو البريد الإلكتروني.',
     saved: 'تم الحفظ بنجاح',
     alreadyExists: 'المرشح متقدم بالفعل للوظيفة، لم يتم تكرار طلبه.',
     failed: 'تعذر حفظ التغيير. حاول مرة أخرى.',
-    noMatches: 'مفيش نتائج مطابقة',
+    noMatches: 'لا توجد نتائج مطابقة',
     apply: 'طلب توظيف',
     chooseJob: 'اختر الوظيفة',
     open: 'مفتوحة',
@@ -152,16 +152,15 @@ const words = {
       'لن يظهر نموذج التقديم حتى تضيف سياسة الخصوصية وتفعّل الاستقبال وتكتمل حماية الموقع.',
     privacyUrlLabel: 'رابط سياسة الخصوصية للشركة (HTTPS)',
     privacyEnable: 'السماح باستقبال طلبات التوظيف',
-    privacyConfigured: 'حماية التقديم مهيّأة على السيرفر',
-    privacyNotConfigured: 'حماية التقديم لم تُفعّل بعد على السيرفر — سيظل النموذج مغلقًا.',
+    privacyConfigured: 'حماية التقديم مهيّأة على الخادم',
+    privacyNotConfigured: 'حماية التقديم لم تُفعّل بعد على الخادم — سيظل النموذج مغلقًا.',
     privacySave: 'حفظ إعدادات التقديم',
-    previewOnly: 'الحماية والتفعيل إلزاميان قبل استقبال بيانات حقيقية.',
-    switchLanguage: 'English'
+    previewOnly: 'الحماية والتفعيل إلزاميان قبل استقبال بيانات حقيقية.'
   },
   en: {
     eyebrow: 'Workspace / Talent',
-    title: 'Hiring made simple',
-    intro: 'All your jobs and applicants in one clear place.',
+    title: 'Recruitment',
+    intro: 'Track job openings and applications from submission to hire.',
     newJob: 'New job',
     editJob: 'Edit job',
     saveChanges: 'Save changes',
@@ -175,6 +174,7 @@ const words = {
     all: 'All',
     live: 'Published',
     draft: 'Drafts',
+    draftBadge: 'Draft',
     closed: 'Closed',
     publish: 'Publish job',
     unpublish: 'Unpublish',
@@ -240,19 +240,18 @@ const words = {
       'Public intake is not configured on the server. Applications will remain disabled.',
     privacySave: 'Save application settings',
     previewOnly:
-      'Security and opt-in are mandatory before receiving real candidate details.',
-    switchLanguage: 'العربية'
+      'Security and opt-in are mandatory before receiving real candidate details.'
   }
 } as const
 
 const pill =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+  'bg-background text-foreground hover:bg-muted inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const primary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-wait disabled:opacity-60'
 const field =
   'w-full min-h-11 rounded-xl border border-border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-primary/60'
 const fieldLabel = 'mb-2 block text-sm font-medium text-foreground'
-const historyDateAr = new Intl.DateTimeFormat('ar-SA', {
+const historyDateAr = new Intl.DateTimeFormat('ar-u-ca-gregory', {
   dateStyle: 'medium',
   timeStyle: 'short',
   timeZone: 'UTC'
@@ -276,7 +275,7 @@ export function RecruitmentDashboard({
   systemRole?: string | null
 }) {
   const router = useRouter()
-  const [lang, setLang] = useState<Lang>('ar')
+  const lang = getLocale()
   const t = words[lang]
   const [tab, setTab] = useState<Tab>('jobs')
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -462,7 +461,7 @@ export function RecruitmentDashboard({
     withdrawn: t.withdrawn,
     hired: t.hired
   }
-  const historyLoadingText = lang === 'ar' ? 'جاري التحميل…' : 'Loading…'
+  const historyLoadingText = lang === 'ar' ? 'جارٍ التحميل…' : 'Loading…'
   const historyEmptyText = lang === 'ar' ? 'لا يوجد سجل سابق.' : 'No events recorded.'
   const historyActorLabels =
     lang === 'ar'
@@ -488,7 +487,7 @@ export function RecruitmentDashboard({
       layout="wide"
     >
       <section
-        lang={lang === 'ar' ? 'ar-SA' : 'en'}
+        lang={lang}
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
         className="mx-auto max-w-7xl space-y-6 pb-14 font-sans"
       >
@@ -496,26 +495,15 @@ export function RecruitmentDashboard({
           <p className="text-xs font-medium tracking-wide text-muted-foreground">
             {t.eyebrow}
           </p>
-          <Button
-            className={cn(pill, 'min-h-9')}
-            type="button"
-            onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            aria-label="Change language"
-          >
-            {t.switchLanguage}
-          </Button>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-xs font-medium text-primary">
-              <SparklesIcon className="size-3.5" /> ATS / Recruitment
-            </div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{t.title}</h1>
+            <h1 className="text-3xl font-bold leading-snug sm:text-4xl">{t.title}</h1>
             <p className="mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">
               {t.intro}
             </p>
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="grid w-full gap-2 min-[420px]:grid-cols-2 sm:w-auto">
             <Button
               type="button"
               className={cn(pill, 'flex-1 sm:flex-none')}
@@ -533,7 +521,7 @@ export function RecruitmentDashboard({
             </Button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           {summary.map(({ label, count, icon: Icon }) => (
             <div
               key={label}
@@ -578,7 +566,8 @@ export function RecruitmentDashboard({
               <Button
                 key={item.label}
                 type="button"
-                className="min-h-24 rounded-xl border border-border bg-background/60 p-4 text-start hover:border-primary/50"
+                variant="outline"
+                className="min-h-12 min-w-0 justify-between gap-2 whitespace-normal rounded-xl border-border bg-background/60 px-4 py-2 text-start hover:border-primary/50 sm:min-h-20 sm:flex-col sm:items-start sm:justify-center"
                 onClick={() => {
                   setTab('candidates')
                   setCandidateStage(item.stage)
@@ -589,7 +578,7 @@ export function RecruitmentDashboard({
                 <span className="block text-sm text-muted-foreground">
                   {item.label}
                 </span>
-                <span className="mt-2 block text-2xl font-bold tabular-nums">
+                <span className="block text-xl font-bold tabular-nums">
                   {item.count}
                 </span>
               </Button>
@@ -613,7 +602,9 @@ export function RecruitmentDashboard({
                 setNotice('')
                 setError('')
               }}
-              aria-label="Dismiss"
+              variant="ghost"
+              size="icon"
+              aria-label={lang === 'ar' ? 'إخفاء التنبيه' : 'Dismiss'}
             >
               <XIcon className="size-4" />
             </Button>
@@ -623,15 +614,16 @@ export function RecruitmentDashboard({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:p-5">
             <div
               role="tablist"
-              aria-label="Recruitment sections"
-              className="flex rounded-xl bg-muted p-2"
+              aria-label={lang === 'ar' ? 'أقسام التوظيف' : 'Recruitment sections'}
+              className="grid w-full grid-cols-2 rounded-xl bg-muted p-1 sm:w-auto"
             >
               <Button
                 role="tab"
+                variant="ghost"
                 type="button"
                 aria-selected={tab === 'jobs'}
                 className={cn(
-                  'rounded-lg px-4 py-2 text-sm font-medium',
+                  'rounded-lg px-2 py-2 text-sm font-medium sm:px-4',
                   tab === 'jobs'
                     ? 'bg-background text-foreground shadow-sm'
                     : 'text-muted-foreground'
@@ -646,10 +638,11 @@ export function RecruitmentDashboard({
               </Button>
               <Button
                 role="tab"
+                variant="ghost"
                 type="button"
                 aria-selected={tab === 'candidates'}
                 className={cn(
-                  'rounded-lg px-4 py-2 text-sm font-medium',
+                  'rounded-lg px-2 py-2 text-sm font-medium sm:px-4',
                   tab === 'candidates'
                     ? 'bg-background text-foreground shadow-sm'
                     : 'text-muted-foreground'
@@ -698,10 +691,10 @@ export function RecruitmentDashboard({
                       }}
                       aria-pressed={filter === status}
                       className={cn(
-                        'rounded-full border px-3 py-1.5 text-xs font-medium',
+                        'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
                         filter === status
                           ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:text-foreground'
+                          : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
                       )}
                     >
                       {jobStatusLabels[status]}
@@ -713,19 +706,19 @@ export function RecruitmentDashboard({
                     {filteredJobs.map((item) => (
                       <article
                         key={item.id}
-                        className="group border-b border-border/70 p-4 transition-colors hover:bg-muted/30 last:border-b-0 sm:p-5"
+                        className="min-w-0 wrap-anywhere border-b border-border/70 p-3 transition-colors hover:bg-muted/30 sm:p-5"
                       >
                         <div className="mb-4 flex items-start justify-between gap-4">
                           <div className="min-w-0">
-                            <h2 className="truncate text-lg font-semibold">
+                            <h2 className="text-lg font-semibold" dir="auto">
                               {item.title}
                             </h2>
                             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                              {item.department && <span>{item.department}</span>}
+                              {item.department && <bdi>{item.department}</bdi>}
                               {item.location && (
                                 <span className="inline-flex items-center gap-1">
                                   <MapPinIcon className="size-3.5" />
-                                  {item.location}
+                                  <bdi>{item.location}</bdi>
                                 </span>
                               )}
                             </div>
@@ -738,17 +731,22 @@ export function RecruitmentDashboard({
                                 : 'bg-muted text-muted-foreground'
                             )}
                           >
-                            {jobStatusLabels[item.status]}
+                            {item.status === 'draft'
+                              ? t.draftBadge
+                              : jobStatusLabels[item.status]}
                           </span>
                         </div>
                         {item.description && (
-                          <p className="mb-4 line-clamp-2 text-sm text-muted-foreground">
+                          <p
+                            dir="auto"
+                            className="mb-4 line-clamp-2 text-sm text-muted-foreground"
+                          >
                             {item.description}
                           </p>
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                           <span className="text-xs text-muted-foreground">
-                            {item.application_count} {t.apply}
+                            {t.candidatesTotal} · {item.application_count}
                           </span>
                           <div className="flex flex-wrap gap-2">
                             <Button
@@ -806,7 +804,8 @@ export function RecruitmentDashboard({
                               <Button
                                 type="button"
                                 disabled={busy}
-                                className="text-xs text-muted-foreground hover:text-foreground"
+                                variant="ghost"
+                                className="text-xs text-destructive hover:text-destructive"
                                 onClick={() =>
                                   void act(() =>
                                     updateRecruitmentJobStatusServerFn({
@@ -839,7 +838,7 @@ export function RecruitmentDashboard({
                                   )
                                 }
                               >
-                                {t.draft}
+                                {lang === 'ar' ? 'إعادة فتح كمسودة' : 'Reopen as draft'}
                               </Button>
                             )}
                           </div>
@@ -886,10 +885,10 @@ export function RecruitmentDashboard({
                         setCandidateStage(stage)
                       }}
                       className={cn(
-                        'rounded-full border px-3 py-1.5 text-xs font-medium',
+                        'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
                         candidateStage === stage
                           ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:text-foreground'
+                          : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
                       )}
                     >
                       {candidateStageLabels[stage]}
@@ -901,16 +900,18 @@ export function RecruitmentDashboard({
                     {filteredApplications.map((app) => (
                       <article
                         key={app.id}
-                        className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 p-4 last:border-b-0"
+                        className="flex min-w-0 flex-wrap items-center justify-between gap-4 wrap-anywhere border-b border-border/70 p-3 last:border-b-0 sm:p-4"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary">
                             {app.full_name.trim().slice(0, 1).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <h2 className="truncate font-semibold">{app.full_name}</h2>
+                            <h2 dir="auto" className="font-semibold">
+                              {app.full_name}
+                            </h2>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              {app.job_title}
+                              <bdi>{app.job_title}</bdi>
                             </p>
                             <p
                               dir="ltr"
@@ -920,7 +921,7 @@ export function RecruitmentDashboard({
                             </p>
                           </div>
                         </div>
-                        <div className="flex w-full items-center gap-2 sm:w-auto">
+                        <div className="grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:items-center">
                           <Label
                             className="text-xs text-muted-foreground"
                             htmlFor={`stage-${app.id}`}
@@ -933,7 +934,7 @@ export function RecruitmentDashboard({
                             id={`stage-${app.id}`}
                             disabled={busy}
                             value={app.stage}
-                            className={cn(field, 'min-w-44 flex-1 sm:flex-none')}
+                            className={cn(field, 'min-w-0 sm:w-44')}
                             onChange={(e) =>
                               void act(() =>
                                 moveRecruitmentApplicationServerFn({
@@ -956,7 +957,8 @@ export function RecruitmentDashboard({
                         <div className="w-full border-t border-border/60 pt-3">
                           <Button
                             type="button"
-                            className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                            variant="link"
+                            className="px-0 text-xs font-medium"
                             aria-expanded={openHistoryId === app.id}
                             onClick={() => {
                               void toggleHistory(app.id)
@@ -1150,10 +1152,10 @@ export function RecruitmentDashboard({
             }
           }}
           dir={lang === 'ar' ? 'rtl' : 'ltr'}
-          lang={lang === 'ar' ? 'ar-SA' : 'en'}
-          className="fixed inset-0 z-50 m-auto max-h-dvh w-full max-w-xl overflow-y-auto rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/70 sm:p-7"
+          lang={lang}
+          className="fixed inset-0 z-50 m-auto max-h-dvh w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/70 sm:p-7"
         >
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <h2 id="ats-dialog-title" className="text-xl font-semibold">
                 {modalTitles[dialog]}
@@ -1164,7 +1166,9 @@ export function RecruitmentDashboard({
             </div>
             <Button
               type="button"
-              aria-label="Close"
+              variant="ghost"
+              size="icon"
+              aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
               className="rounded-lg p-2 hover:bg-muted"
               disabled={busy}
               onClick={() => setDialog(null)}
@@ -1202,6 +1206,7 @@ export function RecruitmentDashboard({
                 <span className={fieldLabel}>{t.jobTitle} *</span>
                 <Input
                   name="job-title"
+                  dir={job.title ? 'auto' : undefined}
                   autoFocus
                   required
                   minLength={3}
@@ -1259,6 +1264,7 @@ export function RecruitmentDashboard({
                 <span className={fieldLabel}>{t.description}</span>
                 <Textarea
                   name="job-description"
+                  dir="auto"
                   maxLength={10_000}
                   rows={4}
                   className={cn(field, 'resize-y py-3')}
@@ -1266,7 +1272,7 @@ export function RecruitmentDashboard({
                   onChange={(e) => setJob({ ...job, description: e.target.value })}
                 />
               </Label>
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex flex-wrap justify-end gap-2 pt-3">
                 <Button
                   type="button"
                   className={pill}
@@ -1304,6 +1310,7 @@ export function RecruitmentDashboard({
                 <span className={fieldLabel}>{t.name} *</span>
                 <Input
                   name="candidate-name"
+                  dir="auto"
                   required
                   minLength={2}
                   maxLength={150}
@@ -1353,7 +1360,7 @@ export function RecruitmentDashboard({
                     onChange={(e) =>
                       setCandidate({ ...candidate, phone: e.target.value })
                     }
-                    placeholder="+966 5…"
+                    placeholder="+20 10…"
                   />
                 </Label>
                 <Label className="block">
@@ -1372,7 +1379,7 @@ export function RecruitmentDashboard({
                   />
                 </Label>
               </div>
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex flex-wrap justify-end gap-2 pt-3">
                 <Button
                   type="button"
                   className={pill}

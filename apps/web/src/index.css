@@ -533,3 +533,25 @@
 [data-slot='setup-progress']::-moz-progress-bar {
   background: var(--primary);
 }
+
+/* Use natural Arabic spacing and isolate typed addresses and numeric identifiers. */
+html[dir='rtl'] :is(h1, h2, h3, h4, button, label, [class*='tracking-'], .uppercase) {
+  letter-spacing: normal;
+}
+html[dir='rtl'] :is(h1, h2, h3, h4) {
+  line-height: 1.45;
+}
+html[dir='rtl'] :is(p, label, button) {
+  line-height: 1.65;
+}
+input:is([type='email'], [type='url'], [type='tel'], [autocomplete='one-time-code']) {
+  direction: ltr;
+  text-align: start;
+}
+@media (max-width: 640px) {
+  input,
+  textarea,
+  select {
+    font-size: max(1rem, 16px);
+  }
+}

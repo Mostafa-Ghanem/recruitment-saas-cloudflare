@@ -521,6 +521,9 @@ function signInFooter({
   socialProviders: ReadonlyArray<SocialProviderId>
   onFillDemoCredentials: (credentials: { email: string; password: string }) => void
 }) {
+  if (import.meta.env.VITE_HIREFLOW_PRIVATE === 'true') {
+    return <PasskeySignIn redirect={redirect} />
+  }
   return (
     <>
       {mode === 'password' ? (
@@ -545,7 +548,7 @@ function signInFooter({
               </p>
             ) : null}
           </div>
-          <p className="text-right">
+          <p className="text-end">
             <Link
               to="/forgot-password"
               search={{}}

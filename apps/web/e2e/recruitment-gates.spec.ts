@@ -6,6 +6,12 @@ test('unknown employer exposes no candidate form and supports Arabic/English', a
   page
 }) => {
   await page.goto('/careers/hireflow-unknown-tenant-e2e')
+  await page.getByRole('combobox', { name: 'Language', exact: true }).click()
+  await expect(page.getByRole('option')).toHaveCount(2)
+  await page.getByRole('option', { name: 'العربية' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
 
   await expect(
     page.getByRole('heading', { name: 'فرصتك الجديدة تبدأ هنا' })
@@ -17,7 +23,10 @@ test('unknown employer exposes no candidate form and supports Arabic/English', a
   await expect(page.getByRole('button', { name: 'قدّم الآن' })).toHaveCount(0)
   await expect(page.locator('form')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'English' }).click()
+  await page.getByRole('combobox', { name: 'اللغة', exact: true }).click()
+  await page.getByRole('option', { name: 'English' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
   await expect(
     page.getByRole('heading', { name: 'Your next opportunity starts here' })
   ).toBeVisible()

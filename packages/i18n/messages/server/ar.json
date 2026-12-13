@@ -1,0 +1,16 @@
+{
+  "server_assistant_unconfigured": "المساعد غير مفعّل. فعّل WORKERS_AI_ENABLED=true مع ربط خدمة الذكاء الاصطناعي أو اضبط OPENAI_API_KEY.",
+  "server_assistant_unavailable": "تعذر على المساعد الرد الآن. حاول لاحقًا.",
+  "server_discovery_unreachable": "تعذّر جلب مستند الاكتشاف. تحقق من رابط جهة الإصدار وحاول مجددًا.",
+  "server_discovery_invalid": "مستند الاكتشاف غير صالح أو لا يطابق جهة الإصدار.",
+  "server_discovery_endpoints_missing": "بعض نقاط الاتصال المطلوبة غير موجودة في مستند الاكتشاف.",
+  "server_metadata_invalid": "تعذرت قراءة بيانات موفّر الهوية. تحقق من ملف XML وحاول مجددًا.",
+  "server_metadata_binding_missing": "لم يُحدّد ربط HTTP-Redirect لخدمة SingleSignOnService في البيانات الوصفية.",
+  "server_metadata_fetch_failed": "تعذر جلب البيانات الوصفية.",
+  "server_metadata_status": "أعاد رابط البيانات الوصفية الحالة {status}",
+  "server_sso_missing": "الاتصال غير موجود في مساحة العمل هذه.",
+  "server_sso_endpoints_missing": "لم تُحدّد نقاط اتصال للاتصال المحفوظ.",
+  "server_sso_metadata_missing": "لا توجد بيانات لموفّر الهوية في الاتصال المحفوظ.",
+  "server_replay_queue_unconfigured": "لم تُضبط قائمة انتظار إشعارات الويب. لم يُعَد الإرسال.",
+  "server_replay_refused": "تعذرت إعادة الإرسال. تأكد من تفعيل نقطة الاتصال وتوفر الحدث."
+}

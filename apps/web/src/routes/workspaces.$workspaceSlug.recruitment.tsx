@@ -1,3 +1,4 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { accessForViewer } from '@/lib/server/recruitment-team'
 import { ReviewQueue } from '@/components/recruitment/recruitment-team'
 import { createFileRoute } from '@tanstack/react-router'
@@ -28,7 +29,11 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/recruitment')({
     }),
   pendingComponent: RoutePending,
   component: RecruitmentRoute,
-  head: () => ({ meta: [{ title: 'Recruitment | ATS' }] })
+  head: () => ({
+    meta: [
+      { title: getLocale() === 'ar' ? 'التوظيف | HireFlow' : 'Recruitment | HireFlow' }
+    ]
+  })
 })
 
 function RecruitmentRoute() {

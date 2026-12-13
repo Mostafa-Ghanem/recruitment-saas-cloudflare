@@ -548,7 +548,7 @@
   "audit_workspace_export_ready": "Workspace export ready",
   "provider_turnstile": "Turnstile",
   "provider_turnstile_role": "Bot protection",
-  "site_footer_tagline": "A Cloudflare-first B2B SaaS starter.",
+  "site_footer_tagline": "HireFlow recruitment management",
   "target_type_label": "Target type",
   "provider_unlinked_description": "That provider can no longer sign in to this account.",
   "audit_two_factor_disable_failed": "Two-factor authentication disable failed",

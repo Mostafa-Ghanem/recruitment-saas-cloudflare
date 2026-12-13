@@ -1,7 +1,7 @@
 import { AccountPreferencesService } from '@b2b-saas-starter/capabilities/governance/account-preferences'
 import { paraglideMiddleware } from '@b2b-saas-starter/i18n/server'
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
-import { DEFAULT_LOCALE, localeFromLanguage } from '@b2b-saas-starter/i18n/locale'
+import { isLocale, localeFromLanguage } from '@b2b-saas-starter/i18n/locale'
 import routeConfig from '@b2b-saas-starter/i18n/routes'
 import { Effect } from 'effect'
 import { runCapabilities } from '../capabilities'
@@ -47,15 +47,21 @@ export async function localizeRequest(
     : { locale: null, timeZone: null }
   const headers = new Headers(request.headers)
   const cookie = headers.get('cookie') ?? ''
-  // Normalize the Norwegian browser alias before Paraglide's locale matching.
+  // Resolve supported regional language tags before Paraglide matching.
   headers.set('accept-language', localeFromLanguage(headers.get('accept-language')))
-  const accountLocale = session ? (preferences.locale ?? DEFAULT_LOCALE) : null
-  if (accountLocale) {
+  const accountLocale = isLocale(preferences.locale) ? preferences.locale : null
+  const selected = cookie
+    .split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith('hireflow_language='))
+    ?.slice('hireflow_language='.length)
+  const effectiveLocale = isLocale(selected) ? selected : accountLocale
+  if (effectiveLocale) {
     const otherCookies = cookie
       .split(';')
       .filter((part) => !part.trim().startsWith('starter_locale='))
       .join(';')
-    headers.set('cookie', `${otherCookies}; starter_locale=${accountLocale}`)
+    headers.set('cookie', `${otherCookies}; starter_locale=${effectiveLocale}`)
   }
   const detectionRequest = new Request(request.url, { headers, method: request.method })
   return paraglideMiddleware(detectionRequest, () =>

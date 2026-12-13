@@ -137,35 +137,35 @@ await compile({
       pattern: '/',
       localized: [
         ['en', '/'],
-        ['nb', '/no']
+        ['ar', '/ar']
       ]
     },
     ...['pricing', 'privacy', 'terms', 'help', 'changelog', 'faq'].map((path) => ({
       pattern: `/${path}`,
       localized: [
         ['en', `/${path}`],
-        ['nb', `/no/${path}`]
+        ['ar', `/ar/${path}`]
       ]
     })),
     {
       pattern: '/docs',
       localized: [
         ['en', '/docs'],
-        ['nb', '/no/docs']
+        ['ar', '/ar/docs']
       ]
     },
     {
       pattern: '/blog',
       localized: [
         ['en', '/blog'],
-        ['nb', '/no/blog']
+        ['ar', '/ar/blog']
       ]
     },
     ...['docs', 'blog'].map((path) => ({
       pattern: `/${path}/:path(.*)?`,
       localized: [
         ['en', `/${path}/:path(.*)?`],
-        ['nb', `/no/${path}/:path(.*)?`]
+        ['ar', `/ar/${path}/:path(.*)?`]
       ]
     }))
   ],

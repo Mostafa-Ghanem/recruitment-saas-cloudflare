@@ -136,14 +136,14 @@ function AuthenticatedWorkspaceShell({
   return (
     // prettier-ignore
     <CommandPaletteProvider viewer={viewer} systemRole={systemRole}>
-      <div className="grid min-h-dvh bg-background lg:grid-cols-[16rem_1fr]">
+      <div className="grid min-h-dvh bg-background lg:grid-cols-[16rem_minmax(0,1fr)]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary px-3 py-2 text-sm focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-primary px-3 py-2 text-sm focus:text-primary-foreground"
       >
         {m.common_skip_to_content()}
       </a>
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground p-4 lg:block">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-e border-sidebar-border bg-sidebar text-sidebar-foreground p-4 lg:block">
         <WorkspaceNav
           workspace={sidebarWorkspace}
           viewer={viewer}
@@ -158,7 +158,7 @@ function AuthenticatedWorkspaceShell({
           />
         )}
         <div>
-          <header className="flex min-h-16 items-center gap-4 border-b border-border px-4 sm:px-6">
+          <header className="flex min-h-16 items-center gap-1.5 border-b border-border px-2 sm:gap-4 sm:px-6">
             <MobileNavSheet
               open={mobileNavOpen}
               onOpenChange={setMobileNavOpen}
@@ -179,7 +179,7 @@ function AuthenticatedWorkspaceShell({
               </Link>
             )}
             {/* The secondary controls move into the mobile sheet below md. */}
-            <div className="hidden shrink-0 md:block">
+            <div className="shrink-0">
               <LanguageSwitcher />
             </div>
             <div className="hidden shrink-0 md:block">
@@ -218,7 +218,7 @@ function AuthenticatedWorkspaceShell({
         </div>
         {/* Forms keep a reading width; operational lists can use the available space. */}
         <main id="main-content" tabIndex={-1} className="px-4 py-8 sm:px-8 outline-none">
-          <div className={cn('mx-auto grid w-full gap-8', layout === 'wide' ? 'max-w-7xl' : 'max-w-4xl')}>
+          <div className={cn('mx-auto grid w-full min-w-0 grid-cols-1 gap-8', layout === 'wide' ? 'max-w-7xl' : 'max-w-4xl')}>
             {children}
             <footer className="border-t border-border pt-6">
               <SupportDetails

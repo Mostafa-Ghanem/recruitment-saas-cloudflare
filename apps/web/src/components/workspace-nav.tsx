@@ -115,7 +115,7 @@ export function WorkspaceNav({
           height={40}
           className="size-10 shrink-0"
         />
-        B2B SaaS Starter
+        HireFlow
       </Link>
       {/* The switcher sits above the nav on every surface; the mobile sheet
           renders the same component, so both close on pick. Without a

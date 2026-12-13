@@ -34,10 +34,10 @@ describe('catalog validation', () => {
   })
 
   it('rejects missing and extra locale keys', () => {
-    expect(() => validateCatalogs({ en: { title: 'Title' }, nb: {} })).toThrow(
-      'Missing nb translation for title'
+    expect(() => validateCatalogs({ en: { title: 'Title' }, ar: {} })).toThrow(
+      'Missing ar translation for title'
     )
-    expect(() => validateCatalogs({ en: {}, nb: { title: 'Tittel' } })).toThrow(
+    expect(() => validateCatalogs({ en: {}, ar: { title: 'Tittel' } })).toThrow(
       'Missing en translation for title'
     )
   })
@@ -46,13 +46,13 @@ describe('catalog validation', () => {
     expect(() =>
       validateCatalogs({
         en: { greeting: 'Hello {name}, {name}!' },
-        nb: { greeting: 'Hei {name}!' }
+        ar: { greeting: 'Hei {name}!' }
       })
     ).not.toThrow()
     expect(() =>
       validateCatalogs({
         en: { greeting: 'Hello {name}!' },
-        nb: { greeting: 'Hei!' }
+        ar: { greeting: 'Hei!' }
       })
     ).toThrow('Placeholder mismatch for greeting')
   })
@@ -70,7 +70,7 @@ describe('catalog validation', () => {
         }
       ]
     }
-    const norwegian = {
+    const arabic = {
       inbox: [
         {
           declarations: ['input count', 'local countPlural = count: plural'],
@@ -86,15 +86,15 @@ describe('catalog validation', () => {
     expect(() =>
       validateCatalogs({
         en: flattenCatalog(english, 'en'),
-        nb: flattenCatalog(norwegian, 'nb')
+        ar: flattenCatalog(arabic, 'ar')
       })
     ).not.toThrow()
     expect(() =>
       validateCatalogs({
         en: flattenCatalog(english, 'en'),
-        nb: flattenCatalog(
+        ar: flattenCatalog(
           { inbox: [{ declarations: ['input amount'], match: { '*': '{amount}' } }] },
-          'nb'
+          'ar'
         )
       })
     ).toThrow('Placeholder mismatch for inbox')

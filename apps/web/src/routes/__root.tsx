@@ -73,14 +73,14 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       { charSet: 'utf8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'referrer', content: 'strict-origin' },
-      { title: 'B2B SaaS Starter' },
+      { title: 'HireFlow' },
       {
         name: 'description',
         content: m.shell_description()
       },
       { name: 'theme-color', content: THEME_COLOR },
       { property: 'og:type', content: 'website' },
-      { property: 'og:site_name', content: 'B2B SaaS Starter' },
+      { property: 'og:site_name', content: 'HireFlow' },
       { name: 'twitter:card', content: 'summary' }
     ],
     links: [
@@ -128,6 +128,7 @@ function RootDocument({ children }: { readonly children: ReactNode }) {
     // index.css — there is no `dark` class to toggle.
     <html
       lang={getLocale()}
+      dir={getLocale() === 'ar' ? 'rtl' : 'ltr'}
       data-time-zone={settings.timeZone}
       data-authenticated={String(settings.authenticated)}
       data-needs-time-zone={String(settings.needsTimeZone)}
