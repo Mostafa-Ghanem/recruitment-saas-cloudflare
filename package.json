@@ -15,6 +15,9 @@
   },
   "type": "module",
   "scripts": {
+    "hireflow:build": "node deploy/hireflow/staging.mjs build",
+    "hireflow:verify": "node deploy/hireflow/staging.mjs verify",
+    "hireflow:publish": "node deploy/hireflow/staging.mjs publish",
     "skills:setup": "node scripts/setup-agent-skills.ts",
     "skills:verify": "node scripts/setup-agent-skills.ts --verify",
     "test:recruitment": "node tools/recruitment-db-smoke.mjs && node scripts/public-careers-smoke.mjs && node scripts/recruitment-access-smoke.mjs && node scripts/recruitment-cv-smoke.mjs && node scripts/recruitment-employees-smoke.mjs && node scripts/recruitment-hiring-smoke.mjs && node scripts/recruitment-offers-smoke.mjs && node scripts/recruitment-search-smoke.mjs && node scripts/recruitment-sources-smoke.mjs",

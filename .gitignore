@@ -8,6 +8,12 @@ dist-docs-runtime
 .wrangler
 .alchemy
 .env
+.dev.vars
+.dev.vars.*
+HireFlow-Access*.txt
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 .env.*
 !.env.example
 bun.lockb

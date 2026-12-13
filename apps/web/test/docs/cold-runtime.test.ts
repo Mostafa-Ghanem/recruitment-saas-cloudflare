@@ -47,8 +47,8 @@ function expectArticle(result: Awaited<ReturnType<typeof article>>, locale: stri
     /<h2\b[^>]*id="install-and-run"[^>]*>Install and run<\/h2>/
   )
   expect(result.body).toContain(`${locale === 'ar' ? '/ar' : ''}/docs/`)
-  expect(result.body).toContain(locale === 'ar' ? 'Kom i gang' : 'Getting started')
-  expect(result.body).not.toContain(locale === 'ar' ? 'Getting started' : 'Kom i gang')
+  expect(result.body).toContain(locale === 'ar' ? 'البدء' : 'Getting started')
+  expect(result.body).not.toContain(locale === 'ar' ? 'Getting started' : 'البدء')
   expect(result.body).not.toContain('Controlled metadata loading failure')
 }
 

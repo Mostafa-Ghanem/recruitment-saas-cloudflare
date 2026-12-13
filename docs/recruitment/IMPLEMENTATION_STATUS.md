@@ -1,5 +1,7 @@
 # HireFlow ATS — implementation status
 
+See [the current Cloud handoff](../../CLOUD_HANDOFF_AR.md) for the live staging environment and remaining work. The baseline at the end of this file is historical.
+
 ## 2026-12-12 development build
 
 Use the repository migration runner with an isolated D1 database. Apply all migrations in order, including activities, CV metadata, offer links, employees and assignments. Never point the seed runner at customer data.
