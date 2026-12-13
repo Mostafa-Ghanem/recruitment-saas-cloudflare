@@ -67,6 +67,8 @@
     "vendor/**",
     // Separately deployed static UX sample, not imported by the main SaaS; node --check in smoke scripts validates its syntax.
     "preview/worker.js",
+    // Phase 2D.1 static design prototype with synthetic data; opened directly in a browser.
+    "preview/prototype-2d/**",
     "apps/web/src/index.css",
     "apps/web/src/components/ui/**",
     "packages/i18n/src/generated/**",
