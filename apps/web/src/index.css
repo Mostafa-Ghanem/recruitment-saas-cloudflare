@@ -4,109 +4,136 @@
 @source "../node_modules/streamdown/dist/*.js";
 @plugin "@tailwindcss/typography";
 
-@font-face {
-  font-family: 'Geist Serif';
-  src: url('./assets/fonts/geist-serif/GeistSerif-Regular.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-/* The only scheme: Catppuccin Mocha. Light mode was removed and the `dark:`
-   variant with it (`starter/no-dark-prefix` fails the build on any use), so
-   there is no dark custom-variant and no `.dark` selector to keep in sync —
-   `:root` is the single source. `color-scheme: dark` keeps form controls and
-   scrollbars native-dark. */
+/* HireFlow tokens (Phase 2D.2). One semantic set, two schemes: every colour
+   is a `light-dark()` pair, so the scheme is chosen by `color-scheme` alone.
+   Light is the default; `<html data-theme>` (painted by the server from the
+   `hireflow_theme` cookie, so the first byte is already right — no flash)
+   picks dark, or follows the OS with `system`. Components never branch on
+   the theme: they read these tokens, which is why `starter/no-dark-prefix`
+   still bans the `dark:` variant. Contrast for every text pair is recorded
+   in DESIGN.md (all ≥ 4.5:1; control edges and focus ≥ 3:1). */
 :root {
-  color-scheme: dark;
-  --background: oklch(0.2429 0.0304 283.911); /* mocha base #1e1e2e */
-  --foreground: oklch(0.8787 0.0426 272.277); /* mocha text #cdd6f4 */
-  --card: oklch(0.2155 0.0254 284.065); /* mocha mantle #181825 */
-  --card-foreground: oklch(0.8787 0.0426 272.277);
-  --popover: oklch(0.2155 0.0254 284.065);
-  --popover-foreground: oklch(0.8787 0.0426 272.277);
-  --primary: oklch(0.7871 0.1187 304.769); /* mocha mauve #cba6f7 */
-  --primary-foreground: oklch(0.1828 0.0204 284.204); /* mocha crust #11111b */
-  --secondary: oklch(0.324 0.0319 281.978); /* mocha surface0 #313244 */
-  --secondary-foreground: oklch(0.8787 0.0426 272.277);
-  --muted: oklch(0.324 0.0319 281.978);
-  --muted-foreground: oklch(0.751 0.0396 273.932); /* mocha subtext0 #a6adc8 */
-  --accent: oklch(0.4037 0.032 280.152); /* mocha surface1 #45475a */
-  --accent-foreground: oklch(0.8787 0.0426 272.277);
-  --destructive: oklch(0.7556 0.1297 2.7642); /* mocha red #f38ba8 */
-  --destructive-foreground: oklch(0.1828 0.0204 284.204);
-  --border: oklch(0.324 0.0319 281.978);
-  /* Control edge: overlay0, not the surface1 accent. A 1px border must clear
-     3:1 non-text contrast on every surface a control sits on — surface1 was
-     1.80:1 on background / 1.92:1 on card; overlay0 is 3.36:1 / 3.59:1. The
-     token also drives `bg-input/30` fills, so overlay1 (4.44:1 / 4.75:1) was
-     passed over: at 30% it lifts fills above `--muted`, inverting the
-     input-vs-secondary hierarchy. */
-  --input: oklch(0.5497 0.0345 277.095); /* mocha overlay0 #6c7086 */
-  --ring: oklch(0.8166 0.091 277.309); /* mocha lavender #b4befe */
-  --sidebar: oklch(0.2155 0.0254 284.065);
-  --sidebar-foreground: oklch(0.8787 0.0426 272.277);
-  --sidebar-accent: oklch(0.4037 0.032 280.152);
-  --sidebar-accent-foreground: oklch(0.8787 0.0426 272.277);
-  --sidebar-border: oklch(0.324 0.0319 281.978);
-  --sidebar-ring: oklch(0.8166 0.091 277.309);
-  /* Family names must match the `@font-face` declarations the fontsource
-     packages emit: 'Geist Variable' and 'Geist Mono Variable'. The un-suffixed
-     names match nothing and silently fall back to ui-sans-serif. */
-  --font-sans: 'Geist Variable', ui-sans-serif, sans-serif, system-ui;
-  --font-display: 'Geist Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  color-scheme: light;
+  /* Surfaces */
+  --background: light-dark(#f7f7f9, #0e0e12);
+  --surface-2: light-dark(#f3f3f6, #1b1b23);
+  --surface-3: light-dark(#ebebf0, #24242e);
+  --foreground: light-dark(#18181d, #ececf1);
+  --text-secondary: light-dark(#52525e, #aeaeba);
+  --card: light-dark(#ffffff, #15151b);
+  --card-foreground: var(--foreground);
+  --popover: light-dark(#ffffff, #1b1b23);
+  --popover-foreground: var(--foreground);
+  /* Brand: violet. White on primary is 5.6:1 light / 4.98:1 dark. */
+  --primary: light-dark(#6c4fd8, #7259e0);
+  --primary-hover: light-dark(#5d41c7, #6347d2);
+  --primary-foreground: #ffffff;
+  --primary-ink: light-dark(#5a3fc4, #b3a4f7);
+  --primary-soft: light-dark(#f0ecfd, #241f3d);
+  --primary-border: light-dark(#d9cffa, #3d3466);
+  --secondary: light-dark(#f3f3f6, #1b1b23);
+  --secondary-foreground: var(--foreground);
+  --muted: light-dark(#f3f3f6, #1b1b23);
+  /* 4.63:1 on surface-3 at worst (light), 5.3:1 on surface-2 (dark). */
+  --muted-foreground: light-dark(#686874, #9191a0);
+  --accent: light-dark(#ebebf0, #24242e);
+  --accent-foreground: var(--foreground);
+  --destructive: light-dark(#b9302f, #f08a86);
+  --destructive-foreground: light-dark(#ffffff, #1f0c0c);
+  --border: light-dark(#e4e4ea, #272731);
+  --border-strong: light-dark(#d2d2db, #363642);
+  /* Control edge: ≥ 3:1 non-text contrast against every surface a control
+     sits on. The fill is its own token (`--field`) so the edge can be dark
+     enough without greying every input. */
+  --input: light-dark(#85858f, #6a6a7a);
+  --field: light-dark(#ffffff, #15151b);
+  --field-hover: light-dark(#f7f7f9, #1b1b23);
+  --ring: light-dark(#6c4fd8, #a796f7);
+  --sidebar: light-dark(#ffffff, #121217);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: light-dark(#f3f3f6, #1b1b23);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  /* Status vocabulary, shared by badges, alerts, toasts and charts. Each
+     strong hue clears 4.5:1 as text on its own soft fill. */
+  --status-ok: light-dark(#1d7a45, #5fcf8e);
+  --status-ok-soft: light-dark(#e7f5ed, #15291e);
+  --status-warn: light-dark(#9a5207, #f0b05a);
+  --status-warn-soft: light-dark(#fdf1e2, #2e2213);
+  --status-danger-soft: light-dark(#fcebea, #331a1a);
+  --status-info: light-dark(#2563b8, #7fb0f5);
+  --status-info-soft: light-dark(#e9f1fc, #16233a);
+  /* Recruitment stages that need a hue of their own. */
+  --stage-screening: light-dark(#0e7f86, #4fc6cc);
+  --stage-offer: light-dark(#a23c8f, #e78bd3);
+  /* Marketing accent. `--signal-ink` is the text-safe half. */
+  --signal: light-dark(#c2600f, #f0a868);
+  --signal-ink: light-dark(#9a4a07, #f0b07a);
+  --overlay: light-dark(#18181d, #000000);
+  /* Type. Inter carries Latin, IBM Plex Sans Arabic carries Arabic through
+     glyph fallback, so mixed strings render each script in its own face.
+     Family names must match the fontsource `@font-face` rules exactly. */
+  --font-sans:
+    'Inter Variable', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
   --radius: 0.5rem;
-  --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-ui-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-ui-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Two rungs, because two exist in the UI: `shadow-md` for floating menus,
-     popovers and tooltips, `shadow-lg` for sheets and dialogs. Panels and
-     cards stay flat with a 1px border (DESIGN.md), so the rest of the ramp
-     was defined and never referenced. Add a rung when a surface needs it. */
-  --shadow-md: 0 1px 3px 0px oklch(0 0 0 / 0.1), 0 2px 4px -1px oklch(0 0 0 / 0.1);
-  --shadow-lg: 0 1px 3px 0px oklch(0 0 0 / 0.1), 0 4px 6px -1px oklch(0 0 0 / 0.1);
-  /* Signal pair: Catppuccin peach. Both halves are the same value now that
-     every surface is dark — there is no light surface needing an AA-on-light
-     variant, but the two names stay so component call sites are unchanged. */
-  --signal: oklch(0.8237 0.1015 52.6294); /* mocha peach #fab387 */
-  --signal-ink: oklch(0.8237 0.1015 52.6294);
-  /* Status vocabulary: Catppuccin green/yellow/blue, shared by badges, alerts
-     and toasts so a status is one hue everywhere. The charts read these too:
-     their bars carry a health judgement, not a series identity, so the app
-     ships no separate chart palette. */
-  --status-ok: oklch(0.8577 0.1092 142.715); /* mocha green #a6e3a1 */
-  --status-warn: oklch(0.9193 0.0704 86.5281); /* mocha yellow #f9e2af */
-  --status-info: oklch(0.7664 0.1113 259.885); /* mocha blue #89b4fa */
-  /* Overlay scrim: mocha crust. Dialog/sheet/command backdrops render
-     `bg-overlay/80` — crust at high alpha reads as a dimming layer on this
-     scheme (black/10 was invisible), and stays a raw-color-free token so the
-     hex lint holds. */
-  --overlay: oklch(0.1828 0.0204 284.204); /* mocha crust #11111b */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --shadow-sm: 0 1px 2px light-dark(oklch(0.2 0.02 285 / 0.06), oklch(0 0 0 / 0.4));
+  --shadow-md:
+    0 1px 3px light-dark(oklch(0.2 0.02 285 / 0.08), oklch(0 0 0 / 0.45)),
+    0 4px 12px -2px light-dark(oklch(0.2 0.02 285 / 0.08), oklch(0 0 0 / 0.45));
+  --shadow-lg:
+    0 2px 6px light-dark(oklch(0.2 0.02 285 / 0.08), oklch(0 0 0 / 0.5)),
+    0 16px 32px -8px light-dark(oklch(0.2 0.02 285 / 0.16), oklch(0 0 0 / 0.55));
 }
 
-/* The public showcase and the workspace app share one palette. `.marketing`
-   is still the PublicLayout wrapper that scopes the showcase's typography,
-   focus rings and prose token map (further down) — it no longer redefines
-   any color token. No hardcoded colors in marketing components; they go
-   through the shadcn tokens or the `--signal` pair. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+:root[data-theme='system'] {
+  color-scheme: light dark;
+}
 
-/* Drenched band. Sunk to Catppuccin crust so the landing page keeps its
-   section rhythm against the base background; primary flips to peach so CTAs
-   pop, and the surfaces that sat on base slide down one step. Only the
-   overrides live here — everything else (text, card, popover, border, input,
-   the signal pair) inherits :root, including the control-edge rule, whose
-   overlay0 clears 3:1 against this band's crust too (3.84:1, and 3.59:1 on
-   the mantle card). */
+/* Density. Compact tightens every Tailwind spacing step by ~12% (paddings,
+   gaps, row heights all derive from `--spacing`) and drops the body a step,
+   for recruiters scanning long lists. Touch targets keep their explicit
+   `min-h-11` floors on small screens. */
+:root[data-density='compact'] {
+  --spacing: 0.22rem;
+}
+
+/* Desktop sidebar width: full column, or an icon rail when collapsed. The
+   attribute is painted by the server from the `hireflow_sidebar` cookie. */
+:root {
+  --sidebar-width: 16rem;
+}
+:root[data-sidebar='collapsed'] {
+  --sidebar-width: 4.25rem;
+}
+
+/* Arabic reads better one step larger and looser than Latin at the same
+   nominal size; the scale tokens shift so every `text-*` utility follows. */
+:root[dir='rtl'] {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.6;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.65;
+}
+
+/* The landing page's drenched band: one step deeper than the page, primary
+   unchanged so CTAs stay on-brand in both schemes. */
 .band-deep {
-  --background: oklch(0.1828 0.0204 284.204); /* mocha crust #11111b */
-  --primary: oklch(0.8237 0.1015 52.6294); /* mocha peach #fab387 */
-  --primary-foreground: oklch(0.1828 0.0204 284.204); /* crust on peach */
-  --secondary: oklch(0.2429 0.0304 283.911); /* mocha base #1e1e2e */
-  --secondary-foreground: oklch(0.8787 0.0426 272.277);
-  --muted: oklch(0.2429 0.0304 283.911);
-  --accent: oklch(0.324 0.0319 281.978); /* mocha surface0 #313244 */
-  --accent-foreground: oklch(0.8787 0.0426 272.277);
-  --ring: oklch(0.8237 0.1015 52.6294);
+  --background: light-dark(#efedf7, #0a0a0e);
+  --secondary: light-dark(#ffffff, #15151b);
+  --muted: light-dark(#ffffff, #15151b);
+  --accent: light-dark(#e4e1f2, #1b1b23);
 }
 
 @theme inline {
@@ -115,6 +142,22 @@
   --color-status-ok: var(--status-ok);
   --color-status-warn: var(--status-warn);
   --color-status-info: var(--status-info);
+  --color-status-ok-soft: var(--status-ok-soft);
+  --color-status-warn-soft: var(--status-warn-soft);
+  --color-status-info-soft: var(--status-info-soft);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-stage-screening: var(--stage-screening);
+  --color-stage-offer: var(--stage-offer);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-text-secondary: var(--text-secondary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-border: var(--primary-border);
+  --color-border-strong: var(--border-strong);
+  --color-field: var(--field);
+  --color-field-hover: var(--field-hover);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -152,12 +195,9 @@
   --text-2xs: 0.6875rem;
   --text-3xs: 0.625rem;
 
-  /* Near-solid leading for the display face at display sizes (the hero h1):
-     a 5–6xl serif wants its lines locked together, where `leading-tight`
-     (1.25) opens air the wordmark was never sized for. A leading-* token, so
-     `leading-display` is generated from it — the one place this number
-     exists. */
-  --leading-display: 1.08;
+  /* Display leading for the hero and page titles: tight for Latin, opened
+     again for Arabic by the RTL heading rule below. */
+  --leading-display: 1.15;
 
   /* Dialog surfaces span the viewport minus the mobile gutter before the
      `sm:` breakpoint caps them at a container width. */
@@ -165,11 +205,12 @@
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
-  /* Controls resolve to 6px via rounded-md; panels, cards and code blocks
-     stay square (0rem) per the sharp/soft brand contrast. */
-  --radius-lg: 0rem;
-  --radius-xl: 0rem;
+  /* Softer corners (2D.2): 4px chips, 6px controls, 8px panels, 12px cards
+     and dialogs. */
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
 
+  --shadow-sm: var(--shadow-sm);
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
 }
@@ -208,12 +249,13 @@
   }
 }
 
-/* rehype-pretty-code. The pre sits on the palette surface (`--card`) rather
-   than the shiki theme's own background, so code blocks keep the panel
-   treatment whatever theme vite.config compiles in. */
+/* rehype-pretty-code. Code blocks keep a dark well in both schemes: the
+   compiled shiki palette (Catppuccin Mocha) is tuned for a dark ground, and a
+   fixed well keeps every token above 4.5:1 without a second highlighter. */
 [data-rehype-pretty-code-figure] pre {
   @apply overflow-x-auto rounded-lg border border-border px-0 py-3;
-  background-color: var(--card);
+  background-color: #15151b;
+  color-scheme: dark;
 }
 
 [data-rehype-pretty-code-figure] code {
@@ -233,16 +275,16 @@
 }
 
 /* The landing page snippets are runtime strings rather than MDX, so they
-   cannot pass through rehype-pretty-code. Keep their token vocabulary aligned
-   with Catppuccin Mocha without shipping a second highlighter bundle. */
+   cannot pass through rehype-pretty-code. Their token colours follow the
+   scheme like every other token (each ≥ 4.5:1 on the card surface). */
 [data-code-theme] {
-  --code-comment: oklch(0.647 0.036 272); /* mocha overlay1 */
-  --code-keyword: oklch(0.7871 0.1187 304.769); /* mocha mauve */
-  --code-string: oklch(0.8577 0.1092 142.715); /* mocha green */
-  --code-number: oklch(0.8237 0.1015 52.6294); /* mocha peach */
-  --code-function: oklch(0.7664 0.1113 259.885); /* mocha blue */
-  --code-constant: oklch(0.9193 0.0704 86.5281); /* mocha yellow */
-  --code-punctuation: oklch(0.751 0.0396 273.932); /* mocha subtext0 */
+  --code-comment: light-dark(#686874, #9191a0);
+  --code-keyword: light-dark(#5a3fc4, #b3a4f7);
+  --code-string: light-dark(#1d7a45, #5fcf8e);
+  --code-number: light-dark(#9a5207, #f0b05a);
+  --code-function: light-dark(#2563b8, #7fb0f5);
+  --code-constant: light-dark(#a23c8f, #e78bd3);
+  --code-punctuation: light-dark(#52525e, #aeaeba);
 }
 
 [data-code-theme]
@@ -291,12 +333,11 @@
   scroll-margin-top: 5.5rem;
 }
 
-/* Geist Serif ships in Regular only. Opt in for display headings and page
-   titles; keep card and small-text headings in Geist Sans. */
+/* Display headings use the sans family at a heavier weight (2D.2 removed the
+   serif). Latin tightens slightly; the RTL rule below resets Arabic. */
 @utility font-display {
   font-family: var(--font-display);
-  font-synthesis: none;
-  letter-spacing: 0;
+  letter-spacing: -0.015em;
 }
 
 /* The knowledge sidebar's own scroll height: pinned `top-18` below the
@@ -305,6 +346,18 @@
    expression of "viewport minus header". */
 @utility max-h-below-header {
   max-height: calc(100dvh - 4.5rem);
+}
+
+/* User-entered names (companies, people, jobs) take their direction from
+   their own first strong character, so a truncated Arabic name inside an
+   English line loses its end, not its beginning — and the reverse. */
+@utility bidi-plaintext {
+  unicode-bidi: plaintext;
+}
+
+/* Fixed bottom bars clear the home indicator on notched phones. */
+@utility pb-safe-area {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 /* Alert dialogs keep a viewport gutter while allowing long confirmations to
@@ -337,7 +390,7 @@
 
 /* Map the typography plugin's palette onto theme tokens so long-form
    marketing prose (privacy, terms) never carries hardcoded grays that
-   clash with the Catppuccin scheme or fail AA in one mode. */
+   clash with the token palette or fail AA in one scheme. */
 .marketing .prose {
   --tw-prose-body: var(--foreground);
   --tw-prose-headings: var(--foreground);
@@ -415,6 +468,9 @@
 @media (prefers-reduced-motion: reduce) {
   .rise {
     animation: none;
+  }
+  html {
+    scroll-behavior: auto;
   }
   *,
   *::before,

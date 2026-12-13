@@ -1065,5 +1065,12 @@
   "purchase_portal_note": "If this workspace already has a subscription, you will continue to the billing portal.",
   "purchase_checkout": "Continue to checkout",
   "purchase_refused": "Only workspace owners and admins can continue this purchase.",
-  "purchase_change_workspace": "Change workspace"
+  "purchase_change_workspace": "Change workspace",
+  "display_theme": "Theme",
+  "display_theme_light": "Light",
+  "display_theme_dark": "Dark",
+  "display_theme_system": "Match system",
+  "display_density": "Density",
+  "display_density_comfortable": "Comfortable",
+  "display_density_compact": "Compact"
 }

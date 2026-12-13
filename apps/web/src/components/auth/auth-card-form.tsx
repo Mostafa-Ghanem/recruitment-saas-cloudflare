@@ -90,7 +90,7 @@ export function AuthCardForm({
           <CardTitle
             as="h1"
             className={
-              appearance === 'entry' ? 'font-display text-3xl font-normal' : undefined
+              appearance === 'entry' ? 'font-display text-3xl font-semibold' : undefined
             }
           >
             {title}

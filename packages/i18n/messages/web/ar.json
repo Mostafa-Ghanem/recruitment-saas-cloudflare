@@ -1101,5 +1101,12 @@
   "purchase_portal_note": "إذا كانت مساحة العمل مشتركة بالفعل، فستنتقل إلى بوابة الفوترة.",
   "purchase_checkout": "المتابعة إلى الدفع",
   "purchase_refused": "يمكن لمالكي مساحة العمل ومسؤوليها فقط متابعة الشراء.",
-  "purchase_change_workspace": "تغيير مساحة العمل"
+  "purchase_change_workspace": "تغيير مساحة العمل",
+  "display_theme": "المظهر",
+  "display_theme_light": "فاتح",
+  "display_theme_dark": "داكن",
+  "display_theme_system": "حسب إعداد الجهاز",
+  "display_density": "كثافة العرض",
+  "display_density_comfortable": "مريحة",
+  "display_density_compact": "مضغوطة"
 }

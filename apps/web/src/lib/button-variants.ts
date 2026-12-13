@@ -5,15 +5,15 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
+        default: 'bg-primary text-primary-foreground hover:bg-primary-hover',
         outline:
-          'bg-input/30 border-input hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
+          'bg-card border-border-strong hover:bg-surface-2 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
-          'bg-destructive/20 hover:bg-destructive/30 focus-visible:ring-destructive text-destructive focus-visible:border-destructive',
+          'bg-status-danger-soft hover:bg-destructive/15 focus-visible:ring-destructive text-destructive focus-visible:border-destructive',
         link: 'text-primary underline-offset-4 hover:underline'
       },
       size: {

@@ -35,6 +35,7 @@ import { MobileNavSheet } from '@/components/mobile-nav-sheet'
 import { usePreview } from '@/lib/preview-context'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { DisplayPreferencesMenu } from '@/components/display-preferences'
 
 export { type StopImpersonating }
 
@@ -287,6 +288,7 @@ function UserMenu({
           <UserRoundIcon />
           {m.nav_account()}
         </DropdownMenuItem>
+        <DisplayPreferencesMenu />
         {directory !== null && directory.length > 0 ? (
           <DropdownMenuSubmenu>
             <DropdownMenuSubmenuTrigger>

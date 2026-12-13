@@ -1065,5 +1065,12 @@
   "purchase_portal_note": "Hvis arbeidsområdet allerede har et abonnement, fortsetter du til faktureringsportalen.",
   "purchase_checkout": "Fortsett til betaling",
   "purchase_refused": "Bare eiere og administratorer kan fortsette dette kjøpet.",
-  "purchase_change_workspace": "Bytt arbeidsområde"
+  "purchase_change_workspace": "Bytt arbeidsområde",
+  "display_theme": "Tema",
+  "display_theme_light": "Lyst",
+  "display_theme_dark": "Mørkt",
+  "display_theme_system": "Følg systemet",
+  "display_density": "Tetthet",
+  "display_density_comfortable": "Komfortabel",
+  "display_density_compact": "Kompakt"
 }

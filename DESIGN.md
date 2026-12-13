@@ -1,38 +1,44 @@
 # Design
 
-The public site and Reference Application share shadcn/ui, Tailwind semantic tokens, and one Catppuccin Mocha scheme. Public pages distinguish themselves through composition and landing-page display type. [PRODUCT.md](PRODUCT.md) defines the audience and voice.
+The public site and the HireFlow application share shadcn/ui, Tailwind semantic tokens, and one violet brand identity in two schemes: light (the default) and dark. Public pages distinguish themselves through composition and landing-page display type. The 2D.1 research, prototype and the approved departures from the earlier dark-only design live in [docs/recruitment/design-2d](docs/recruitment/design-2d/PHASE_2D1_UX_AR.md). [PRODUCT.md](PRODUCT.md) defines the audience and voice.
 
 [apps/web/src/index.css](apps/web/src/index.css) is the source of truth for color values, typography tokens, radii, and theme scopes. Component variants own control dimensions. Change those definitions rather than maintaining copies here.
 
 ## Colors
 
-Use semantic utilities. Raw colors belong in the stylesheet, apart from the document's theme-color metadata. There is no light-mode branch or theme toggle.
+Use semantic utilities. Raw colors belong in the stylesheet, apart from the document's theme-color metadata. Every color token is a `light-dark()` pair, so components never branch on the theme and the `dark:` variant stays banned (`starter/no-dark-prefix`).
 
-- Mauve `primary` marks the main action or selection. Reserve one primary action per region.
-- Neutral `secondary` gives an action more weight than outline without competing with primary. `muted` separates nested content; `accent` supplies hover states.
-- Cards and popovers use the darker mantle color with a one-pixel border. Input edges use the lighter `input` token so controls remain distinguishable from their surroundings.
-- `destructive` marks destructive actions and refusals. Use `status-ok`, `status-warn`, and `status-info` for operational states, in charts as well as chrome: the dashboard's bars carry a health judgement, so the scheme ships no separate chart palette.
-- Peach `signal` marks schematics and `.band-deep` calls to action. That scope darkens whole sections and changes primary to peach.
+- Violet `primary` marks the main action or selection; `primary-hover` is its pressed/hover shade. Reserve one primary action per region. `primary-soft` with `primary-ink` text marks the current navigation row and selected chips; `primary-border` outlines them.
+- Neutral `secondary` gives an action more weight than outline without competing with primary. `muted`/`surface-2` separate nested content; `accent`/`surface-3` supply hover states. `text-secondary` is the quieter body text; `muted-foreground` the quietest that still clears 4.5:1 on every surface.
+- Cards and popovers use the `card`/`popover` surface with a one-pixel `border`; `border-strong` outlines buttons. Input edges use `input` (≥ 3:1 against every surface) and fills use `field`/`field-hover`, so controls stay distinguishable without grey fills.
+- `destructive` marks destructive actions and refusals, on `status-danger-soft` when tinted. Use `status-ok`, `status-warn`, and `status-info` (each with a `-soft` fill) for operational states, in charts as well as chrome. `stage-screening` and `stage-offer` are the two recruitment stages that need a hue of their own.
+- `signal`/`signal-ink` (amber) mark schematics on public pages. `.band-deep` sinks a landing section one step below the page without changing primary.
 - Sidebar components use `sidebar-*` tokens. Overlays use `overlay/80`.
 
 The `.marketing` wrapper owns public typography, prose, and focus treatment. It does not introduce another palette.
 
+## Themes, density and preferences
+
+Light is the default. Dark and "match system" are opt-in from the account menu (Theme), next to Density (comfortable, compact). The choices, and the desktop sidebar's collapsed state, are per-device preferences stored in first-party cookies (`hireflow_theme`, `hireflow_density`, `hireflow_sidebar`) — never account data. The server paints `<html data-theme data-density data-sidebar>` from them on the first byte, so there is no theme flash, no layout shift and no inline script; unknown values fall back to the defaults. Account language and time zone keep their existing server-side preferences.
+
+Compact density tightens Tailwind's `--spacing` step (every padding, gap and row height follows) for long recruitment lists; touch targets keep their explicit 44px floors below `lg`.
+
 ## Typography
 
-Self-hosted family names must match their font-face declarations: `Geist Variable`, `Geist Mono Variable`, and `Geist Serif`. The sans and mono families come from Fontsource; the official Geist Serif Regular asset and license live in `apps/web/src/assets/fonts/geist-serif`.
+Self-hosted through Fontsource: `Inter Variable` for Latin and `IBM Plex Sans Arabic` (Arabic subset, weights 400–700) for Arabic, in one stack — Latin glyphs inside Arabic text render in Inter, Arabic glyphs in Plex. `Geist Mono Variable` stays for code and identifiers. The root route preloads the body face of the page's locale. There is no serif: `font-display` is the sans family at semibold with slightly tightened Latin tracking.
 
-Geist handles body text and smaller headings. Geist Mono handles code, identifiers, and tabular numeric data. Geist Serif handles landing display headings and page titles across public, entry-auth, workspace, account, and admin pages. Use `font-display` at its native Regular weight with synthesis disabled. Card and compact authentication headings stay in Geist Sans. Public/entry-auth layouts and the shared app page header preload the serif asset.
+Arabic reads one step larger and looser than Latin at the same nominal size: under `dir=rtl` the `text-xs`/`text-sm`/`text-base` tokens become 13/15/17px with 1.6–1.65 line height, headings keep 1.45 line height, and letter-spacing is reset. Use `<bdi>` or the `bidi-plaintext` utility for user-entered names (people, jobs, companies) so mixed Arabic/Latin strings keep their own order and truncate at their own end; never wrap a translated label in a parenthesised duplicate of itself.
 
-| Content                            | Treatment                                                                        |
-| ---------------------------------- | -------------------------------------------------------------------------------- |
-| Landing hero / section headings    | Geist Serif, `text-4xl` to `text-7xl` / `text-3xl` to `text-5xl`, regular weight |
-| Public / entry-auth page titles    | Geist Serif `text-3xl font-normal`                                               |
-| Workspace / account / admin titles | Geist Serif `text-2xl font-normal`                                               |
-| Article section headings           | `text-xl` h2, `text-base` h3                                                     |
-| Card titles                        | Geist `text-lg font-semibold`                                                    |
-| Body                               | `text-sm` at every width; long-form prose `text-lg`                              |
-| Form controls and their labels     | `text-base` below `md`, `text-sm` above                                          |
-| Micro text                         | Mono hints, table headers, and schematic labels only                             |
+| Content                            | Treatment                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| Landing hero / section headings    | `font-display`, `text-4xl` to `text-7xl` / `text-3xl` to `text-5xl`, semibold |
+| Public / entry-auth page titles    | `font-display text-3xl font-semibold`                                         |
+| Workspace / account / admin titles | `font-display text-2xl font-semibold`                                         |
+| Article section headings           | `text-xl` h2, `text-base` h3                                                  |
+| Card titles                        | `text-lg font-semibold`                                                       |
+| Body                               | `text-sm` at every width; long-form prose `text-lg`                           |
+| Form controls and their labels     | `text-base` below `md`, `text-sm` above                                       |
+| Micro text                         | Mono hints, table headers, and schematic labels only                          |
 
 Use sentence case. Keep input text at 16px on mobile to avoid focus zoom. Micro sizes are unsuitable for prose or interactive labels.
 
@@ -42,7 +48,7 @@ Use the four-pixel spacing scale through Tailwind utilities. Public layouts cap 
 
 The workspace sidebar has a fixed desktop width, independent scrolling, and a mobile sheet. Separate workspace activity, administration, developer tools, and personal navigation. Personal navigation stays at the sidebar foot. Active navigation uses a one-pixel inset mauve border over its filled background; keyboard focus keeps its separate ring. Settings names the configuration destination; General names its identity tab. Touch controls render at least 44px tall below `md`. Desktop controls use 36px by default; 32px variants are limited to dense row/menu actions.
 
-Panels and dialogs have square corners. Controls use the softer `rounded-md` radius. Use separators between resource rows and contextual menus for secondary row actions. Search, filters, and pagination belong above or below the list, with selected views retained in the URL. Keep panels flat with one-pixel borders; reserve restrained shadows for floating menus and tooltips, and blur for overlays. Use `bg-muted` for nested content instead of nesting cards.
+Corners are soft: 4px (`rounded-sm`) chips and checkboxes, 6px (`rounded-md`) controls, 8px (`rounded-lg`) panels, alerts, menus and list items, 12px (`rounded-xl`) cards and dialogs. Use separators between resource rows and contextual menus for secondary row actions. Search, filters, and pagination belong above or below the list, with selected views retained in the URL. Keep panels flat with one-pixel borders; reserve restrained shadows for floating menus and tooltips, and blur for overlays. Use `bg-muted` for nested content instead of nesting cards.
 
 Tables and resource lists use a compact control for each filterable field. Select
 fields open a searchable single-choice list; text, date, and number fields pair
@@ -82,13 +88,63 @@ to its trigger. Inactive assistant views link to provider setup.
 - Outline is the default action treatment; ghost suits row actions and dismissals. Confirm destructive changes.
 - Alerts use their semantic tint and an icon, not an ordinary card treatment.
 - [badge-variants.ts](apps/web/src/lib/badge-variants.ts) maps status and administrative role emphasis to variants. Member rosters use neutral role labels so identity leads the row; the administrative membership editor retains owner emphasis. Mauve means current/selected; unknown free-text status uses outline.
-- Docs code blocks use Shiki's Catppuccin Mocha theme on the card background.
+- Docs code blocks keep a fixed dark well (the compiled Shiki theme is tuned for it) in both schemes; landing snippets use scheme-aware token colors.
 
 Avoid gradients, neon glows, glassmorphism, decorative notches, and illustration-heavy marketing. The interface should give commands, data, and decisions visual priority.
 
 ## Accessibility
 
-Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control contrast at least 3:1. Verify actual rendered surfaces, including deep bands and translucent fills.
+Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control contrast at least 3:1. Verify actual rendered surfaces, including deep bands and translucent fills. Every token pair below was computed from `index.css` for both schemes (Phase 2D.2):
+
+| Pair                                      | Needed | Light | Dark  | Result |
+| ----------------------------------------- | ------ | ----- | ----- | ------ |
+| `foreground` on `background`              | 4.5:1  | 16.53 | 16.36 | pass   |
+| `foreground` on `card`                    | 4.5:1  | 17.69 | 15.44 | pass   |
+| `foreground` on `surface-2`               | 4.5:1  | 15.97 | 14.53 | pass   |
+| `foreground` on `surface-3`               | 4.5:1  | 14.89 | 13.05 | pass   |
+| `foreground` on `sidebar`                 | 4.5:1  | 17.69 | 15.86 | pass   |
+| `muted-foreground` on `background`        | 4.5:1  | 5.14  | 6.20  | pass   |
+| `muted-foreground` on `card`              | 4.5:1  | 5.50  | 5.85  | pass   |
+| `muted-foreground` on `surface-2`         | 4.5:1  | 4.96  | 5.51  | pass   |
+| `muted-foreground` on `surface-3`         | 4.5:1  | 4.63  | 4.95  | pass   |
+| `muted-foreground` on `sidebar`           | 4.5:1  | 5.50  | 6.01  | pass   |
+| `text-secondary` on `background`          | 4.5:1  | 7.20  | 8.77  | pass   |
+| `text-secondary` on `card`                | 4.5:1  | 7.70  | 8.28  | pass   |
+| `text-secondary` on `surface-2`           | 4.5:1  | 6.95  | 7.79  | pass   |
+| `primary-foreground` on `primary`         | 4.5:1  | 5.60  | 4.98  | pass   |
+| `primary-foreground` on `primary-hover`   | 4.5:1  | 6.89  | 6.25  | pass   |
+| `primary-ink` on `primary-soft`           | 4.5:1  | 6.16  | 7.15  | pass   |
+| `primary-ink` on `card`                   | 4.5:1  | 7.14  | 8.29  | pass   |
+| `primary-ink` on `background`             | 4.5:1  | 6.67  | 8.78  | pass   |
+| `primary` on `card`                       | 3:1    | 5.60  | 3.65  | pass   |
+| `destructive` on `card`                   | 4.5:1  | 5.95  | 7.52  | pass   |
+| `destructive` on `status-danger-soft`     | 4.5:1  | 5.16  | 6.66  | pass   |
+| `destructive-foreground` on `destructive` | 4.5:1  | 5.95  | 7.78  | pass   |
+| `status-ok` on `status-ok-soft`           | 4.5:1  | 4.76  | 7.90  | pass   |
+| `status-ok` on `card`                     | 4.5:1  | 5.35  | 9.35  | pass   |
+| `status-ok` on `background`               | 4.5:1  | 5.00  | 9.91  | pass   |
+| `status-warn` on `status-warn-soft`       | 4.5:1  | 5.26  | 8.17  | pass   |
+| `status-warn` on `card`                   | 4.5:1  | 5.86  | 9.58  | pass   |
+| `status-warn` on `background`             | 4.5:1  | 5.48  | 10.15 | pass   |
+| `status-info` on `status-info-soft`       | 4.5:1  | 5.19  | 7.06  | pass   |
+| `status-info` on `card`                   | 4.5:1  | 5.91  | 8.17  | pass   |
+| `status-info` on `background`             | 4.5:1  | 5.52  | 8.65  | pass   |
+| `stage-screening` on `card`               | 4.5:1  | 4.77  | 8.90  | pass   |
+| `stage-offer` on `card`                   | 4.5:1  | 5.87  | 7.82  | pass   |
+| `signal-ink` on `background`              | 4.5:1  | 5.85  | 10.27 | pass   |
+| `signal-ink` on `card`                    | 4.5:1  | 6.26  | 9.69  | pass   |
+| `input` on `background`                   | 3:1    | 3.41  | 3.63  | pass   |
+| `input` on `card`                         | 3:1    | 3.65  | 3.42  | pass   |
+| `input` on `surface-2`                    | 3:1    | 3.30  | 3.22  | pass   |
+| `ring` on `background`                    | 3:1    | 5.24  | 7.66  | pass   |
+| `ring` on `card`                          | 3:1    | 5.60  | 7.23  | pass   |
+| `code-comment` on `card`                  | 4.5:1  | 5.50  | 5.85  | pass   |
+| `code-keyword` on `card`                  | 4.5:1  | 7.14  | 8.29  | pass   |
+| `code-string` on `card`                   | 4.5:1  | 5.35  | 9.35  | pass   |
+| `code-number` on `card`                   | 4.5:1  | 5.86  | 9.58  | pass   |
+| `code-function` on `card`                 | 4.5:1  | 5.91  | 8.17  | pass   |
+| `code-constant` on `card`                 | 4.5:1  | 5.87  | 7.82  | pass   |
+| `code-punctuation` on `card`              | 4.5:1  | 7.70  | 8.28  | pass   |
 
 Provide visible two-pixel focus rings with offsets, keyboard navigation, semantic landmarks, a skip link, and accessible names. Honor `prefers-reduced-motion` for every animation. The landing hero, closing section, and authentication shell retain the ambient light rays. Their renderer pauses off-screen and while the document is hidden, and draws a static frame for reduced motion. The hero keeps its brief entrance. Architecture diagrams are static apart from active-node feedback. Status meaning must remain understandable without color.
 

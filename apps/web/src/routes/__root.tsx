@@ -4,15 +4,20 @@ import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { InteractionModality } from '@/components/interaction-modality'
 import { LocaleBootstrap } from '@/components/locale-preferences'
 import { presentationSettings } from '@/lib/i18n'
-import '@fontsource-variable/geist/index.css'
+// Self-hosted faces (2D.2): Inter (variable) for Latin, IBM Plex Sans Arabic
+// for Arabic — only its Arabic subset, in the four weights the UI uses; Latin
+// glyphs inside Arabic text fall through to Inter. Geist Mono stays for code.
+import '@fontsource-variable/inter/index.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-500.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
+import '@fontsource/ibm-plex-sans-arabic/arabic-700.css'
 import '@fontsource-variable/geist-mono/index.css'
-// Latin variable woff2 for the text faces that render above the fold,
-// resolved by Vite so the preload href always matches the emitted asset.
-// Without these, the fonts start loading two round-trips deep (CSS → font
-// file) after first paint. Public/entry-auth layouts and app page headers
-// own the Geist Serif preload, alongside the titles that use it.
-import geistLatinWoff2 from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import geistMonoLatinWoff2 from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url'
+// The above-the-fold text face for each locale, resolved by Vite so the
+// preload href always matches the emitted asset. Without a preload the font
+// starts loading two round-trips deep (CSS → font file) after first paint.
+import interLatinWoff2 from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
+import plexArabicWoff2 from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2?url'
 import { type QueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, type ReactNode } from 'react'
 import {
@@ -25,12 +30,13 @@ import { Toaster } from '@/components/ui/sonner'
 import { ClientTelemetry } from '@/lib/client-telemetry'
 import { rootDataServerFn } from '@/lib/server/root-data'
 import { type SidebarWorkspace } from '@/lib/workspace-directory'
+import { requestUiPreferences } from '@/lib/ui-preferences'
 import appCss from '../index.css?url'
 
-// Browser `theme-color` meta requires literal color values — cannot use CSS vars.
-// One value: the app is Catppuccin Mocha in every context, so there is no
-// `prefers-color-scheme`-keyed pair to declare.
-const THEME_COLOR = '#1e1e2e' /* mocha base */
+// Browser `theme-color` meta requires literal color values — cannot use CSS
+// vars. The page background of each scheme (index.css `--background`).
+const THEME_COLOR_LIGHT = '#f7f7f9'
+const THEME_COLOR_DARK = '#0e0e12'
 
 // Named lazy loader: the devtools bundle must stay out of the production
 // graph, so the import is deferred behind this one binding.
@@ -78,7 +84,16 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         name: 'description',
         content: m.shell_description()
       },
-      { name: 'theme-color', content: THEME_COLOR },
+      {
+        name: 'theme-color',
+        content: THEME_COLOR_LIGHT,
+        media: '(prefers-color-scheme: light)'
+      },
+      {
+        name: 'theme-color',
+        content: THEME_COLOR_DARK,
+        media: '(prefers-color-scheme: dark)'
+      },
       { property: 'og:type', content: 'website' },
       { property: 'og:site_name', content: 'HireFlow' },
       { name: 'twitter:card', content: 'summary' }
@@ -87,21 +102,12 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       ...localeLinks(match.context.canonicalPath),
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', type: 'image/png', href: '/assets/favicon.png' },
-      /* Preload the latin variable woff2 for the text faces: the family
+      /* Preload the body face the page's locale paints first: the family
          names in index.css resolve to the fontsource `@font-face` rules,
-         which otherwise start loading two round-trips deep (CSS → font
-         file). The display face is deliberately absent — only routes that
-         render display glyphs preload it. */
+         which otherwise start loading two round-trips deep. */
       {
         rel: 'preload',
-        href: geistLatinWoff2,
-        as: 'font',
-        type: 'font/woff2',
-        crossOrigin: 'anonymous'
-      },
-      {
-        rel: 'preload',
-        href: geistMonoLatinWoff2,
+        href: getLocale() === 'ar' ? plexArabicWoff2 : interLatinWoff2,
         as: 'font',
         type: 'font/woff2',
         crossOrigin: 'anonymous'
@@ -123,12 +129,17 @@ function RootComponent() {
 
 function RootDocument({ children }: { readonly children: ReactNode }) {
   const settings = presentationSettings()
+  const ui = requestUiPreferences()
   return (
-    // Catppuccin Mocha is the only scheme, painted from `:root` tokens in
-    // index.css — there is no `dark` class to toggle.
+    // Theme, density and sidebar are painted from the preference cookies on
+    // the server, so the first byte already has the right scheme — no flash,
+    // no inline script. index.css resolves every token from `data-theme`.
     <html
       lang={getLocale()}
       dir={getLocale() === 'ar' ? 'rtl' : 'ltr'}
+      data-theme={ui.theme}
+      data-density={ui.density}
+      data-sidebar={ui.sidebar}
       data-time-zone={settings.timeZone}
       data-authenticated={String(settings.authenticated)}
       data-needs-time-zone={String(settings.needsTimeZone)}
