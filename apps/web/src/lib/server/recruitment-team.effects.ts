@@ -1,5 +1,11 @@
 /* oxlint-disable effect/noNewError, effect/noThrowStatement -- validated server function boundary */
 import { authorizedWorkspace } from './recruitment.effects'
+import {
+  interviewTodaySql,
+  pendingEvaluationSql,
+  todayWindow
+} from './recruitment-today-window'
+import { type TodayFilter } from './recruitment-today'
 import { type Assignment, type Review } from './recruitment-team'
 
 export async function access(slug: string) {
@@ -55,16 +61,32 @@ const reviewSql = `SELECT a.id,c.full_name AS name,j.title,a.stage,r.permission,
  JOIN recruitment_jobs j ON j.workspace_id=a.workspace_id AND j.id=a.job_id
  JOIN recruitment_candidates c ON c.workspace_id=a.workspace_id AND c.id=a.candidate_id
  WHERE m.userId=? AND m.workspaceId=? AND m.role='member'
- AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview'))
- ORDER BY a.created_at DESC,a.id DESC LIMIT 21 OFFSET ?`
-export async function list(slug: string, page: number) {
+ AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview'))`
+export async function list(
+  slug: string,
+  page: number,
+  options: { filter?: TodayFilter | undefined; timeZone?: string | undefined } = {}
+) {
   const { db, workspaceId, actorUserId } = await authorizedWorkspace(slug, 'entry')
   if (!Number.isSafeInteger(page) || page < 0 || page > 1_000_000) {
     throw new Error('Invalid page')
   }
+  // The same predicates as the Today metrics, with the assignee's own evaluations.
+  let filterSql = ''
+  let filterArgs: Array<string | null> = []
+  if (options.filter === 'today') {
+    const window = await todayWindow(options.timeZone ?? '')
+    filterSql = `AND ${interviewTodaySql}`
+    filterArgs = [window.start, window.end]
+  } else if (options.filter === 'evaluation') {
+    filterSql = `AND ${pendingEvaluationSql}`
+    filterArgs = [new Date().toISOString(), actorUserId, actorUserId]
+  }
   const rows = await db
-    .prepare(reviewSql)
-    .bind(actorUserId, workspaceId, page * 20)
+    .prepare(
+      `${reviewSql} ${filterSql} ORDER BY a.created_at DESC,a.id DESC LIMIT 21 OFFSET ?`
+    )
+    .bind(actorUserId, workspaceId, ...filterArgs, page * 20)
     .all<{
       id: string
       name: string

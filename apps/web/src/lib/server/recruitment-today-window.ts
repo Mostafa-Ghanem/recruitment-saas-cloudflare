@@ -1,0 +1,66 @@
+/* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack server function validation follows recruitment.effects.ts. */
+import { Effect } from 'effect'
+import { zonedDayBoundary } from './zoned-day-boundary'
+
+/**
+ * One definition per Today metric. Counts and the filtered lists they open
+ * share these predicates, so a number always equals the rows across pages.
+ * Every fragment expects `a` to be a recruitment_applications row that is
+ * already scoped to the authorized workspace.
+ */
+export const interviewTodaySql = `a.stage NOT IN ('rejected','withdrawn') AND EXISTS (
+  SELECT 1 FROM recruitment_hiring_activities t
+  WHERE t.workspace_id=a.workspace_id AND t.application_id=a.id AND t.kind='interview'
+  AND t.scheduled_at>=? AND t.scheduled_at<=?)`
+
+/** An interview that already started and has no evaluation after it. */
+export const pendingEvaluationSql = `a.stage='interview' AND EXISTS (
+  SELECT 1 FROM recruitment_hiring_activities t
+  WHERE t.workspace_id=a.workspace_id AND t.application_id=a.id AND t.kind='interview'
+  AND t.scheduled_at<=? AND NOT EXISTS (
+    SELECT 1 FROM recruitment_hiring_activities f
+    WHERE f.workspace_id=a.workspace_id AND f.application_id=a.id AND f.kind='feedback'
+    AND f.created_at>=t.scheduled_at AND (? IS NULL OR f.actor_user_id=?)))`
+
+export const pendingApprovalSql = `a.stage='hired' AND EXISTS (
+  SELECT 1 FROM recruitment_hiring_activities h
+  WHERE h.workspace_id=a.workspace_id AND h.application_id=a.id AND h.kind='handoff')
+  AND NOT EXISTS (SELECT 1 FROM hr_employees e
+    WHERE e.workspace_id=a.workspace_id AND e.candidate_id=a.candidate_id)`
+
+/** Interviewers and managers only see their job; interviewers only at interview. */
+export const assignedSql = `EXISTS (
+  SELECT 1 FROM recruitment_access r
+  JOIN workspace_members m ON m.id=r.member_id AND m.workspaceId=r.workspace_id
+  WHERE r.workspace_id=a.workspace_id AND r.job_id=a.job_id AND m.userId=?
+  AND m.role='member'
+  AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview')))`
+
+export type TodayWindow = { day: string; start: string; end: string }
+
+/** The viewer's calendar day as UTC instants, including 23- and 25-hour days. */
+export async function todayWindow(
+  timeZone: string,
+  now = new Date()
+): Promise<TodayWindow> {
+  let day: string
+  // oxlint-disable-next-line effect/noTryCatch -- Intl throws RangeError for unknown zones
+  try {
+    day = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)
+  } catch {
+    throw new Error('Validation: unsupported time zone')
+  }
+  const [start, end] = await Effect.runPromise(
+    Effect.all([
+      zonedDayBoundary(day, 'start', timeZone),
+      zonedDayBoundary(day, 'end', timeZone)
+    ])
+  ).catch(() => {
+    throw new Error('Validation: unsupported time zone')
+  })
+  return {
+    day,
+    start: new Date(start).toISOString(),
+    end: new Date(end).toISOString()
+  }
+}

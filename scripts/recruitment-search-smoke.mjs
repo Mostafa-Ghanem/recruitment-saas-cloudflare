@@ -29,14 +29,16 @@ const handler = readFileSync(
   new URL('../apps/web/src/lib/server/recruitment.effects.ts', import.meta.url),
   'utf8'
 )
-const sql = [...handler.matchAll(/\.prepare\(\s*`(SELECT [ja]\.id,[^`]+)`/g)]
+const sql = [...handler.matchAll(/\.prepare\(\s*`(SELECT [ja]\.id,[^`]+)`/g)].map(
+  (match) => [match[0], match[1].replace(/\$\{filterSql\}/, '')]
+)
 const jobs = db.prepare(sql[0][1])
 const apps = db.prepare(sql[1][1])
 function readJobs(offset, term = '', status = 'all') {
   return jobs.all('a', status, status, term, 41, offset)
 }
 function readApps(offset, term = '', stage = 'all') {
-  return apps.all('a', stage, stage, stage, '2025', term, 41, offset)
+  return apps.all('a', stage, 0, stage, stage, '2025', term, 41, offset)
 }
 for (const read of [readJobs, readApps]) {
   const ids = []

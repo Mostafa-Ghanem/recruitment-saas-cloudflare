@@ -1,6 +1,7 @@
 import { ShareOffer, InterviewInvite } from './offer-sharing'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -39,6 +40,7 @@ export function HiringPanel({
   email = ''
 }: Props) {
   const id = useId()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [activities, setActivities] = useState<Array<HiringActivity>>()
@@ -133,6 +135,7 @@ export function HiringPanel({
     form.reset()
     setKind('note')
     setMessage('saved')
+    void queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
     await refresh()
   }
 

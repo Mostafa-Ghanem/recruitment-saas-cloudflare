@@ -59,7 +59,8 @@ const WorkspaceInput = Schema.Struct({
   status: Schema.optional(Schema.String),
   stage: Schema.optional(Schema.String),
   jobPage: Schema.optional(Schema.Number),
-  applicantPage: Schema.optional(Schema.Number)
+  applicantPage: Schema.optional(Schema.Number),
+  timeZone: Schema.optional(Schema.String)
 })
 const CreateJobInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,

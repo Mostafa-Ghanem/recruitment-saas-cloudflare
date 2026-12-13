@@ -56,7 +56,10 @@ function submit(user, workspace, application) {
     application
   ).changes
 }
-const review = db.prepare(src.split('const reviewSql = `')[1].split('`')[0])
+// The handler appends optional Today filters, then this order and page.
+const review = db.prepare(
+  `${src.split('const reviewSql = `')[1].split('`')[0]} ORDER BY a.created_at DESC,a.id DESC LIMIT 21 OFFSET ?`
+)
 function read() {
   return review.all('u', 'a', 0)
 }

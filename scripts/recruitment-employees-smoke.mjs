@@ -42,6 +42,12 @@ const hooks = registerHooks({
     if (specifier === './pending-hires') {
       return { shortCircuit: true, url: 'data:text/javascript,export {}' }
     }
+    if (['./recruitment-today-window', './zoned-day-boundary'].includes(specifier)) {
+      return next(`${specifier}.ts`, context)
+    }
+    if (specifier === './recruitment-today') {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './recruitment.effects') {
       return { shortCircuit: true, url: auth }
     }

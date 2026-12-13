@@ -10,11 +10,24 @@ import {
   updateOnboarding
 } from '@/lib/server/pending-hires'
 
-type Props = { workspaceSlug: string; ar: boolean }
+type Props = {
+  workspaceSlug: string
+  ar: boolean
+  /** Controlled by the Today metric that opens the approval queue. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}
 
-export function PendingHires({ workspaceSlug, ar }: Props) {
+export function PendingHires({
+  workspaceSlug,
+  ar,
+  open: controlled,
+  onOpenChange
+}: Props) {
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [uncontrolled, setUncontrolled] = useState(false)
+  const open = controlled ?? uncontrolled
+  const setOpen = onOpenChange ?? setUncontrolled
   const [employees, setEmployees] = useState(false)
   const [page, setPage] = useState(0)
   const client = useQueryClient()
@@ -34,6 +47,7 @@ export function PendingHires({ workspaceSlug, ar }: Props) {
     retry: false,
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: key })
+      await client.invalidateQueries({ queryKey: ['recruitment-today'] })
     }
   })
   const tasks = {
@@ -46,7 +60,8 @@ export function PendingHires({ workspaceSlug, ar }: Props) {
     : ['Pending approval', 'New employees']
   return (
     <section
-      className="rounded-2xl border border-border bg-card p-5"
+      id="ats-hires"
+      className="scroll-mt-20 rounded-2xl border border-border bg-card p-5"
       dir={ar ? 'rtl' : 'ltr'}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">

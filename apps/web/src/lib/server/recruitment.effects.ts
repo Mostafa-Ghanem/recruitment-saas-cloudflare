@@ -11,6 +11,11 @@ import {
   type RecruitmentOverview,
   type RecruitmentStageEvent
 } from './recruitment'
+import {
+  interviewTodaySql,
+  pendingEvaluationSql,
+  todayWindow
+} from './recruitment-today-window'
 
 /**
  * Uses the existing Better Auth session, membership and suspension checks
@@ -92,6 +97,7 @@ export async function loadRecruitmentHandler(input: {
   stage?: string | undefined
   jobPage?: number | undefined
   applicantPage?: number | undefined
+  timeZone?: string | undefined
 }): Promise<RecruitmentOverview> {
   const search = clean(input.search ?? '', 150)
   const stage = input.stage ?? 'all'
@@ -108,6 +114,18 @@ export async function loadRecruitmentHandler(input: {
     'recruit'
   )
   const staleBefore = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
+  // Today filters reuse the Today metric predicates, so counts match the list.
+  const todayFilter = stage === 'today' || stage === 'evaluation'
+  const window = stage === 'today' ? await todayWindow(input.timeZone ?? '') : null
+  let filterSql = ''
+  let filterArgs: Array<string | null> = []
+  if (window) {
+    filterSql = `AND ${interviewTodaySql}`
+    filterArgs = [window.start, window.end]
+  } else if (stage === 'evaluation') {
+    filterSql = `AND ${pendingEvaluationSql}`
+    filterArgs = [new Date().toISOString(), null, null]
+  }
   type CountRow = {
     jobs_count: number
     published_count: number
@@ -141,15 +159,18 @@ export async function loadRecruitmentHandler(input: {
       JOIN recruitment_candidates c ON c.id=a.candidate_id AND c.workspace_id=a.workspace_id
       JOIN recruitment_jobs j ON j.id=a.job_id AND j.workspace_id=a.workspace_id
       WHERE a.workspace_id=?
-      AND (?='all' OR a.stage=? OR (?='stale' AND a.stage='new' AND a.created_at<?))
+      AND (?='all' OR ?=1 OR a.stage=? OR (?='stale' AND a.stage='new' AND a.created_at<?))
+      ${filterSql}
       AND instr(lower(c.full_name || ' ' || c.phone || ' ' || c.email || ' ' || j.title),lower(?))>0
       ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`)
       .bind(
         workspaceId,
         stage,
+        todayFilter ? 1 : 0,
         stage,
         stage,
         staleBefore,
+        ...filterArgs,
         search,
         pageSize + 1,
         offset(input.applicantPage)

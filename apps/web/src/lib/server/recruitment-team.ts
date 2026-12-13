@@ -34,11 +34,20 @@ export const assign = createServerFn({ method: 'POST' })
     const handlers = await import('./recruitment-team.effects')
     return handlers.change(data)
   })
+const reviewPage = Schema.Struct({
+  ...scope,
+  page: Schema.Number,
+  filter: Schema.optional(Schema.Literals(['today', 'evaluation'])),
+  timeZone: Schema.optional(Schema.String)
+})
 export const reviews = createServerFn({ method: 'GET' })
-  .validator(Schema.decodeUnknownSync(Schema.Struct({ ...scope, page: Schema.Number })))
+  .validator(Schema.decodeUnknownSync(reviewPage))
   .handler(async ({ data }) => {
     const handlers = await import('./recruitment-team.effects')
-    return handlers.list(data.workspaceSlug, data.page)
+    return handlers.list(data.workspaceSlug, data.page, {
+      filter: data.filter,
+      timeZone: data.timeZone
+    })
   })
 export const evaluateCandidate = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(review))

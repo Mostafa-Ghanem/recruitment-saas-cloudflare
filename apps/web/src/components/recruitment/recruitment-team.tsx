@@ -1,6 +1,9 @@
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { useState } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { RecruitmentToday } from './recruitment-today'
+import { viewerTimeZone } from '@/lib/viewer-time-zone'
+import { type TodayFilter } from '@/lib/server/recruitment-today'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -176,11 +179,18 @@ export function ReviewQueue({
   permission: string
 }) {
   const [page, setPage] = useState(0)
+  const [filter, setFilter] = useState<TodayFilter | null>(null)
+  const client = useQueryClient()
   const ar = getLocale() === 'ar'
   const enabled = permission === 'manager' || permission === 'interviewer'
   const queue = useQuery({
-    queryKey: ['ats-reviews', workspaceSlug, actorId, permission, page],
-    queryFn: () => reviews({ data: { workspaceSlug, page } }),
+    queryKey: ['ats-reviews', workspaceSlug, actorId, permission, page, filter],
+    queryFn: () =>
+      reviews({
+        data: filter
+          ? { workspaceSlug, page, filter, timeZone: viewerTimeZone() }
+          : { workspaceSlug, page }
+      }),
     enabled,
     gcTime: 0,
     retry: false
@@ -189,6 +199,7 @@ export function ReviewQueue({
     mutationFn: (data: Review) => evaluateCandidate({ data }),
     onSuccess: () => {
       void queue.refetch()
+      void client.invalidateQueries({ queryKey: ['recruitment-today'] })
     }
   })
   return (
@@ -201,6 +212,37 @@ export function ReviewQueue({
         <h1 className="text-2xl font-semibold">
           {ar ? 'تقييم المرشحين' : 'Candidate reviews'}
         </h1>
+        {enabled && (
+          <RecruitmentToday
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            ar={ar}
+            onOpen={(metric) => {
+              setFilter(metric === 'interviews' ? 'today' : 'evaluation')
+              setPage(0)
+            }}
+          />
+        )}
+        {enabled && filter && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              {filter === 'today' && (ar ? 'مقابلات اليوم' : "Today's interviews")}
+              {filter === 'evaluation' &&
+                (ar ? 'بانتظار تقييمك' : 'Awaiting your evaluation')}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                setFilter(null)
+                setPage(0)
+              }}
+            >
+              {ar ? 'عرض الكل' : 'Show all'}
+            </Button>
+          </div>
+        )}
         {enabled && queue.isPending && <p>…</p>}
         {enabled && queue.isError && (
           <p role="alert">{ar ? 'تعذر التحميل' : 'Unable to load reviews'}</p>

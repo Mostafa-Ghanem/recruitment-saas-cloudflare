@@ -4,7 +4,9 @@ import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentSources } from './recruitment-sources'
 import { HiringPanel } from './hiring-panel'
-import { useQuery } from '@tanstack/react-query'
+import { RecruitmentToday, type TodayMetric } from './recruitment-today'
+import { viewerTimeZone } from '@/lib/viewer-time-zone'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -145,6 +147,8 @@ const words = {
     attentionStale: 'طلبات متأخرة أكثر من 48 ساعة',
     attentionInterviews: 'في مرحلة المقابلة',
     candidateFilterAll: 'كل المراحل',
+    filterToday: 'مقابلات اليوم',
+    filterEvaluation: 'بانتظار التقييم',
     publishRequirements:
       'قبل نشر الوظيفة، أضف المدينة ووصفًا وظيفيًا واضحًا لا يقل عن 80 حرفًا. يمكنك حفظها كمسودة الآن.',
     privacyTitle: 'إعدادات استقبال التقديمات',
@@ -228,6 +232,8 @@ const words = {
     attentionStale: 'Waiting over 48 hours',
     attentionInterviews: 'In interview stage',
     candidateFilterAll: 'All stages',
+    filterToday: "Today's interviews",
+    filterEvaluation: 'Pending evaluation',
     publishRequirements:
       'Add a location and a clear job description (at least 80 characters) before publishing. You can save a draft now.',
     privacyTitle: 'Application settings',
@@ -275,6 +281,7 @@ export function RecruitmentDashboard({
   systemRole?: string | null
 }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const lang = getLocale()
   const t = words[lang]
   const [tab, setTab] = useState<Tab>('jobs')
@@ -282,6 +289,7 @@ export function RecruitmentDashboard({
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [candidateStage, setCandidateStage] = useState('all')
+  const [hiresOpen, setHiresOpen] = useState(false)
   const [job, setJob] = useState<FormJob>(initialJob)
   const [editingJobId, setEditingJobId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<FormCandidate>(initialCandidate)
@@ -334,7 +342,8 @@ export function RecruitmentDashboard({
           status: jobsTab ? filter : 'all',
           stage: jobsTab ? 'all' : candidateStage,
           jobPage: jobsTab ? page : 0,
-          applicantPage: jobsTab ? 0 : page
+          applicantPage: jobsTab ? 0 : page,
+          timeZone: viewerTimeZone()
         }
       })
   })
@@ -355,6 +364,7 @@ export function RecruitmentDashboard({
     try {
       const result = await action()
       await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
       if (browsing) {
         await results.refetch()
       }
@@ -375,6 +385,19 @@ export function RecruitmentDashboard({
     } finally {
       setBusy(false)
     }
+  }
+
+  function openToday(metric: TodayMetric) {
+    if (metric === 'approvals') {
+      setHiresOpen(true)
+      document.querySelector('#ats-hires')?.scrollIntoView({ block: 'start' })
+      return
+    }
+    setTab('candidates')
+    setCandidateStage(metric === 'interviews' ? 'today' : 'evaluation')
+    setPage(0)
+    setSearch('')
+    document.querySelector('#ats-list')?.scrollIntoView({ block: 'start' })
   }
 
   async function toggleHistory(applicationId: string) {
@@ -451,6 +474,8 @@ export function RecruitmentDashboard({
   }
   const candidateStageLabels = {
     all: t.candidateFilterAll,
+    today: t.filterToday,
+    evaluation: t.filterEvaluation,
     stale: t.attentionStale,
     new: t.new,
     screening: t.screening,
@@ -521,6 +546,12 @@ export function RecruitmentDashboard({
             </Button>
           </div>
         </div>
+        <RecruitmentToday
+          workspaceSlug={workspaceSlug}
+          actorId={actorId}
+          ar={lang === 'ar'}
+          onOpen={openToday}
+        />
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           {summary.map(({ label, count, icon: Icon }) => (
             <div
@@ -610,7 +641,10 @@ export function RecruitmentDashboard({
             </Button>
           </div>
         )}
-        <div className="rounded-2xl border border-border bg-card">
+        <div
+          id="ats-list"
+          className="scroll-mt-20 rounded-2xl border border-border bg-card"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:p-5">
             <div
               role="tablist"
@@ -865,6 +899,8 @@ export function RecruitmentDashboard({
                   {(
                     [
                       'all',
+                      'today',
+                      'evaluation',
                       'new',
                       'stale',
                       'screening',
@@ -1064,7 +1100,12 @@ export function RecruitmentDashboard({
         <RecruitmentSources workspaceSlug={workspaceSlug} ar={lang === 'ar'} />
         {data.viewer.role !== 'member' && (
           <>
-            <PendingHires workspaceSlug={workspaceSlug} ar={lang === 'ar'} />
+            <PendingHires
+              workspaceSlug={workspaceSlug}
+              ar={lang === 'ar'}
+              open={hiresOpen}
+              onOpenChange={setHiresOpen}
+            />
             <TeamAssignments
               workspaceSlug={workspaceSlug}
               ar={lang === 'ar'}

@@ -6,6 +6,7 @@ import {
   type Hire
 } from './pending-hires'
 import { authorizedWorkspace } from './recruitment.effects'
+import { pendingApprovalSql } from './recruitment-today-window'
 
 async function hrWorkspace(slug: string) {
   const context = await authorizedWorkspace(slug)
@@ -30,9 +31,7 @@ export async function loadHires(input: QueueInput) {
       JOIN recruitment_applications a ON a.workspace_id=h.workspace_id AND a.id=h.application_id
       JOIN recruitment_candidates c ON c.workspace_id=a.workspace_id AND c.id=a.candidate_id
       JOIN recruitment_jobs j ON j.workspace_id=a.workspace_id AND j.id=a.job_id
-      WHERE h.workspace_id=? AND h.kind='handoff' AND a.stage='hired'
-        AND NOT EXISTS (SELECT 1 FROM hr_employees e
-          WHERE e.workspace_id=a.workspace_id AND e.candidate_id=a.candidate_id)
+      WHERE h.workspace_id=? AND h.kind='handoff' AND ${pendingApprovalSql}
       ORDER BY h.created_at,h.id LIMIT 21 OFFSET ?`
   const { results } = await db
     .prepare(query)
