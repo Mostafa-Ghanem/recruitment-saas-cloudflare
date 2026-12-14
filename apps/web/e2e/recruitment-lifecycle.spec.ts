@@ -11,6 +11,7 @@ import {
 const copy = {
   en: {
     newJob: 'New job',
+    allJobs: 'All jobs',
     publish: 'Publish job',
     published: 'Published',
     addCandidate: 'Add candidate',
@@ -33,6 +34,7 @@ const copy = {
   },
   ar: {
     newJob: 'وظيفة جديدة',
+    allJobs: 'كل الوظائف',
     publish: 'نشر الوظيفة',
     published: 'منشورة',
     addCandidate: 'إضافة مرشح',
@@ -136,6 +138,11 @@ for (const variant of variants) {
         )
       await jobDialog.locator('button[type=submit]').click()
       await expect(page.getByText(t.saved)).toBeVisible()
+      // A new job opens its own detail (2D.5); the lifecycle continues from the list.
+      await expect(
+        page.locator('[data-job-detail]').getByRole('heading', { name: jobTitle })
+      ).toBeVisible()
+      await page.getByRole('button', { name: t.allJobs }).click()
       await expect(page.getByText(jobTitle, { exact: true })).toBeVisible()
       await page.getByRole('button', { name: t.publish }).click()
       await expect(
