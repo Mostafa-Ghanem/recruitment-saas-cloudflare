@@ -19,6 +19,19 @@ export type RecruitmentJob = {
   updated_at: string
 }
 
+/** One job with its own pipeline (2D.5). */
+export type RecruitmentJobDetail = {
+  job: RecruitmentJob
+  stages: Record<string, number>
+  applications: Array<{
+    id: string
+    full_name: string
+    stage: string
+    created_at: string
+  }>
+  moreApplications: boolean
+}
+
 /** A move names the stage the viewer saw; a newer change by someone else wins. */
 export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
 
@@ -67,6 +80,10 @@ const WorkspaceInput = Schema.Struct({
   applicantPage: Schema.optional(Schema.Number),
   timeZone: Schema.optional(Schema.String)
 })
+const JobInput = Schema.Struct({
+  workspaceSlug: Schema.NonEmptyString,
+  jobId: Schema.NonEmptyString
+})
 const CreateJobInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   title: Schema.String,
@@ -108,6 +125,13 @@ export const loadRecruitmentServerFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<RecruitmentOverview> => {
     const { loadRecruitmentHandler } = await import('./recruitment.effects')
     return loadRecruitmentHandler(data)
+  })
+
+export const loadRecruitmentJobServerFn = createServerFn({ method: 'POST' })
+  .validator(Schema.decodeUnknownSync(JobInput))
+  .handler(async ({ data }): Promise<RecruitmentJobDetail> => {
+    const { loadRecruitmentJobHandler } = await import('./recruitment-job.effects')
+    return loadRecruitmentJobHandler(data)
   })
 
 export const createRecruitmentJobServerFn = createServerFn({ method: 'POST' })
