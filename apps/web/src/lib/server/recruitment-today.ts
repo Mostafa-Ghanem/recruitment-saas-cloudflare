@@ -5,6 +5,7 @@ import { Schema } from 'effect'
 export type RecruitmentToday = {
   timeZone: string
   day: string
+  nextInterview: string | null
   metrics: {
     interviewsToday: number | null
     pendingEvaluations: number | null

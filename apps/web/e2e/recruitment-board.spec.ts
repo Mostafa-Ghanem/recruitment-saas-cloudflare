@@ -102,6 +102,10 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
       4
     )
 
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await page.getByRole('button', { name: 'Board', exact: true }).click()
+    await expect(column(page, 'new').locator('li[data-application]')).toHaveCount(2)
+
     // Drag a card to a visible neighbouring column with the pointer.
     await column(page, 'new').getByRole('button', { name: 'Previous: New' }).click()
     await card(page, 'Dana Drag').dragTo(column(page, 'new'), {

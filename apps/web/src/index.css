@@ -611,3 +611,11 @@ input:is([type='email'], [type='url'], [type='tel'], [autocomplete='one-time-cod
     font-size: max(1rem, 16px);
   }
 }
+
+/* Allow room for the board toolbar and phone navigation. */
+@utility h-recruitment-board {
+  height: max(22rem, 100dvh - 22rem);
+  @media (width >= 64rem) {
+    height: max(24rem, 100dvh - 18rem);
+  }
+}

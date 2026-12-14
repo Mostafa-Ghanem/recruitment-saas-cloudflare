@@ -68,6 +68,17 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug')({
             retry: false
           })
           .catch(() => 'none' as const)
+    if (
+      recruitmentAccess !== 'none' &&
+      new URLSearchParams(location.searchStr).get('view') === 'today' &&
+      location.pathname === `/workspaces/${params.workspaceSlug}`
+    ) {
+      throw redirect({
+        to: '/workspaces/$workspaceSlug/recruitment',
+        params: { workspaceSlug: params.workspaceSlug },
+        replace: true
+      })
+    }
     return { suspension, recruitmentAccess }
   },
   component: Outlet

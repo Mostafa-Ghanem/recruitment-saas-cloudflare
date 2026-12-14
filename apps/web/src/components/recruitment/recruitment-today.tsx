@@ -93,7 +93,7 @@ export function RecruitmentToday({
       className="rounded-2xl border border-border bg-card p-5 sm:p-6"
     >
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="ats-today-title" className="text-lg font-semibold">
+        <h2 id="ats-today-title" className="text-2xl font-semibold">
           {t.title}
         </h2>
         {today.data && (
@@ -130,12 +130,31 @@ export function RecruitmentToday({
                   variant="outline"
                   data-metric={metric}
                   aria-label={`${t[metric]}: ${count}. ${t.open}`}
-                  className="min-h-16 min-w-0 justify-between gap-3 whitespace-normal rounded-xl border-border bg-background/60 px-4 py-3 text-start hover:border-primary/50 sm:min-h-20"
+                  className="h-auto min-h-16 min-w-0 max-md:h-auto justify-between gap-3 whitespace-normal rounded-xl border-border bg-background/60 px-4 py-3 text-start hover:border-primary/50 sm:min-h-20"
                   onClick={() => onOpen(metric)}
                 >
                   <span className="grid gap-1">
                     <span className="text-sm text-muted-foreground">{t[metric]}</span>
-                    <span className="text-2xl font-bold tabular-nums">{count}</span>
+                    <span
+                      className={
+                        count > 0
+                          ? 'text-2xl font-bold tabular-nums text-primary-ink'
+                          : 'text-2xl font-bold tabular-nums'
+                      }
+                    >
+                      {count}
+                    </span>
+                    {metric === 'interviews' && today.data.nextInterview && (
+                      <span className="text-xs text-secondary-foreground">
+                        {ar ? 'المقابلة القادمة' : 'Next interview'}{' '}
+                        <time dateTime={today.data.nextInterview}>
+                          {new Date(today.data.nextInterview).toLocaleTimeString(
+                            ar ? 'ar-EG' : 'en',
+                            { timeStyle: 'short', timeZone: today.data.timeZone }
+                          )}
+                        </time>
+                      </span>
+                    )}
                   </span>
                   <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
                 </Button>

@@ -20,14 +20,14 @@ const people: Array<[string, string, string]> = [
   ['Noor Hassan', 'interview', 'Product designer'],
   ['Omar Khalil', 'interview', 'Product designer'],
   ['Layla Mansour', 'screening', 'Product designer'],
-  ['Youssef Adel', 'new', 'Support specialist'],
+  ['يوسف عادل', 'new', 'Support specialist'],
   ['Mariam Fawzy', 'new', 'Support specialist'],
   ['Karim Saeed', 'new', 'Product designer'],
   ['Hana Tarek', 'shortlisted', 'Support specialist'],
   ['Ali Nabil', 'offer', 'Product designer'],
   ['Salma Ibrahim', 'hired', 'Support specialist'],
   ['Tamer Fathy', 'rejected', 'Support specialist'],
-  ['Dina Samir', 'screening', 'Support specialist'],
+  ['دينا سمير', 'screening', 'Support specialist'],
   ['Rami Aziz', 'withdrawn', 'Product designer']
 ]
 
@@ -40,6 +40,7 @@ test('captures Today, the stage board and the candidate profile for review', asy
   browser,
   baseURL
 }, testInfo) => {
+  test.setTimeout(480_000)
   test.skip(!folder, 'set CAPTURE_SCREENS to a folder to capture review screenshots')
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   mkdirSync(folder, { recursive: true })
@@ -85,13 +86,14 @@ test('captures Today, the stage board and the candidate profile for review', asy
       )
     }
     seedInTransaction(db, () => {
+      db.prepare('UPDATE workspaces SET name=? WHERE id=?').run('شركة الندى للتجارة', a)
       for (const [id, title] of [
         [`${a}-design`, 'Product designer'],
         [`${a}-support`, 'Support specialist']
       ]) {
         db.prepare(
           "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
-        ).run(id, a, title)
+        ).run(id, a, title === 'Support specialist' ? 'مسؤول دعم (CRM)' : title)
       }
       people.forEach(([name, stage, title], index) => {
         const id = `${a}-${index}`
@@ -176,6 +178,7 @@ test('captures Today, the stage board and the candidate profile for review', asy
       const text = labels[lang]
       function save(feature: string) {
         return view.screenshot({
+          animations: 'disabled',
           path: join(folder, `${feature}-${lang}-${device}.png`)
         })
       }
@@ -187,6 +190,24 @@ test('captures Today, the stage board and the candidate profile for review', asy
       await expect(today).not.toHaveAttribute('aria-busy', 'true')
       await settle(view)
       await today.scrollIntoViewIfNeeded()
+      await expect(view.locator('article')).toHaveCount(0)
+      const metricsFit = await today.locator('[data-metric]').evaluateAll(
+        (buttons) =>
+          buttons.length > 0 &&
+          buttons.every((button) => {
+            const box = button.getBoundingClientRect()
+            return [...button.children].every((child) => {
+              const bounds = child.getBoundingClientRect()
+              return (
+                bounds.top >= box.top &&
+                bounds.bottom <= box.bottom &&
+                bounds.left >= box.left &&
+                bounds.right <= box.right
+              )
+            })
+          })
+      )
+      expect(metricsFit, device).toBe(true)
       await save('today')
 
       await view.getByRole('tab', { name: text.candidates }).click()
@@ -194,9 +215,21 @@ test('captures Today, the stage board and the candidate profile for review', asy
       const interview = view.locator('li[data-stage=interview]')
       await expect(interview.locator('li[data-application]')).toHaveCount(2)
       await settle(view)
-      await view.locator('li[data-stage=new]').scrollIntoViewIfNeeded()
-      await view.evaluate(() => window.scrollBy({ top: -120 }))
+      await view.locator('#ats-list').evaluate((element) => element.scrollIntoView())
+      expect(
+        await view.evaluate(
+          () =>
+            document.documentElement.scrollWidth - document.documentElement.clientWidth
+        ),
+        device
+      ).toBe(0)
       await save('board')
+      await expect(interview.locator('time').first()).toBeVisible()
+      await expect(interview).toContainText(lang === 'ar' ? 'متوسط' : 'Average')
+      if (device.startsWith('mobile')) {
+        await view.locator('[data-stage-picker]').selectOption('interview')
+        await expect(interview).toBeInViewport()
+      }
 
       await interview.getByRole('button', { name: text.open }).click()
       const sheet = view.getByRole('dialog')
@@ -222,8 +255,21 @@ test('captures Today, the stage board and the candidate profile for review', asy
         isMobile: true,
         hasTouch: true
       })
-      await capture(page, lang, 'desktop')
-      await capture(await phone.newPage(), lang, 'mobile')
+      const mobile = await phone.newPage()
+      for (const theme of ['light', 'dark']) {
+        for (const width of [1440, 320, 360, 390, 768, 1024]) {
+          const view = width < 768 ? mobile : page
+          await view
+            .context()
+            .addCookies([{ name: 'hireflow_theme', value: theme, url: baseURL }])
+          await view.setViewportSize({ width, height: width < 768 ? 844 : 960 })
+          await capture(
+            view,
+            lang,
+            `${width < 768 ? 'mobile' : 'desktop'}-${theme}-${width}`
+          )
+        }
+      }
       await phone.close()
     }
     // oxlint-enable no-await-in-loop

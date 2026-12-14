@@ -1,5 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeftIcon, ChevronRightIcon, MoveIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, EllipsisIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +29,12 @@ const BOARD_STAGES = [
   'withdrawn'
 ] as const
 
+export type BoardPosition = {
+  search: string
+  pages: Record<string, number>
+  left: number
+  tops: Record<string, number>
+}
 type Pending = { app: RecruitmentApplication; from: string; to: string }
 
 const copy = {
@@ -73,6 +79,8 @@ const copy = {
  * change by someone else is never overwritten.
  */
 export function RecruitmentBoard({
+  initial,
+  remember,
   workspaceSlug,
   actorId,
   ar,
@@ -81,6 +89,8 @@ export function RecruitmentBoard({
   onMoved,
   onOpen
 }: {
+  initial: BoardPosition
+  remember: (position: BoardPosition) => void
   workspaceSlug: string
   actorId: string
   ar: boolean
@@ -91,32 +101,23 @@ export function RecruitmentBoard({
 }) {
   const t = ar ? copy.ar : copy.en
   const queryClient = useQueryClient()
-  const [pages, setPages] = useState<Record<string, number>>({})
+  const {
+    stripRef,
+    selected,
+    setSelected,
+    trackStrip,
+    restoreColumn,
+    saveColumn,
+    pages,
+    setPages
+  } = useBoardPosition(initial, remember, search)
   const [pending, setPending] = useState<Record<string, Pending>>({})
   const dragging = useRef<RecruitmentApplication | null>(null)
   const [over, setOver] = useState<string | null>(null)
   // Snap points pull the strip back while it auto-scrolls, so a drag turns
   // them off until the card is dropped.
   const [dragActive, setDragActive] = useState(false)
-  // Where a held card last hovered the strip. Browsers send dragover only
-  // every few hundred milliseconds while the pointer rests, so a frame loop
-  // keeps the strip moving between them.
-  const edge = useRef<{ strip: HTMLElement; x: number } | null>(null)
-  const frame = useRef(0)
-  function stopEdgeScroll() {
-    edge.current = null
-    cancelAnimationFrame(frame.current)
-    frame.current = 0
-  }
-  function edgeScroll() {
-    const current = edge.current
-    if (!current || !dragging.current || !scrollNearEdge(current.strip, current.x)) {
-      frame.current = 0
-      return
-    }
-    frame.current = requestAnimationFrame(edgeScroll)
-  }
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const { startEdgeScroll, stopEdgeScroll } = useEdgeScroll()
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
   const columns = useQueries({
     queries: BOARD_STAGES.map((stage) => ({
@@ -186,10 +187,21 @@ export function RecruitmentBoard({
 
   return (
     <div className="space-y-3">
+      <StagePicker
+        selected={selected}
+        ar={ar}
+        stageLabels={stageLabels}
+        onSelect={(stage) => {
+          setSelected(stage)
+          stripRef.current
+            ?.querySelector(`[data-stage="${stage}"]`)
+            ?.scrollIntoView({ block: 'nearest', inline: 'start' })
+        }}
+      />
       <p
         role={message?.failed ? 'alert' : 'status'}
         className={cn(
-          'min-h-5 text-sm',
+          message ? 'min-h-5 text-sm' : 'sr-only',
           message?.failed ? 'text-destructive' : 'text-muted-foreground'
         )}
       >
@@ -197,6 +209,8 @@ export function RecruitmentBoard({
       </p>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- edge scrolling only serves pointer drags; the Move menu reaches every column without scrolling */}
       <ul
+        ref={stripRef}
+        onScroll={(event) => trackStrip(event.currentTarget, ar)}
         aria-label={t.board}
         onDragOver={(event) => {
           if (!dragging.current) {
@@ -204,10 +218,7 @@ export function RecruitmentBoard({
           }
           // Gaps between columns keep the drag alive; a drop there is ignored.
           event.preventDefault()
-          edge.current = { strip: event.currentTarget, x: event.clientX }
-          if (!frame.current) {
-            frame.current = requestAnimationFrame(edgeScroll)
-          }
+          startEdgeScroll(event.currentTarget, event.clientX)
         }}
         onDragLeave={(event) => {
           const next = event.relatedTarget
@@ -216,7 +227,7 @@ export function RecruitmentBoard({
           }
         }}
         className={cn(
-          'flex gap-3 overflow-x-auto pb-3',
+          'relative flex h-recruitment-board gap-3 overflow-x-auto pb-3',
           !dragActive && 'snap-x snap-mandatory'
         )}
       >
@@ -262,7 +273,7 @@ export function RecruitmentBoard({
                 dragging.current = null
               }}
               className={cn(
-                'flex w-4/5 shrink-0 snap-start flex-col rounded-xl border border-border bg-muted/30 sm:w-72',
+                'relative flex w-full shrink-0 snap-start flex-col rounded-xl border border-border bg-muted/30 sm:w-72',
                 over === stage && 'border-primary bg-primary/5'
               )}
             >
@@ -273,11 +284,22 @@ export function RecruitmentBoard({
                 <span>{label}</span>
                 {total !== null && (
                   <span className="rounded-full bg-background px-2 text-xs tabular-nums text-muted-foreground">
-                    {total}
+                    {applicationCount(total, ar)}
                   </span>
                 )}
               </h3>
-              <div className="flex-1 space-y-2 p-2">
+              <div
+                key={page}
+                ref={(node) => {
+                  if (node && query?.data) {
+                    restoreColumn(stage + page, node)
+                  }
+                }}
+                onScroll={(event) =>
+                  saveColumn(stage + page, event.currentTarget.scrollTop)
+                }
+                className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2"
+              >
                 {query?.isPending && (
                   <>
                     <span className="sr-only">{t.loading}</span>
@@ -329,35 +351,15 @@ export function RecruitmentBoard({
                 )}
               </div>
               {(page > 0 || query?.data?.more) && (
-                <div className="flex items-center justify-between border-t border-border p-2">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    disabled={page === 0}
-                    aria-label={`${t.previous}: ${label}`}
-                    onClick={() =>
-                      setPages((previous) => ({ ...previous, [stage]: page - 1 }))
-                    }
-                  >
-                    {ar ? <ChevronRightIcon /> : <ChevronLeftIcon />}
-                  </Button>
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {page + 1}
-                  </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    disabled={!query?.data?.more}
-                    aria-label={`${t.next}: ${label}`}
-                    onClick={() =>
-                      setPages((previous) => ({ ...previous, [stage]: page + 1 }))
-                    }
-                  >
-                    {ar ? <ChevronLeftIcon /> : <ChevronRightIcon />}
-                  </Button>
-                </div>
+                <ColumnPages
+                  page={page}
+                  more={Boolean(query?.data?.more)}
+                  label={label}
+                  ar={ar}
+                  change={(next) =>
+                    setPages((previous) => ({ ...previous, [stage]: next }))
+                  }
+                />
               )}
             </li>
           )
@@ -392,6 +394,179 @@ function scrollNearEdge(strip: HTMLElement, x: number) {
   return false
 }
 
+function useEdgeScroll() {
+  // Where a held card last hovered the strip. Browsers send dragover only
+  // every few hundred milliseconds while the pointer rests, so a frame loop
+  // keeps the strip moving between them.
+  const edge = useRef<{ strip: HTMLElement; x: number } | null>(null)
+  const frame = useRef(0)
+  function stopEdgeScroll() {
+    edge.current = null
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+  }
+  function edgeScroll() {
+    const current = edge.current
+    if (!current || !scrollNearEdge(current.strip, current.x)) {
+      frame.current = 0
+      return
+    }
+    frame.current = requestAnimationFrame(edgeScroll)
+  }
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+
+  function startEdgeScroll(strip: HTMLElement, x: number) {
+    edge.current = { strip, x }
+    if (!frame.current) {
+      frame.current = requestAnimationFrame(edgeScroll)
+    }
+  }
+  return { startEdgeScroll, stopEdgeScroll }
+}
+function useBoardPosition(
+  initial: BoardPosition,
+  remember: (position: BoardPosition) => void,
+  search: string
+) {
+  const stripRef = useRef<HTMLUListElement>(null)
+  const [selected, setSelected] = useState<string>('new')
+
+  const position = useRef<BoardPosition>(
+    initial.search === search
+      ? { ...initial, tops: { ...initial.tops } }
+      : { search, pages: {}, left: 0, tops: {} }
+  )
+  const [pages, setPages] = useState<Record<string, number>>(() =>
+    initial.search === search ? initial.pages : {}
+  )
+  useEffect(() => {
+    const strip = stripRef.current
+    const saved = position.current
+    if (strip) {
+      strip.scrollLeft = saved.left
+    }
+    return () => remember({ ...saved, tops: { ...saved.tops } })
+  }, [remember])
+  useEffect(() => {
+    position.current.pages = pages
+  }, [pages])
+  function trackStrip(strip: HTMLUListElement, ar: boolean) {
+    position.current.left = strip.scrollLeft
+    const edgeX = ar ? 'right' : 'left'
+    const start = strip.getBoundingClientRect()[edgeX]
+    const nearest = [...strip.children].find(
+      (child) => Math.abs(child.getBoundingClientRect()[edgeX] - start) < 12
+    )
+    const stage = nearest?.getAttribute('data-stage')
+    if (stage) {
+      setSelected(stage)
+    }
+  }
+  function restoreColumn(key: string, node: HTMLDivElement) {
+    node.scrollTop = position.current.tops[key] ?? 0
+  }
+  function saveColumn(key: string, top: number) {
+    position.current.tops[key] = top
+  }
+  return {
+    stripRef,
+    selected,
+    setSelected,
+    trackStrip,
+    restoreColumn,
+    saveColumn,
+    pages,
+    setPages
+  }
+}
+function StagePicker({
+  selected,
+  ar,
+  stageLabels,
+  onSelect
+}: {
+  selected: string
+  ar: boolean
+  stageLabels: Map<string, string>
+  onSelect: (stage: string) => void
+}) {
+  return (
+    <select
+      data-stage-picker=""
+      className="min-h-11 w-full rounded-lg border bg-field px-3 sm:hidden"
+      aria-label={ar ? 'انتقل إلى المرحلة' : 'Jump to stage'}
+      value={selected}
+      onChange={(event) => onSelect(event.currentTarget.value)}
+    >
+      {BOARD_STAGES.map((stage) => (
+        <option key={stage} value={stage}>
+          {stageLabels.get(stage) ?? stage}
+        </option>
+      ))}
+    </select>
+  )
+}
+function ColumnPages({
+  ar,
+  page,
+  label,
+  more,
+  change
+}: {
+  ar: boolean
+  page: number
+  label: string
+  more: boolean
+  change: (page: number) => void
+}) {
+  const t = ar ? copy.ar : copy.en
+  return (
+    <div className="flex items-center justify-between border-t border-border p-2">
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        disabled={page === 0}
+        aria-label={`${t.previous}: ${label}`}
+        onClick={() => change(page - 1)}
+      >
+        {ar ? <ChevronRightIcon /> : <ChevronLeftIcon />}
+      </Button>
+      <span className="text-xs tabular-nums text-muted-foreground">{page + 1}</span>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        disabled={!more}
+        aria-label={`${t.next}: ${label}`}
+        onClick={() => change(page + 1)}
+      >
+        {ar ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+      </Button>
+    </div>
+  )
+}
+const arabicPlurals = new Intl.PluralRules('ar')
+const relativeDays = {
+  ar: new Intl.RelativeTimeFormat('ar-EG'),
+  en: new Intl.RelativeTimeFormat('en')
+}
+function applicationCount(count: number, ar: boolean) {
+  if (!ar) {
+    return String(count)
+  }
+  const n = count.toLocaleString('ar-EG')
+  if (count === 1) {
+    return 'طلب واحد'
+  }
+  if (count === 2) {
+    return 'طلبان'
+  }
+  const form = arabicPlurals.select(count)
+  const singular = form === 'many' ? 'طلبًا' : 'طلب'
+  return `${n} ${form === 'few' ? 'طلبات' : singular}`
+}
+
 /** One draggable card with a Move menu for keyboard and touch. */
 function BoardCard({
   app,
@@ -414,6 +589,12 @@ function BoardCard({
   onDragStart: () => void
   onDragEnd: () => void
 }) {
+  const ar = t === copy.ar
+  const locale = ar ? 'ar-EG' : 'en'
+  const todayLabel = ar ? 'اليوم' : 'Today'
+  // oxlint-disable-next-line react/hook-use-state -- Date relative to card mount, unchanged during a drag.
+  const [now] = useState(Date.now)
+  const days = Math.trunc((Date.parse(app.created_at) - now) / 86_400_000)
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dragging is a pointer shortcut; the Move menu beside the name is the keyboard and touch path
     <li
@@ -426,7 +607,7 @@ function BoardCard({
       }}
       onDragEnd={onDragEnd}
       className={cn(
-        'flex items-start justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm wrap-anywhere',
+        'flex items-start justify-between gap-2 rounded-lg border border-border bg-card p-2 text-sm wrap-anywhere',
         busy && 'opacity-60'
       )}
     >
@@ -435,7 +616,7 @@ function BoardCard({
           <Button
             type="button"
             variant="link"
-            className="h-auto whitespace-normal p-0 text-start font-medium text-foreground"
+            className="h-auto max-w-full whitespace-normal p-0 text-start font-medium text-foreground"
             aria-label={t.open(app.full_name)}
             onClick={() => onOpen(app.id)}
           >
@@ -449,6 +630,23 @@ function BoardCard({
         <p className="mt-1 text-xs text-muted-foreground">
           <bdi>{app.job_title}</bdi>
         </p>
+        {Number.isFinite(days) && (
+          <time className="text-xs text-muted-foreground" dateTime={app.created_at}>
+            {days === 0
+              ? todayLabel
+              : relativeDays[ar ? 'ar' : 'en'].format(days, 'day')}
+          </time>
+        )}
+        {app.average_score !== null && app.average_score !== undefined && (
+          <p className="mt-1 text-xs text-primary-ink">
+            {ar ? 'متوسط التقييم' : 'Average score'}{' '}
+            <bdi dir="ltr">
+              {app.average_score.toLocaleString(locale, { maximumFractionDigits: 1 })}/5
+            </bdi>{' '}
+            · {ar ? 'التقييمات المكتملة' : 'Completed ratings'}{' '}
+            {app.score_count?.toLocaleString(locale)}
+          </p>
+        )}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -462,7 +660,7 @@ function BoardCard({
             />
           }
         >
-          <MoveIcon className="size-4" />
+          <EllipsisIcon className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>

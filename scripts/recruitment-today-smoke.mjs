@@ -335,11 +335,26 @@ const none = await today.loadRecruitmentTodayHandler({
   workspaceSlug: 'a',
   timeZone: zone
 })
+assert.equal(none.nextInterview, null)
 assert.deepEqual(none.metrics, {
   interviewsToday: null,
   pendingEvaluations: null,
   pendingApprovals: null
 })
+// Unassigned jobs and another company must not leak calendar times.
+const soon = ms(new Date().toISOString(), 120_000)
+const later = ms(soon, 60_000)
+activity('a', pending[44], 'interview', soon)
+activity('a', pending[0], 'interview', later)
+as('int', 'member')
+const scoped = await today.loadRecruitmentTodayHandler({
+  workspaceSlug: 'a',
+  timeZone: zone
+})
+const nextTimes = [...scheduledToday, later].filter(
+  (at) => at > new Date().toISOString() && at <= window.end
+)
+assert.equal(scoped.nextInterview, nextTimes.toSorted()[0] ?? null)
 as('other', 'owner', 'b')
 await assert.rejects(
   today.loadRecruitmentTodayHandler({ workspaceSlug: 'a', timeZone: zone }),

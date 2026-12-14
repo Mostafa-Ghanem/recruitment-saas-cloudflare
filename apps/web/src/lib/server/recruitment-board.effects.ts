@@ -32,7 +32,12 @@ export async function loadRecruitmentBoardColumnHandler(input: {
   const [rows, total] = await Promise.all([
     db
       .prepare(`SELECT a.id,a.candidate_id,c.full_name,c.email,c.phone,
-        a.job_id,j.title AS job_title,a.stage,a.created_at ${from}
+        a.job_id,j.title AS job_title,a.stage,a.created_at,
+        (SELECT avg(h.score) FROM recruitment_hiring_activities h
+          WHERE h.workspace_id=a.workspace_id AND h.application_id=a.id AND h.kind='feedback') AS average_score,
+        (SELECT count(h.score) FROM recruitment_hiring_activities h
+          WHERE h.workspace_id=a.workspace_id AND h.application_id=a.id AND h.kind='feedback') AS score_count
+        ${from}
         ORDER BY a.updated_at DESC,a.id DESC LIMIT ? OFFSET ?`)
       .bind(workspaceId, input.stage, search, COLUMN_PAGE + 1, input.page * COLUMN_PAGE)
       .all<RecruitmentApplication>(),

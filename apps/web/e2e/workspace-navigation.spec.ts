@@ -123,7 +123,8 @@ test('the workspace shell follows the role, the URL and the display preferences'
 
     // Owner: the recruitment rows, the decisions row, company administration
     // and the developer tools folded away.
-    await owner.goto(recruitmentRoute(a))
+    await owner.goto('/workspaces?landing=today')
+    await expect(owner).toHaveURL(new RegExp(`${recruitmentRoute(a)}$`))
     const sidebar = owner.locator('#workspace-sidebar')
     await expect(sidebar).toContainText(companyName)
     expect(await navKeys(owner, '#workspace-sidebar')).toEqual([

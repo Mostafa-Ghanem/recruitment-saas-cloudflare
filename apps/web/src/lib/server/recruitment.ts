@@ -24,6 +24,8 @@ export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
 
 export type RecruitmentApplication = {
   id: string
+  average_score?: number | null
+  score_count?: number
   candidate_id: string
   full_name: string
   email: string
