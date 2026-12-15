@@ -412,7 +412,33 @@ export const Stack = Alchemy.Stack(
         'private-recruitment-cvs',
         {
           name: `${names.worker('web')}-cvs`,
-          forceDestroy: false
+          forceDestroy: false,
+          // CVs are candidate personal data. PDPL forbids keeping them longer
+          // than their purpose needs, and R2 storage cost otherwise only grows.
+          // These rules cut cost without deleting anything: cold CVs move to
+          // Infrequent Access after 90 days, and abandoned multipart uploads
+          // (never a usable CV) are aborted after 7 days. Deleting CVs after a
+          // retention window is a legal decision for the owner, deliberately
+          // NOT encoded here. Changing these rules updates the bucket in place.
+          // Alchemy PUTs the whole rule set, which replaces any rule added in
+          // the dashboard.
+          lifecycleRules: [
+            {
+              id: 'cv-infrequent-access-after-90-days',
+              storageClassTransitions: [
+                {
+                  condition: { type: 'Age', maxAge: 90 * 24 * 60 * 60 },
+                  storageClass: 'InfrequentAccess'
+                }
+              ]
+            },
+            {
+              id: 'cv-abort-incomplete-uploads-after-7-days',
+              abortMultipartUploadsTransition: {
+                condition: { type: 'Age', maxAge: 7 * 24 * 60 * 60 }
+              }
+            }
+          ]
         }
       )
       const scanUrl = readEnv('RECRUITMENT_CV_SCAN_URL')
