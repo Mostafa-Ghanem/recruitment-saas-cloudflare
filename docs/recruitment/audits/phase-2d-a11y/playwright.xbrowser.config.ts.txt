@@ -1,0 +1,22 @@
+// Temporary audit config: run the recruitment and navigation specs on Firefox
+// and WebKit. Each browser is invoked separately with --project.
+import { defineConfig, devices } from '@playwright/test'
+import base from './playwright.config'
+
+const specs =
+  /(?:recruitment-[a-z]+|workspace-navigation|smoke)\.spec\.ts/
+export default defineConfig({
+  ...base,
+  workers: 1,
+  retries: 0,
+  reporter: [['list'], ['json', { outputFile: `${process.env.XB_OUT ?? 'xb-out'}/results.json` }]],
+  outputDir: `${process.env.XB_OUT ?? 'xb-out'}/test-results`,
+  use: { ...base.use, screenshot: 'only-on-failure', trace: 'off' },
+  projects: [
+    { name: 'authentication', testMatch: /authentication\.setup\.ts/, teardown: 'authentication-cleanup' },
+    { name: 'authentication-cleanup', testMatch: /authentication\.teardown\.ts/ },
+    { name: 'chromium', dependencies: ['authentication'], testMatch: specs, use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', dependencies: ['authentication'], testMatch: specs, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', dependencies: ['authentication'], testMatch: specs, use: { ...devices['Desktop Safari'] } }
+  ]
+})
