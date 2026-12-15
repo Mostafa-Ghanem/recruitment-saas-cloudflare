@@ -30,6 +30,7 @@ import {
   webhookDlqConsumerSettings,
   webRateLimits,
   workerCompatibility,
+  workerObservability,
   workerMainPath,
   WORKSPACE_EXPORT_RETENTION_DAYS,
   workspaceExportConsumerSettings,
@@ -198,20 +199,13 @@ function emailFromForStage(stage: string): string | undefined {
   return CLOUDFLARE_EMAIL_FROM
 }
 
-const observability: Cloudflare.WorkerObservability = {
-  enabled: true,
-  logs: { enabled: true, invocationLogs: true, headSamplingRate: 1 },
-  traces: { enabled: true, headSamplingRate: 1, persist: true },
-  issues: { enabled: true },
-  redactQueryString: true
-}
-
 // Smart placement moves a worker near its data. It belongs to the worker-only
 // services; the web worker serves the document and stays near the eyeball.
 const smartPlacement: Cloudflare.WorkerPlacement = { mode: 'smart' }
 
 // One Worker shape for local development and production. Runtime compatibility
-// also feeds isolated workerd tests through infra/bindings.ts.
+// also feeds isolated workerd tests through infra/bindings.ts. Observability is
+// stage-dependent and joins these defaults inside the Stack (see below).
 const workerDefaults = {
   // Keep the stable workers.dev address as the default public host when a
   // deployment has no custom domain, without publishing per-version previews.
@@ -219,8 +213,7 @@ const workerDefaults = {
   compatibility: {
     date: workerCompatibility.date,
     flags: [...workerCompatibility.flags]
-  },
-  observability
+  }
 }
 
 export const Stack = Alchemy.Stack(
@@ -236,6 +229,15 @@ export const Stack = Alchemy.Stack(
     // queues, and Workers under `b2b-saas-starter-<stage>-…` (infra/bindings.ts).
     const stage = yield* Alchemy.Stage
     const { dev } = yield* AlchemyContext
+    // Per-GB observability pricing (Cloudflare, from 2026-12-01) bills logs and
+    // persisted traces from one shared pool, so production samples at 10% and
+    // drops trace persistence; every other stage keeps 1 / 1 / persist. Issues
+    // stay at full rate everywhere. Do not "fix" production back to 1: see
+    // `workerObservability` in infra/bindings.ts.
+    const observability: Cloudflare.WorkerObservability = workerObservability(
+      stage,
+      dev
+    )
     const webPort = dev
       ? yield* Config.Port('DEV_WEB_PORT').pipe(Config.withDefault(3071))
       : 3071
@@ -449,7 +451,8 @@ export const Stack = Alchemy.Stack(
         BETTER_AUTH_URL,
         BETTER_AUTH_TRUSTED_ORIGINS
       },
-      ...workerDefaults
+      ...workerDefaults,
+      observability
     })
 
     const api = yield* Cloudflare.Worker('api', {
@@ -476,6 +479,7 @@ export const Stack = Alchemy.Stack(
         ...providerEnv
       },
       ...workerDefaults,
+      observability,
       placement: smartPlacement
     })
 
@@ -504,6 +508,7 @@ export const Stack = Alchemy.Stack(
         )
       },
       ...workerDefaults,
+      observability,
       placement: smartPlacement,
       // Scheduled jobs run through the same triggers locally and in production.
       crons: [
