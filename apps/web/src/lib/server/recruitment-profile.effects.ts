@@ -58,6 +58,11 @@ type EmployeeRow = {
  * an interviewer only those at the interview stage; both see interviews and
  * their own feedback, never contact details, notes, offers, handoffs, CVs or a
  * colleague's feedback.
+ *
+ * Separation is per application (2D.6): an assignee receives only the
+ * application they opened, without its private stage timeline or the date the
+ * person entered the candidate pool, which would tell of other applications.
+ * The filters are in the statements, so nothing reaches the browser to hide.
  */
 export async function loadCandidateProfileHandler(
   input: CandidateProfileInput
@@ -70,8 +75,9 @@ export async function loadCandidateProfileHandler(
     throw new Error(NOT_FOUND)
   }
   const assigned = permission === 'manager' || permission === 'interviewer'
-  const scope = assigned ? `AND ${assignedSql}` : ''
-  const scopeArgs = assigned ? [actorUserId] : []
+  // Assignees are held to the requested application in every statement.
+  const scope = assigned ? `AND ${assignedSql} AND a.id=?` : ''
+  const scopeArgs = assigned ? [actorUserId, input.applicationId] : []
   const requested = await db
     .prepare(`SELECT a.candidate_id FROM recruitment_applications a
       WHERE a.workspace_id=? AND a.id=? ${scope}`)
@@ -109,15 +115,18 @@ export async function loadCandidateProfileHandler(
         ORDER BY a.created_at DESC,a.id DESC LIMIT 50`)
       .bind(workspaceId, candidateId, ...scopeArgs)
       .all<ApplicationRow>(),
-    db
-      .prepare(`SELECT h.id,h.application_id,h.from_stage,h.to_stage,
-        CASE WHEN h.actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,h.created_at
-        FROM recruitment_stage_history h
-        JOIN recruitment_applications a ON a.workspace_id=h.workspace_id AND a.id=h.application_id
-        WHERE h.workspace_id=? AND a.candidate_id=? ${scope}
-        ORDER BY h.created_at DESC,h.id DESC LIMIT 1000`)
-      .bind(workspaceId, candidateId, ...scopeArgs)
-      .all<HistoryRow>(),
+    // The stage timeline is the recruiters' private record.
+    assigned
+      ? { results: new Array<HistoryRow>() }
+      : db
+          .prepare(`SELECT h.id,h.application_id,h.from_stage,h.to_stage,
+            CASE WHEN h.actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,h.created_at
+            FROM recruitment_stage_history h
+            JOIN recruitment_applications a ON a.workspace_id=h.workspace_id AND a.id=h.application_id
+            WHERE h.workspace_id=? AND a.candidate_id=?
+            ORDER BY h.created_at DESC,h.id DESC LIMIT 1000`)
+          .bind(workspaceId, candidateId)
+          .all<HistoryRow>(),
     db
       .prepare(`SELECT h.id,h.application_id,h.kind,h.details,h.scheduled_at,h.score,
         h.offer_status,h.created_at,h.actor_user_id=? AS mine
@@ -174,7 +183,7 @@ export async function loadCandidateProfileHandler(
     person: {
       id: person.id,
       fullName: person.full_name,
-      createdAt: person.created_at,
+      createdAt: contact ? person.created_at : null,
       email: contact ? person.email : null,
       phone: contact ? person.phone : null
     },

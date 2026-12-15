@@ -64,7 +64,7 @@ export function MagicLinkVerifyPage() {
               <Link
                 to="/sign-in"
                 search={{}}
-                className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+                className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
               >
                 {m.public_auth_magic_link_request()}
               </Link>

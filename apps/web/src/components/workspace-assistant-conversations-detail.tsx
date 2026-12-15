@@ -239,7 +239,7 @@ export function ConversationDetail({
           <Link
             to="/docs/$category/$slug"
             params={{ category: 'getting-started', slug: 'optional-providers' }}
-            className="text-primary underline underline-offset-4"
+            className="text-primary-ink underline underline-offset-4"
           >
             {m.assistant_setup_docs()}
           </Link>

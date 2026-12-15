@@ -91,7 +91,7 @@ function CareersRoute() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 p-4 sm:p-5">
           <div className="flex min-w-0 items-center gap-2">
             <div className="rounded-xl bg-primary/10 p-2.5">
-              <BriefcaseBusinessIcon className="size-6 text-primary" />
+              <BriefcaseBusinessIcon className="size-6 text-primary-ink" />
             </div>
             <span className="min-w-0 wrap-anywhere text-base font-semibold" dir="auto">
               {data.company || (ar ? 'الوظائف' : 'Careers')}

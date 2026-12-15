@@ -194,6 +194,11 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await mobile.getByRole('button', { name: 'نقل: Cy Conflict' }).click()
     await expect(mobile.getByRole('menu')).toBeVisible()
     await mobile.getByRole('menuitem', { name: 'مرفوض' }).click()
+    // A rejection waits for an in-app confirmation (2D.6).
+    const confirm = mobile.getByRole('alertdialog')
+    await expect(confirm.getByRole('button', { name: 'تراجع' })).toBeFocused()
+    expect(stageOf('Cy Conflict').stage).toBe('screening')
+    await confirm.getByRole('button', { name: 'رفض Cy Conflict' }).click()
     await expect.poll(() => stageOf('Cy Conflict').stage).toBe('rejected')
 
     // The owner's board still shows Cy in screening: the stale move is refused.

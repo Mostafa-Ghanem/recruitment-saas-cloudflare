@@ -66,7 +66,7 @@ export function DocsSearch({
                 to="/docs/$category/$slug"
                 params={{ category: article.category, slug: article.slug }}
                 preload={false}
-                className="flex min-h-11 w-fit items-center text-lg font-semibold text-primary underline-offset-4 hover:underline md:min-h-0"
+                className="flex min-h-11 w-fit items-center text-lg font-semibold text-primary-ink underline-offset-4 hover:underline md:min-h-0"
               >
                 {article.title}
               </Link>

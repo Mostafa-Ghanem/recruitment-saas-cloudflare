@@ -221,7 +221,22 @@ export function ReviewQueue({
             applicationId={profileId}
             actorId={actorId}
             ar={ar}
-            onClose={() => setProfileId(null)}
+            onClose={() => {
+              const current = profileId
+              setProfileId(null)
+              // Back to the row of the candidate the reader ended on.
+              requestAnimationFrame(() =>
+                document
+                  .querySelector<HTMLElement>(
+                    `[data-profile-trigger="${CSS.escape(current ?? '')}"]`
+                  )
+                  ?.focus()
+              )
+            }}
+            siblings={(queue.data ?? [])
+              .slice(0, 20)
+              .map((row) => ({ id: row.id, name: row.name }))}
+            onNavigate={setProfileId}
           />
         )}
         {enabled && (
@@ -291,6 +306,7 @@ export function ReviewQueue({
                     aria-label={
                       ar ? `افتح ملف ${row.name}` : `Open ${row.name}'s profile`
                     }
+                    data-profile-trigger={row.id}
                     onClick={() => setProfileId(row.id)}
                   >
                     <bdi>{row.name}</bdi>

@@ -537,7 +537,7 @@ function signInFooter({
               <Link
                 to="/sign-in/email-code"
                 search={redirect ? { redirect } : {}}
-                className="inline-flex items-center text-sm text-primary underline underline-offset-4 max-md:min-h-11"
+                className="inline-flex items-center text-sm text-primary-ink underline underline-offset-4 max-md:min-h-11"
               >
                 {m.auth_email_code()}
               </Link>
@@ -552,7 +552,7 @@ function signInFooter({
             <Link
               to="/forgot-password"
               search={{}}
-              className="inline-flex items-center text-sm text-primary underline underline-offset-4 max-md:min-h-11"
+              className="inline-flex items-center text-sm text-primary-ink underline underline-offset-4 max-md:min-h-11"
             >
               {m.forgot_password()}
             </Link>
@@ -565,7 +565,7 @@ function signInFooter({
         <Link
           to="/sign-up"
           search={{ redirect }}
-          className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+          className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
         >
           {m.create_one()}
         </Link>
