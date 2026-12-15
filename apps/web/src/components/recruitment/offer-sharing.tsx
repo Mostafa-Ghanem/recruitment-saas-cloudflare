@@ -49,7 +49,7 @@ export function InterviewInvite({
     } ${start.toUTCString()}`
   )
   return (
-    <div className="flex flex-wrap gap-3 text-primary underline">
+    <div className="flex flex-wrap gap-3 text-primary-ink underline">
       <a href={href} download="interview.ics">
         {ar ? 'تنزيل موعد التقويم (٣٠ دقيقة)' : 'Download calendar event (30 min)'}
       </a>
@@ -127,7 +127,7 @@ export function ShareOffer({
             className="rounded-sm border p-2"
           />
           <a
-            className="text-primary underline"
+            className="text-primary-ink underline"
             href={emailDraft(
               email,
               subject,

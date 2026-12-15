@@ -225,7 +225,7 @@ export function ForgotPasswordPage({
             {m.remembered_it()}{' '}
             <Link
               to="/sign-in"
-              className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+              className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
             >
               {m.form_sign_in()}
             </Link>
@@ -278,7 +278,7 @@ export function ForgotPasswordPage({
           {m.remembered_it()}{' '}
           <Link
             to="/sign-in"
-            className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+            className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
           >
             {m.form_sign_in()}
           </Link>

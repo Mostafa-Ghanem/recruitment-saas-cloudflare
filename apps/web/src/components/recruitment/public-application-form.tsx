@@ -119,12 +119,9 @@ export function PublicApplicationForm({
     return (
       <section
         aria-live="polite"
-        className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6 text-center"
+        className="mt-5 rounded-2xl border border-status-ok/40 bg-status-ok-soft p-6 text-center"
       >
-        <CheckCircle2Icon
-          aria-hidden
-          className="mx-auto mb-3 size-10 text-emerald-500"
-        />
+        <CheckCircle2Icon aria-hidden className="mx-auto mb-3 size-10 text-status-ok" />
         <h4 className="text-xl font-semibold">
           {confirmationTitles[language][alreadySubmitted ? 'duplicate' : 'success']}
         </h4>
@@ -256,7 +253,7 @@ export function PublicApplicationForm({
             href={privacyPolicyUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-primary underline"
+            className="font-semibold text-primary-ink underline"
           >
             {ar ? 'سياسة الخصوصية' : 'privacy policy'}
           </a>

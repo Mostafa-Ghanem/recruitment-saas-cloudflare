@@ -115,7 +115,7 @@ export function VerifyEmailPage({
             <p className="text-center text-sm text-muted-foreground">
               <Link
                 to={safeRedirect(redirect)}
-                className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+                className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
               >
                 {redirect ? m.continue_action() : m.go_to_workspaces()}
               </Link>

@@ -929,7 +929,7 @@ export function RecruitmentDashboard({
                                 className={cn(
                                   'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
                                   filter === status
-                                    ? 'border-primary bg-primary/10 text-primary'
+                                    ? 'border-primary bg-primary/10 text-primary-ink'
                                     : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
                                 )}
                               >
@@ -974,7 +974,7 @@ export function RecruitmentDashboard({
                                     className={cn(
                                       'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
                                       item.status === 'published'
-                                        ? 'bg-emerald-500/15 text-emerald-400'
+                                        ? 'bg-status-ok-soft text-status-ok'
                                         : 'bg-muted text-muted-foreground'
                                     )}
                                   >
@@ -1192,7 +1192,7 @@ export function RecruitmentDashboard({
                                   className={cn(
                                     'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
                                     candidateStage === stage
-                                      ? 'border-primary bg-primary/10 text-primary'
+                                      ? 'border-primary bg-primary/10 text-primary-ink'
                                       : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
                                   )}
                                 >
@@ -1208,7 +1208,7 @@ export function RecruitmentDashboard({
                                     className="flex min-w-0 flex-wrap items-center justify-between gap-4 wrap-anywhere border-b border-border/70 p-3 last:border-b-0 sm:p-4"
                                   >
                                     <div className="flex min-w-0 items-center gap-3">
-                                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary">
+                                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary-ink">
                                         {app.full_name.trim().slice(0, 1).toUpperCase()}
                                       </div>
                                       <div className="min-w-0">

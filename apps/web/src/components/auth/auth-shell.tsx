@@ -60,7 +60,7 @@ export function AuthShell({ children }: { readonly children: ReactNode }) {
                 key={capability}
                 className="flex items-center gap-2 text-sm text-muted-foreground"
               >
-                <CheckIcon className="size-4 text-primary" aria-hidden="true" />
+                <CheckIcon className="size-4 text-primary-ink" aria-hidden="true" />
                 {capability}
               </li>
             ))}
