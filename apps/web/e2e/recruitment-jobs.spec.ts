@@ -1,7 +1,4 @@
-/* oxlint-disable effect/noNodeBuiltinImport -- The optional capture writes review screenshots to disk. */
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import {
   openLocalD1,
@@ -10,9 +7,6 @@ import {
   removeSyntheticCompanies,
   seedInTransaction
 } from './recruitment-fixture'
-
-// Review screenshots (fake data) when CAPTURE_SCREENS names a folder.
-const folder = process.env.CAPTURE_SCREENS ?? ''
 
 // 2D.5: a job opens at its own URL with its own pipeline, mixed-direction
 // titles keep their order, another company's job reads as not found, and a
@@ -111,19 +105,6 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
     await expect(detail.getByRole('button', { name: /^افتح ملف/ })).toHaveCount(5)
     await expect(detail).toContainText('Customer Success')
     await expect(detail).toContainText('إدارة نظام CRM (Salesforce)')
-    if (folder) {
-      mkdirSync(folder, { recursive: true })
-      await arabic.screenshot({
-        path: join(folder, 'job-detail-ar-1440.png'),
-        fullPage: true
-      })
-      await arabic.setViewportSize({ width: 390, height: 844 })
-      await arabic.screenshot({
-        path: join(folder, 'job-detail-ar-390.png'),
-        fullPage: true
-      })
-      await arabic.setViewportSize({ width: 1440, height: 900 })
-    }
     // A reload keeps the detail; Back returns to the list.
     await arabic.reload()
     await expect(heading).toHaveText(crm)
@@ -158,17 +139,6 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
     await expect(
       english.locator('[data-job-detail]').getByRole('heading', { level: 2 })
     ).toHaveText('Data analyst (تحليل البيانات)')
-    if (folder) {
-      await english.screenshot({
-        path: join(folder, 'job-detail-en-390.png'),
-        fullPage: true
-      })
-      await arabic.goto(`${route(a)}?tab=jobs`)
-      await arabic.screenshot({
-        path: join(folder, 'jobs-list-ar-1440.png'),
-        fullPage: true
-      })
-    }
     expect(
       await english.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth

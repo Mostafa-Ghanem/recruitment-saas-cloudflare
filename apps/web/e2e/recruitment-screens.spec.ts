@@ -2,46 +2,48 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
 import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page
+} from '@playwright/test'
+import {
+  horizontalOverflow,
   openLocalD1,
   recruitmentRoute,
   registerOwner,
   removeSyntheticCompanies,
-  seedInTransaction
+  reviewJobs,
+  seedReviewCompany,
+  settle
 } from './recruitment-fixture'
 
-// Review screenshots of Today, the stage board and the candidate profile in
-// English and Arabic, on a desktop and a phone. Only runs on request:
-// CAPTURE_SCREENS=<folder> pnpm -C apps/web exec playwright test e2e/recruitment-screens.spec.ts --project=chromium --no-deps --workers=1
+// Phase 2D.8 baseline: the real application with synthetic data, every
+// primary screen in Arabic and English, light and dark, at every supported
+// width. Only runs on request, together with the shell captures of
+// workspace-navigation.spec.ts:
+//   pnpm -C apps/web capture:baseline
+// which writes {screen}-{lang}-{theme}-{width}.png to
+// docs/recruitment/design-2d/baseline. A page that scrolls sideways is
+// reported as a soft failure after every image has been written.
 const folder = process.env.CAPTURE_SCREENS ?? ''
 
-const people: Array<[string, string, string]> = [
-  ['Noor Hassan', 'interview', 'Product designer'],
-  ['Omar Khalil', 'interview', 'Product designer'],
-  ['Layla Mansour', 'screening', 'Product designer'],
-  ['يوسف عادل', 'new', 'Support specialist'],
-  ['Mariam Fawzy', 'new', 'Support specialist'],
-  ['Karim Saeed', 'new', 'Product designer'],
-  ['Hana Tarek', 'shortlisted', 'Support specialist'],
-  ['Ali Nabil', 'offer', 'Product designer'],
-  ['Salma Ibrahim', 'hired', 'Support specialist'],
-  ['Tamer Fathy', 'rejected', 'Support specialist'],
-  ['دينا سمير', 'screening', 'Support specialist'],
-  ['Rami Aziz', 'withdrawn', 'Product designer']
-]
+const widths = [320, 360, 390, 768, 1024, 1440] as const
+type Lang = 'ar' | 'en'
 
-async function settle(page: Page) {
-  await page.waitForLoadState('networkidle')
-  await page.evaluate(() => document.fonts.ready)
-}
+const labels = {
+  en: { open: "Open Noor Hassan's profile", signIn: 'Sign in' },
+  ar: { open: 'افتح ملف Noor Hassan', signIn: 'تسجيل الدخول' }
+} as const
 
-test('captures Today, the stage board and the candidate profile for review', async ({
+test('captures the 2D.8 baseline of every primary screen', async ({
   browser,
   baseURL
 }, testInfo) => {
-  test.setTimeout(480_000)
   test.skip(!folder, 'set CAPTURE_SCREENS to a folder to capture review screenshots')
+  test.setTimeout(1_800_000)
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   mkdirSync(folder, { recursive: true })
   const db = openLocalD1()
@@ -53,144 +55,29 @@ test('captures Today, the stage board and the candidate profile for review', asy
   const a = `hf-${crypto.randomUUID()}`
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic account and company.
   try {
-    await registerOwner(db, page, a, testInfo, baseURL)
-    const owner = String(
-      db.prepare('SELECT id FROM user WHERE email=?').get(`${a}@example.com`)?.id
-    )
-    const now = Date.now()
-    function iso(offset: number) {
-      return new Date(now + offset).toISOString()
-    }
-    function activity(
-      index: number,
-      kind: string,
-      details: string,
-      scheduled: string | null,
-      score: number | null,
-      created: string
-    ) {
-      db.prepare(
-        `INSERT INTO recruitment_hiring_activities
-        (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,score,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?)`
-      ).run(
-        crypto.randomUUID(),
-        a,
-        `${a}-${index}`,
-        owner,
-        kind,
-        details,
-        scheduled,
-        score,
-        created
-      )
-    }
-    seedInTransaction(db, () => {
-      db.prepare('UPDATE workspaces SET name=? WHERE id=?').run('شركة الندى للتجارة', a)
-      for (const [id, title] of [
-        [`${a}-design`, 'Product designer'],
-        [`${a}-support`, 'Support specialist']
-      ]) {
-        db.prepare(
-          "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
-        ).run(id, a, title === 'Support specialist' ? 'مسؤول دعم (CRM)' : title)
-      }
-      people.forEach(([name, stage, title], index) => {
-        const id = `${a}-${index}`
-        const job = title === 'Product designer' ? `${a}-design` : `${a}-support`
-        db.prepare(
-          'INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,?,?,?,?)'
-        ).run(
-          id,
-          a,
-          name,
-          `${name.split(' ')[0]?.toLowerCase()}@example.org`,
-          `+2010000000${String(index).padStart(2, '0')}`,
-          iso(-86_400_000 * (index + 2))
-        )
-        db.prepare(
-          'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
-        ).run(
-          id,
-          a,
-          job,
-          id,
-          stage,
-          iso(-86_400_000 * (index + 2)),
-          iso(-60_000 * index)
-        )
+    const ownerId = await registerOwner(db, page, a, testInfo, baseURL)
+    seedReviewCompany(db, a, ownerId)
+    const route = recruitmentRoute(a)
+
+    async function save(view: Page, screen: string, lang: Lang, theme: string) {
+      const width = view.viewportSize()?.width ?? 0
+      expect
+        .soft(await horizontalOverflow(view), `${screen} ${lang} ${theme} ${width}px`)
+        .toBeLessThanOrEqual(0)
+      await view.screenshot({
+        animations: 'disabled',
+        path: join(folder, `${screen}-${lang}-${theme}-${width}.png`)
       })
-      // Noor: interviewed yesterday, evaluated, with a note; another today.
-      activity(
-        0,
-        'interview',
-        'Portfolio review',
-        iso(-26 * 3_600_000),
-        null,
-        iso(-3 * 86_400_000)
-      )
-      activity(
-        0,
-        'feedback',
-        'Clear process, strong research.',
-        null,
-        5,
-        iso(-20 * 3_600_000)
-      )
-      activity(
-        0,
-        'note',
-        'Prefers a hybrid schedule.',
-        null,
-        null,
-        iso(-19 * 3_600_000)
-      )
-      activity(
-        0,
-        'interview',
-        'Panel interview',
-        iso(2 * 3_600_000),
-        null,
-        iso(-3_600_000)
-      )
-      // Omar: interviewed yesterday, still waiting for an evaluation.
-      activity(
-        1,
-        'interview',
-        'First interview',
-        iso(-25 * 3_600_000),
-        null,
-        iso(-2 * 86_400_000)
-      )
-      // Salma: hired and referred to HR for approval.
-      activity(8, 'handoff', '', null, null, iso(-3_600_000))
-    })
-
-    const labels = {
-      en: {
-        candidates: 'Candidates',
-        board: 'Board',
-        open: "Open Noor Hassan's profile"
-      },
-      ar: { candidates: 'المرشحون', board: 'لوحة', open: 'افتح ملف Noor Hassan' }
     }
-    async function capture(view: Page, lang: 'en' | 'ar', device: string) {
-      const text = labels[lang]
-      function save(feature: string) {
-        return view.screenshot({
-          animations: 'disabled',
-          path: join(folder, `${feature}-${lang}-${device}.png`)
-        })
-      }
 
-      await view.goto(recruitmentRoute(a))
-      await expect(view.locator('section[lang]').first()).toHaveAttribute('lang', lang)
+    async function signedIn(view: Page, lang: Lang, theme: string) {
+      await view.goto(route)
+      await expect(view.locator('html')).toHaveAttribute('lang', lang)
       const today = view.locator('section[aria-labelledby=ats-today-title]')
       await expect(today).toBeVisible()
       await expect(today).not.toHaveAttribute('aria-busy', 'true')
       await settle(view)
-      await today.scrollIntoViewIfNeeded()
-      await expect(view.locator('article')).toHaveCount(0)
+      // Every Today metric keeps its number and label inside its own tile.
       const metricsFit = await today.locator('[data-metric]').evaluateAll(
         (buttons) =>
           buttons.length > 0 &&
@@ -207,42 +94,86 @@ test('captures Today, the stage board and the candidate profile for review', asy
             })
           })
       )
-      expect(metricsFit, device).toBe(true)
-      await save('today')
+      expect.soft(metricsFit, `today metrics ${lang} ${theme}`).toBe(true)
+      await save(view, 'today', lang, theme)
 
-      await view.getByRole('tab', { name: text.candidates }).click()
-      await view.getByRole('button', { name: text.board, exact: true }).click()
+      await view.goto(`${route}?tab=jobs`)
+      await expect(view.getByRole('link', { name: reviewJobs.support })).toBeVisible()
+      await settle(view)
+      await save(view, 'jobs', lang, theme)
+
+      await view.goto(`${route}?tab=jobs&job=${a}-design`)
+      await expect(
+        view
+          .locator(`[data-job-detail="${a}-design"]`)
+          .getByRole('heading', { level: 2 })
+      ).toHaveText(reviewJobs.design)
+      await settle(view)
+      await save(view, 'job-detail', lang, theme)
+
+      await view.goto(`${route}?tab=candidates`)
+      await expect(view.locator('article', { hasText: 'Noor Hassan' })).toBeVisible()
+      await settle(view)
+      await save(view, 'candidates', lang, theme)
+
+      await view.goto(`${route}?tab=candidates&view=board`)
       const interview = view.locator('li[data-stage=interview]')
       await expect(interview.locator('li[data-application]')).toHaveCount(2)
       await settle(view)
-      await view.locator('#ats-list').evaluate((element) => element.scrollIntoView())
-      expect(
-        await view.evaluate(
-          () =>
-            document.documentElement.scrollWidth - document.documentElement.clientWidth
-        ),
-        device
-      ).toBe(0)
-      await save('board')
+      await save(view, 'pipeline', lang, theme)
       await expect(interview.locator('time').first()).toBeVisible()
       await expect(interview).toContainText(lang === 'ar' ? 'متوسط' : 'Average')
-      if (device.startsWith('mobile')) {
+
+      if ((view.viewportSize()?.width ?? 0) < 768) {
         await view.locator('[data-stage-picker]').selectOption('interview')
         await expect(interview).toBeInViewport()
       }
-
-      await interview.getByRole('button', { name: text.open }).click()
+      await interview.getByRole('button', { name: labels[lang].open }).click()
       const sheet = view.getByRole('dialog')
       await expect(sheet.getByRole('heading', { name: 'Noor Hassan' })).toBeVisible()
       await expect(sheet).toContainText('Portfolio review')
       await settle(view)
-      await save('profile')
+      await save(view, 'profile', lang, theme)
       await view.keyboard.press('Escape')
       await expect(sheet).toBeHidden()
+
+      await view.goto(`${route}?action=hires`)
+      await expect(view.locator('#ats-hires')).toContainText('Salma Ibrahim')
+      await settle(view)
+      await save(view, 'approvals', lang, theme)
     }
 
-    // oxlint-disable no-await-in-loop -- Each language is captured after the last one.
-    for (const lang of ['en', 'ar'] as const) {
+    async function signedOut(view: Page, lang: Lang, theme: string) {
+      await view.goto('/sign-in')
+      await expect(view.locator('html')).toHaveAttribute('lang', lang)
+      await expect(view.getByRole('heading', { level: 1 })).toBeVisible()
+      await settle(view)
+      await save(view, 'sign-in', lang, theme)
+
+      await view.goto(`/careers/${a}`)
+      await expect(view.locator('html')).toHaveAttribute('lang', lang)
+      await expect(view.getByText(reviewJobs.design, { exact: true })).toBeVisible()
+      await settle(view)
+      await save(view, 'careers', lang, theme)
+    }
+
+    async function anonymous(target: Browser, lang: Lang, mobile: boolean) {
+      const context = await target.newContext({
+        baseURL,
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        isMobile: mobile,
+        hasTouch: mobile
+      })
+      await context.addCookies([{ name: 'starter_locale', value: lang, url: baseURL }])
+      return context
+    }
+
+    async function setTheme(context: BrowserContext, theme: string) {
+      await context.addCookies([{ name: 'hireflow_theme', value: theme, url: baseURL }])
+    }
+
+    // oxlint-disable no-await-in-loop -- Captures run one at a time.
+    for (const lang of ['ar', 'en'] as const) {
       db.prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?").run(
         lang,
         `${a}@example.com`
@@ -256,21 +187,29 @@ test('captures Today, the stage board and the candidate profile for review', asy
         hasTouch: true
       })
       const mobile = await phone.newPage()
-      for (const theme of ['light', 'dark']) {
-        for (const width of [1440, 320, 360, 390, 768, 1024]) {
-          const view = width < 768 ? mobile : page
-          await view
-            .context()
-            .addCookies([{ name: 'hireflow_theme', value: theme, url: baseURL }])
-          await view.setViewportSize({ width, height: width < 768 ? 844 : 960 })
-          await capture(
-            view,
-            lang,
-            `${width < 768 ? 'mobile' : 'desktop'}-${theme}-${width}`
-          )
+      const guestDesktop = await anonymous(browser, lang, false)
+      const guestPhone = await anonymous(browser, lang, true)
+      const guests = {
+        desktop: await guestDesktop.newPage(),
+        phone: await guestPhone.newPage()
+      }
+      for (const theme of ['light', 'dark'] as const) {
+        for (const width of widths) {
+          const small = width < 768
+          const height = small ? 844 : 900
+          const owner = small ? mobile : page
+          const guest = small ? guests.phone : guests.desktop
+          await setTheme(owner.context(), theme)
+          await setTheme(guest.context(), theme)
+          await owner.setViewportSize({ width, height })
+          await guest.setViewportSize({ width, height })
+          await signedIn(owner, lang, theme)
+          await signedOut(guest, lang, theme)
         }
       }
       await phone.close()
+      await guestDesktop.close()
+      await guestPhone.close()
     }
     // oxlint-enable no-await-in-loop
   } finally {

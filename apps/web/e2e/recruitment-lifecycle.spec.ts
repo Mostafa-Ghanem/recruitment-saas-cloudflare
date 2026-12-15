@@ -87,17 +87,26 @@ for (const variant of variants) {
       const row = db.prepare(sql).get(a)
       return Number(row?.n)
     }
+    function storedStage() {
+      return db
+        .prepare('SELECT stage FROM recruitment_applications WHERE workspace_id=?')
+        .get(a)?.stage
+    }
     async function moveTo(stage: string) {
       const select = page.locator('select[name=application-stage]')
-      await expect(select).toBeEnabled()
-      await select.selectOption(stage)
-      await expect
-        .poll(() =>
-          db
-            .prepare('SELECT stage FROM recruitment_applications WHERE workspace_id=?')
-            .get(a)
-        )
-        .toEqual({ stage })
+      // The compiled Worker opens the local D1 file without a busy timeout,
+      // and other tests seed the same file directly. A move that meets their
+      // write lock fails with SQLITE_BUSY (CI run 49112252237: the stage
+      // stayed "new"), the dashboard reports the failure and keeps the old
+      // stage. Choosing the stage again is safe: each move carries the stage
+      // it expects, so a late first attempt cannot apply twice.
+      await expect(async () => {
+        if (storedStage() !== stage) {
+          await expect(select).toBeEnabled()
+          await select.selectOption(stage)
+        }
+        await expect.poll(storedStage, { timeout: 4000 }).toBe(stage)
+      }).toPass({ timeout: 20_000 })
       await expect(select).toBeEnabled()
       await expect(select).toHaveValue(stage)
     }

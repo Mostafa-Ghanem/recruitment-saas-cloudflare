@@ -105,3 +105,162 @@ export function removeSyntheticCompanies(db: DatabaseSync, slugs: Array<string>)
     }
   })
 }
+
+/** Waits until the page is quiet and its web fonts are ready. */
+export async function settle(page: Page) {
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** How far the page scrolls sideways; zero at every supported width. */
+export function horizontalOverflow(page: Page) {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  )
+}
+
+/** The realistic review dataset: two jobs, twelve applications, one pending hire. */
+export const reviewJobs = {
+  design: 'Product designer',
+  support: 'مسؤول دعم (CRM)'
+} as const
+
+const reviewPeople: Array<[string, string, keyof typeof reviewJobs]> = [
+  ['Noor Hassan', 'interview', 'design'],
+  ['Omar Khalil', 'interview', 'design'],
+  ['Layla Mansour', 'screening', 'design'],
+  ['يوسف عادل', 'new', 'support'],
+  ['Mariam Fawzy', 'new', 'support'],
+  ['Karim Saeed', 'new', 'design'],
+  ['Hana Tarek', 'shortlisted', 'support'],
+  ['Ali Nabil', 'offer', 'design'],
+  ['Salma Ibrahim', 'hired', 'support'],
+  ['Tamer Fathy', 'rejected', 'support'],
+  ['دينا سمير', 'screening', 'support'],
+  ['Rami Aziz', 'withdrawn', 'design']
+]
+
+/**
+ * Seeds the review dataset into the synthetic company `slug`, owned by
+ * `ownerId`: both jobs published with details, Noor Hassan interviewed and
+ * evaluated with another interview today, Omar waiting for an evaluation and
+ * Salma hired and referred to HR. Used by the review captures and the
+ * performance measurements so both look at the same screens.
+ */
+export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: string) {
+  const now = Date.now()
+  function iso(offset: number) {
+    return new Date(now + offset).toISOString()
+  }
+  function activity(
+    index: number,
+    kind: string,
+    details: string,
+    scheduled: string | null,
+    score: number | null,
+    created: string
+  ) {
+    db.prepare(
+      `INSERT INTO recruitment_hiring_activities
+      (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,score,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?)`
+    ).run(
+      crypto.randomUUID(),
+      slug,
+      `${slug}-${index}`,
+      ownerId,
+      kind,
+      details,
+      scheduled,
+      score,
+      created
+    )
+  }
+  seedInTransaction(db, () => {
+    db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(
+      'شركة الندى للتجارة',
+      slug
+    )
+    const job = db.prepare(
+      `INSERT INTO recruitment_jobs(id,workspace_id,title,department,location,description,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,'published','2026-01-01','2026-01-01')`
+    )
+    job.run(
+      `${slug}-design`,
+      slug,
+      reviewJobs.design,
+      'Product',
+      'Cairo · Hybrid',
+      'Design end-to-end flows for an Arabic-first hiring product. Portfolio required.'
+    )
+    job.run(
+      `${slug}-support`,
+      slug,
+      reviewJobs.support,
+      'خدمة العملاء',
+      'الرياض',
+      'إدارة طلبات العملاء في نظام CRM (Salesforce) والرد خلال يوم عمل.'
+    )
+    reviewPeople.forEach(([name, stage, key], index) => {
+      const id = `${slug}-${index}`
+      db.prepare(
+        'INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,?,?,?,?)'
+      ).run(
+        id,
+        slug,
+        name,
+        `${name.split(' ')[0]?.toLowerCase()}@example.org`,
+        `+2010000000${String(index).padStart(2, '0')}`,
+        iso(-86_400_000 * (index + 2))
+      )
+      db.prepare(
+        'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
+      ).run(
+        id,
+        slug,
+        `${slug}-${key}`,
+        id,
+        stage,
+        iso(-86_400_000 * (index + 2)),
+        iso(-60_000 * index)
+      )
+    })
+    // Noor: interviewed yesterday, evaluated, with a note; another today.
+    activity(
+      0,
+      'interview',
+      'Portfolio review',
+      iso(-26 * 3_600_000),
+      null,
+      iso(-3 * 86_400_000)
+    )
+    activity(
+      0,
+      'feedback',
+      'Clear process, strong research.',
+      null,
+      5,
+      iso(-20 * 3_600_000)
+    )
+    activity(0, 'note', 'Prefers a hybrid schedule.', null, null, iso(-19 * 3_600_000))
+    activity(
+      0,
+      'interview',
+      'Panel interview',
+      iso(2 * 3_600_000),
+      null,
+      iso(-3_600_000)
+    )
+    // Omar: interviewed yesterday, still waiting for an evaluation.
+    activity(
+      1,
+      'interview',
+      'First interview',
+      iso(-25 * 3_600_000),
+      null,
+      iso(-2 * 86_400_000)
+    )
+    // Salma: hired and referred to HR for approval.
+    activity(8, 'handoff', '', null, null, iso(-3_600_000))
+  })
+}
