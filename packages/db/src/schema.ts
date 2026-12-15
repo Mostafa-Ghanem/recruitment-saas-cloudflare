@@ -1431,6 +1431,9 @@ export const recruitmentApplications = sqliteTable(
       columns: [table.workspaceId, table.candidateId],
       foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
     }).onDelete('cascade'),
+    // Its (workspace_id, job_id) prefix also serves job-scoped lookups and the
+    // job foreign key; a separate (workspace_id, job_id) index only adds D1
+    // row writes (docs/recruitment/CLOUDFLARE_COST_AR.md).
     uniqueIndex('recruitment_applications_workspace_job_candidate_uidx').on(
       table.workspaceId,
       table.jobId,
@@ -1446,10 +1449,6 @@ export const recruitmentApplications = sqliteTable(
     index('recruitment_applications_workspace_created_idx').on(
       table.workspaceId,
       table.createdAt
-    ),
-    index('recruitment_applications_workspace_job_idx').on(
-      table.workspaceId,
-      table.jobId
     ),
     index('recruitment_applications_workspace_candidate_idx').on(
       table.workspaceId,
