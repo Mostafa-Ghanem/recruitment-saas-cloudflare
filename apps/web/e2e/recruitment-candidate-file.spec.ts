@@ -59,6 +59,19 @@ async function fits(page: Page, sheet: Locator) {
   return { pageOverflow, spill }
 }
 
+/**
+ * Open a candidate's profile from a freshly loaded list. The rows are drawn
+ * on the server, so on a busy runner a click can land before the page is
+ * interactive and open nothing: click again until the profile is open.
+ */
+async function openProfile(page: Page, opener: Locator, name: string) {
+  const heading = page.getByRole('dialog').getByRole('heading', { name, exact: true })
+  await expect(async () => {
+    await opener.click()
+    await expect(heading).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
+}
+
 type Setup = {
   readonly a: string
   readonly app: (name: string) => string
@@ -215,11 +228,11 @@ test('candidate file: one contact block, next step first, previous and next in t
     await expect(newFilter).toHaveAttribute('aria-pressed', 'true')
     const rows = page.locator('#ats-list article')
     await expect(rows).toHaveCount(3)
-    await rows
-      .first()
-      .getByRole('button', { name: "Open Noor Profile's profile" })
-      .click()
-    await expect(heading('Noor Profile')).toBeVisible()
+    await openProfile(
+      page,
+      rows.first().getByRole('button', { name: "Open Noor Profile's profile" }),
+      'Noor Profile'
+    )
     // The application opened is the one shown, with its mixed-direction title.
     const description = sheet.locator('[data-slot=sheet-description] bdi')
     await expect(description).toHaveText('مسؤول دعم (CRM)')
@@ -372,9 +385,6 @@ async function fitsEveryWidth(
     testInfo,
     async ({ a, baseURL: origin, db, ownerContext, page }) => {
       const sheet = page.getByRole('dialog')
-      function heading(name: string) {
-        return sheet.getByRole('heading', { name, exact: true })
-      }
       db.prepare('UPDATE user SET locale=? WHERE email=?').run(lang, `${a}@example.com`)
       await ownerContext.clearCookies({ name: 'starter_locale' })
       // oxlint-disable no-await-in-loop -- One page walks every theme and width in turn.
@@ -386,14 +396,18 @@ async function fitsEveryWidth(
           await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
           await page.goto(`${recruitmentRoute(a)}?tab=candidates`)
           await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-          await page
-            .getByRole('button', {
-              name:
-                lang === 'ar' ? 'افتح ملف Noor Profile' : "Open Noor Profile's profile"
-            })
-            .first()
-            .click()
-          await expect(heading('Noor Profile')).toBeVisible()
+          await openProfile(
+            page,
+            page
+              .getByRole('button', {
+                name:
+                  lang === 'ar'
+                    ? 'افتح ملف Noor Profile'
+                    : "Open Noor Profile's profile"
+              })
+              .first(),
+            'Noor Profile'
+          )
           await expect(sheet).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr')
           await expect(
             sheet.getByRole('region', {
@@ -462,10 +476,11 @@ test('candidate file: each role receives only what its access allows', async ({
     ]
     async function openNoor() {
       await mobile.goto(recruitmentRoute(a))
-      await mobile
-        .getByRole('button', { name: 'افتح ملف Noor Profile' })
-        .first()
-        .click()
+      await openProfile(
+        mobile,
+        mobile.getByRole('button', { name: 'افتح ملف Noor Profile' }).first(),
+        'Noor Profile'
+      )
       await expect(
         mobileSheet.getByRole('heading', { name: 'Noor Profile', exact: true })
       ).toBeVisible()
@@ -484,10 +499,11 @@ test('candidate file: each role receives only what its access allows', async ({
         )
       }
       await mobile.goto(`${recruitmentRoute(a)}?tab=candidates`)
-      await mobile
-        .getByRole('button', { name: 'افتح ملف Noor Profile' })
-        .first()
-        .click()
+      await openProfile(
+        mobile,
+        mobile.getByRole('button', { name: 'افتح ملف Noor Profile' }).first(),
+        'Noor Profile'
+      )
       await expect(mobileSheet).toContainText('noor@example.org')
       await expect(mobileSheet.getByRole('button', { name: 'رفض' })).toBeVisible()
       await expect(
