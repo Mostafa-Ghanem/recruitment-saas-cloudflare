@@ -360,10 +360,20 @@ export function RecruitmentDashboard({
   const acceptApplications = acceptDraft ?? data.settings.acceptApplications
   const modalRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (dialog && modalRef.current && !modalRef.current.open) {
-      modalRef.current.showModal()
+    const modal = modalRef.current
+    if (dialog && modal && !modal.open) {
+      modal.showModal()
+      // showModal() runs after React has mounted the form, so it moves focus to
+      // the first control (Close); hand it to the field the form starts with.
+      modal.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     }
   }, [dialog])
+  // Close through the element, never by unmounting it while open: the browser
+  // returns focus to the control that opened the dialog only on close(). Its
+  // `close` event then clears the state.
+  function closeDialog() {
+    modalRef.current?.close()
+  }
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null)
   const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<
@@ -451,7 +461,7 @@ export function RecruitmentDashboard({
       setHistoryItems({})
       setNotice(getNotice ? getNotice(result) : t.saved)
       if (close) {
-        setDialog(null)
+        closeDialog()
         setJob(initialJob)
         setEditingJobId(null)
         setCandidate(initialCandidate)
@@ -1452,10 +1462,9 @@ export function RecruitmentDashboard({
           onCancel={(event) => {
             if (busy) {
               event.preventDefault()
-            } else {
-              setDialog(null)
             }
           }}
+          onClose={() => setDialog(null)}
           dir={lang === 'ar' ? 'rtl' : 'ltr'}
           lang={lang}
           className="fixed inset-0 z-50 m-auto max-h-dvh w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/70 sm:p-7"
@@ -1476,7 +1485,7 @@ export function RecruitmentDashboard({
               aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
               className="rounded-lg p-2 hover:bg-muted"
               disabled={busy}
-              onClick={() => setDialog(null)}
+              onClick={closeDialog}
             >
               <XIcon className="size-5" />
             </Button>
@@ -1513,7 +1522,7 @@ export function RecruitmentDashboard({
                 <Input
                   name="job-title"
                   dir={job.title ? 'auto' : undefined}
-                  autoFocus
+                  data-autofocus
                   required
                   minLength={3}
                   maxLength={150}
@@ -1583,7 +1592,7 @@ export function RecruitmentDashboard({
                   type="button"
                   className={pill}
                   disabled={busy}
-                  onClick={() => setDialog(null)}
+                  onClick={closeDialog}
                 >
                   {t.cancel}
                 </Button>
@@ -1620,7 +1629,7 @@ export function RecruitmentDashboard({
                   required
                   minLength={2}
                   maxLength={150}
-                  autoFocus
+                  data-autofocus
                   className={field}
                   value={candidate.fullName}
                   onChange={(e) =>
@@ -1690,7 +1699,7 @@ export function RecruitmentDashboard({
                   type="button"
                   className={pill}
                   disabled={busy}
-                  onClick={() => setDialog(null)}
+                  onClick={closeDialog}
                 >
                   {t.cancel}
                 </Button>
