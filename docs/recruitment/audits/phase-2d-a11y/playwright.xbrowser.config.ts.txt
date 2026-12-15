@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test'
 import base from './playwright.config'
 
 const specs =
-  /(?:recruitment-[a-z]+|workspace-navigation|smoke)\.spec\.ts/
+  /(?:recruitment-[a-z-]+|workspace-navigation|smoke)\.spec\.ts/
 export default defineConfig({
   ...base,
   workers: 1,
