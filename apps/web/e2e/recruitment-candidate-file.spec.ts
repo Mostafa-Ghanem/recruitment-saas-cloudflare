@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type TestInfo
+} from '@playwright/test'
 import {
   openLocalD1,
   recruitmentRoute,
@@ -51,12 +59,28 @@ async function fits(page: Page, sheet: Locator) {
   return { pageOverflow, spill }
 }
 
-// Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-candidate-file.spec.ts --project=chromium --workers=1
-test('candidate file: one contact block, next step first, previous and next in the list, guarded rejection, wide view and per-application separation', async ({
-  browser,
-  baseURL
-}, testInfo) => {
-  test.setTimeout(420_000)
+type Setup = {
+  readonly a: string
+  readonly app: (name: string) => string
+  readonly baseURL: string
+  readonly db: ReturnType<typeof openLocalD1>
+  readonly mobile: Page
+  readonly ownerContext: BrowserContext
+  readonly page: Page
+  readonly stageOf: (id: string) => string
+}
+
+/**
+ * One workspace per test: an English owner at 1440, an Arabic admin at 390,
+ * two jobs, four people and five applications. Each test seeds and removes
+ * its own, so a retry repeats one part, not the whole file.
+ */
+async function withFile(
+  browser: Browser,
+  baseURL: string | undefined,
+  testInfo: TestInfo,
+  run: (setup: Setup) => Promise<void>
+) {
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   const db = openLocalD1()
   const ownerContext = await browser.newContext({
@@ -82,8 +106,8 @@ test('candidate file: one contact block, next step first, previous and next in t
   }
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic accounts and companies.
   try {
-    const owner = await registerOwner(db, page, a, testInfo, baseURL)
-    const member = await registerOwner(db, mobile, b, testInfo, baseURL)
+    const ownerId = await registerOwner(db, page, a, testInfo, baseURL)
+    const memberId = await registerOwner(db, mobile, b, testInfo, baseURL)
     db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
     db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
     await ownerContext.clearCookies({ name: 'starter_locale' })
@@ -91,7 +115,7 @@ test('candidate file: one contact block, next step first, previous and next in t
     seedInTransaction(db, () => {
       db.prepare(
         "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'admin')"
-      ).run(`${a}-member`, a, member)
+      ).run(`${a}-member`, a, memberId)
       for (const [job, title] of [
         [app('design'), 'Product designer'],
         [app('support'), 'مسؤول دعم (CRM)']
@@ -133,7 +157,7 @@ test('candidate file: one contact block, next step first, previous and next in t
         crypto.randomUUID(),
         a,
         app('noor-design'),
-        owner,
+        ownerId,
         'interview',
         'Portfolio review',
         at(30),
@@ -144,7 +168,7 @@ test('candidate file: one contact block, next step first, previous and next in t
         crypto.randomUUID(),
         a,
         app('noor-design'),
-        owner,
+        ownerId,
         'note',
         'Private recruiter note',
         null,
@@ -155,7 +179,7 @@ test('candidate file: one contact block, next step first, previous and next in t
         crypto.randomUUID(),
         a,
         app('noor-support'),
-        owner,
+        ownerId,
         'note',
         'Support application note',
         null,
@@ -163,6 +187,22 @@ test('candidate file: one contact block, next step first, previous and next in t
         at(22)
       )
     })
+    await run({ a, app, baseURL, db, mobile, ownerContext, page, stageOf })
+  } finally {
+    await ownerContext.close()
+    await memberContext.close()
+    removeSyntheticCompanies(db, [a, b])
+    db.close()
+  }
+}
+
+// Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-candidate-file.spec.ts --project=chromium --workers=1
+test('candidate file: one contact block, next step first, previous and next in the list, guarded rejection and wide view', async ({
+  browser,
+  baseURL
+}, testInfo) => {
+  test.setTimeout(120_000)
+  await withFile(browser, baseURL, testInfo, async ({ a, page, stageOf }) => {
     const sheet = page.getByRole('dialog')
     function heading(name: string) {
       return sheet.getByRole('heading', { name, exact: true })
@@ -188,13 +228,15 @@ test('candidate file: one contact block, next step first, previous and next in t
     )
 
     // 1. Contact details appear exactly once, in the contact block.
-    const text = (await sheet.textContent()) ?? ''
-    expect(text.split('noor@example.org')).toHaveLength(2)
-    expect(text.split('+201000000001')).toHaveLength(2)
+    // Read the text only once the record has loaded, not the sheet's first frame.
     const contact = sheet.getByRole('complementary', { name: 'Contact' })
     await expect(
       contact.getByRole('link', { name: 'noor@example.org' })
     ).toHaveAttribute('href', 'mailto:noor@example.org')
+    await expect(sheet).toContainText('Support application note')
+    const text = (await sheet.textContent()) ?? ''
+    expect(text.split('noor@example.org')).toHaveLength(2)
+    expect(text.split('+201000000001')).toHaveLength(2)
 
     // 2. The next step leads the profile body, before any record.
     const next = sheet.getByRole('region', { name: 'Next step' })
@@ -270,8 +312,17 @@ test('candidate file: one contact block, next step first, previous and next in t
     const wide = sheet.getByRole('button', { name: 'Wide view' })
     await wide.click()
     await expect(wide).toHaveAttribute('aria-pressed', 'true')
-    const wideBox = await sheet.boundingBox()
-    expect(wideBox?.width).toBeGreaterThan(1100)
+    // The sheet widens with a transition; measure it once it has settled.
+    await expect
+      .poll(async () => {
+        const box = await sheet.boundingBox()
+        return box?.width ?? 0
+      })
+      .toBeGreaterThan(1100)
+    await sheet.evaluate((node) =>
+      // oxlint-disable-next-line effect/noNewPromise -- the browser's animation promises are the boundary here
+      Promise.all(node.getAnimations({ subtree: true }).map((item) => item.finished))
+    )
     const nextBox = await next.boundingBox()
     const contactBox = await sheet
       .getByRole('complementary', { name: 'Contact' })
@@ -305,16 +356,31 @@ test('candidate file: one contact block, next step first, previous and next in t
       'screening'
     )
     expect(stageOf('lina-design')).toBe('screening')
+  })
+})
 
-    // Every width, both languages and both themes: nothing scrolls sideways
-    // and nothing in the open profile is cut off.
-    // oxlint-disable no-await-in-loop -- One page walks every combination, then every role, in turn.
-    for (const lang of ['en', 'ar'] as const) {
+/** Every width in both themes, for one language: nothing scrolls sideways and nothing in the open profile is cut off. */
+async function fitsEveryWidth(
+  lang: 'en' | 'ar',
+  browser: Browser,
+  baseURL: string | undefined,
+  testInfo: TestInfo
+) {
+  return withFile(
+    browser,
+    baseURL,
+    testInfo,
+    async ({ a, baseURL: origin, db, ownerContext, page }) => {
+      const sheet = page.getByRole('dialog')
+      function heading(name: string) {
+        return sheet.getByRole('heading', { name, exact: true })
+      }
       db.prepare('UPDATE user SET locale=? WHERE email=?').run(lang, `${a}@example.com`)
       await ownerContext.clearCookies({ name: 'starter_locale' })
+      // oxlint-disable no-await-in-loop -- One page walks every theme and width in turn.
       for (const theme of ['light', 'dark']) {
         await ownerContext.addCookies([
-          { name: 'hireflow_theme', value: theme, url: baseURL }
+          { name: 'hireflow_theme', value: theme, url: origin }
         ])
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
           await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
@@ -347,10 +413,34 @@ test('candidate file: one contact block, next step first, previous and next in t
           await expect(sheet).toBeHidden()
         }
       }
+      // oxlint-enable no-await-in-loop
     }
+  )
+}
 
-    // 6. Separation per application, enforced by the server: every response
-    // the member's browser receives is checked, not only what is drawn.
+test('candidate file fits every width in both themes (en)', async ({
+  browser,
+  baseURL
+}, testInfo) => {
+  test.setTimeout(120_000)
+  await fitsEveryWidth('en', browser, baseURL, testInfo)
+})
+
+test('candidate file fits every width in both themes (ar)', async ({
+  browser,
+  baseURL
+}, testInfo) => {
+  test.setTimeout(120_000)
+  await fitsEveryWidth('ar', browser, baseURL, testInfo)
+})
+
+test('candidate file: each role receives only what its access allows', async ({
+  browser,
+  baseURL
+}, testInfo) => {
+  test.setTimeout(120_000)
+  await withFile(browser, baseURL, testInfo, async ({ a, app, db, mobile }) => {
+    // oxlint-disable no-await-in-loop -- One page walks every role in turn.
     const received: Array<string> = []
     mobile.on('response', (response) => {
       const type = response.headers()['content-type'] ?? ''
@@ -451,10 +541,5 @@ test('candidate file: one contact block, next step first, previous and next in t
       }
     }
     // oxlint-enable no-await-in-loop
-  } finally {
-    await ownerContext.close()
-    await memberContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
-  }
+  })
 })
