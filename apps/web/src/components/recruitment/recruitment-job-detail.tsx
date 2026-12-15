@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
+import { type ProfileSibling } from './candidate-profile'
 import { cn } from '@/lib/utils'
 import {
   loadRecruitmentJobServerFn,
@@ -139,7 +140,10 @@ export function RecruitmentJobDetailView({
   onEdit: (job: RecruitmentJob) => void
   onAddCandidate: (jobId: string) => void
   onStatus: (jobId: string, status: RecruitmentJob['status']) => void
-  onOpenProfile: (applicationId: string) => void
+  onOpenProfile: (
+    applicationId: string,
+    siblings: ReadonlyArray<ProfileSibling>
+  ) => void
 }) {
   const t = ar ? words.ar : words.en
   const locale = ar ? 'ar-EG' : 'en'
@@ -340,7 +344,16 @@ export function RecruitmentJobDetailView({
                       type="button"
                       variant="ghost"
                       aria-label={t.openProfile(app.full_name)}
-                      onClick={() => onOpenProfile(app.id)}
+                      data-profile-trigger={app.id}
+                      onClick={() =>
+                        onOpenProfile(
+                          app.id,
+                          applications.map((row) => ({
+                            id: row.id,
+                            name: row.full_name
+                          }))
+                        )
+                      }
                       className="h-auto min-h-11 w-full min-w-0 justify-between gap-3 rounded-none px-3 py-2 text-start font-normal"
                     >
                       <bdi className="min-w-0 truncate font-medium">

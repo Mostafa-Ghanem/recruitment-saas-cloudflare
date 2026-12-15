@@ -54,12 +54,18 @@ export type CandidateProfile = {
   person: {
     id: string
     fullName: string
-    createdAt: string
-    /** Contact details are null unless the viewer is an administrator or recruiter. */
+    /**
+     * When the person entered the candidate pool, and their contact details:
+     * null unless the viewer is an administrator or recruiter.
+     */
+    createdAt: string | null
     email: string | null
     phone: string | null
   }
-  /** Applications in this workspace the viewer may see, newest first. */
+  /**
+   * Applications in this workspace the viewer may see, newest first. A manager
+   * or interviewer receives only the one they opened, with an empty history.
+   */
   applications: Array<CandidateProfileApplication>
   /** The approved employee record, for administrators only. */
   employee: CandidateProfileEmployee | null
