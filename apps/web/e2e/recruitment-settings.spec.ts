@@ -106,6 +106,7 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     await expect(conditions).toContainText('Turnstile protection')
 
     // An insecure link is refused before it reaches the server, with focus on it.
+    await owner.locator('form[data-hydrated="true"]').waitFor()
     const url = owner.getByLabel('Privacy policy URL (HTTPS)')
     await url.fill('http://company.example/privacy')
     await owner

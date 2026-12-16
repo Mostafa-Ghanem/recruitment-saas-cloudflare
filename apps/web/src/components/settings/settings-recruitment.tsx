@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useServerAction } from '@/hooks/use-server-action'
+import { useClientValue } from '@/lib/client-only-value'
 import { isPublicPrivacyUrl } from '@/lib/privacy-url'
 import { saveRecruitmentApplicationSettingsServerFn } from '@/lib/server/recruitment'
 import { type RecruitmentSettingsSegment } from '@/lib/server/settings-hub'
@@ -176,6 +177,9 @@ export function SettingsRecruitment({
   // oxlint-disable-next-line react-doctor/no-derived-useState -- an editable draft seeded once from the saved settings
   const [accept, setAccept] = useState(segment.acceptApplications)
   const [touched, setTouched] = useState(false)
+  // A click before hydration would be lost silently, so the form stays
+  // disabled until React owns it.
+  const hydrated = useClientValue(() => true, false)
   const save = useServerAction(
     (input: {
       readonly privacyPolicyUrl: string
@@ -271,6 +275,7 @@ export function SettingsRecruitment({
         <form
           className="grid max-w-xl gap-4"
           noValidate
+          data-hydrated={hydrated ? 'true' : undefined}
           onSubmit={(event) => {
             event.preventDefault()
             setTouched(true)
@@ -281,55 +286,62 @@ export function SettingsRecruitment({
             save.run({ privacyPolicyUrl: trimmed, acceptApplications: accept })
           }}
         >
-          <div className="grid gap-1.5">
-            <Label htmlFor={urlId}>{t.urlLabel}</Label>
-            <Input
-              id={urlId}
-              name="privacy-policy-url"
-              type="url"
-              dir="ltr"
-              inputMode="url"
-              autoComplete="url"
-              maxLength={1000}
-              placeholder="https://company.example/privacy"
-              value={url}
-              aria-invalid={showUrlError}
-              aria-describedby={showUrlError ? `${hintId} ${errorId}` : hintId}
-              onChange={(event) => setUrl(event.target.value)}
-              onBlur={() => setTouched(true)}
-            />
-            <p id={hintId} className="text-xs text-muted-foreground">
-              {t.urlHint}
-            </p>
-            {showUrlError ? (
-              <p id={errorId} className="text-xs text-destructive">
-                {t.urlInvalid}
-              </p>
-            ) : null}
-          </div>
-          <div className="grid gap-1">
-            <Label className="flex items-start gap-3">
-              <Checkbox
-                name="accept-applications"
-                className="mt-0.5"
-                checked={accept}
-                aria-describedby={acceptHintId}
-                onCheckedChange={(checked) => setAccept(checked)}
+          <fieldset disabled={!hydrated} className="contents">
+            <div className="grid gap-1.5">
+              <Label htmlFor={urlId}>{t.urlLabel}</Label>
+              <Input
+                id={urlId}
+                name="privacy-policy-url"
+                type="url"
+                dir="ltr"
+                inputMode="url"
+                autoComplete="url"
+                maxLength={1000}
+                placeholder="https://company.example/privacy"
+                value={url}
+                aria-invalid={showUrlError}
+                aria-describedby={showUrlError ? `${hintId} ${errorId}` : hintId}
+                onChange={(event) => setUrl(event.target.value)}
+                onBlur={() => setTouched(true)}
               />
-              <span>{t.accept}</span>
-            </Label>
-            <p id={acceptHintId} className="ps-7 text-xs text-muted-foreground">
-              {t.acceptHint}
-            </p>
-          </div>
-          {save.error === null ? null : (
-            <p role="alert" className="text-sm text-destructive">
-              {save.error}
-            </p>
-          )}
-          <Button type="submit" className="w-fit" disabled={save.pending || unchanged}>
-            {t.save}
-          </Button>
+              <p id={hintId} className="text-xs text-muted-foreground">
+                {t.urlHint}
+              </p>
+              {showUrlError ? (
+                <p id={errorId} className="text-xs text-destructive">
+                  {t.urlInvalid}
+                </p>
+              ) : null}
+            </div>
+            <div className="grid gap-1">
+              <Label className="flex items-start gap-3">
+                <Checkbox
+                  name="accept-applications"
+                  className="mt-0.5"
+                  checked={accept}
+                  disabled={!hydrated}
+                  aria-describedby={acceptHintId}
+                  onCheckedChange={(checked) => setAccept(checked)}
+                />
+                <span>{t.accept}</span>
+              </Label>
+              <p id={acceptHintId} className="ps-7 text-xs text-muted-foreground">
+                {t.acceptHint}
+              </p>
+            </div>
+            {save.error === null ? null : (
+              <p role="alert" className="text-sm text-destructive">
+                {save.error}
+              </p>
+            )}
+            <Button
+              type="submit"
+              className="w-fit"
+              disabled={save.pending || unchanged}
+            >
+              {t.save}
+            </Button>
+          </fieldset>
         </form>
       </Panel>
     </div>
