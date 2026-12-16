@@ -110,12 +110,29 @@ async function outline(page: Page) {
   })
 }
 
+/**
+ * Presses a key the way a person does: one key per rendered frame at most.
+ * Base UI's focus guards hand focus back on the next animation frame, so
+ * reading focus straight after the press (or pressing again) inside the same
+ * frame reports a guard or the page behind a dialog. The first round of this
+ * audit did that and wrongly reported the profile sheet as not trapping focus.
+ */
+async function press(page: Page, key: string) {
+  await page.keyboard.press(key)
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  )
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.hasAttribute('data-base-ui-focus-guard') ?? false))
+    .toBe(false)
+}
+
 /** Presses Tab n times and records where focus goes and whether it is visible. */
 async function tabWalk(page: Page, n: number) {
   const stops: Array<Record<string, unknown>> = []
   for (let i = 0; i < n; i += 1) {
     // oxlint-disable-next-line no-await-in-loop
-    await page.keyboard.press('Tab')
+    await press(page, 'Tab')
     // oxlint-disable-next-line no-await-in-loop
     const info = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null
@@ -266,13 +283,13 @@ test('accessibility audit of the core recruitment screens', async ({ browser, ba
           })
           const trace: Array<string> = [await desc()]
           for (let i = 0; i < 12; i += 1) {
-            await page.keyboard.press('Tab')
+            await press(page, 'Tab')
             trace.push(await desc())
           }
           await page.screenshot({ path: join(out, browserName, `profile-after-tabs-${lang}.png`) })
           const backTrace: Array<string> = []
           for (let i = 0; i < 6; i += 1) {
-            await page.keyboard.press('Shift+Tab')
+            await press(page, 'Shift+Tab')
             backTrace.push(await desc())
           }
           const sheetOutline = await sheet.evaluate((d) => ({
@@ -321,7 +338,7 @@ test('accessibility audit of the core recruitment screens', async ({ browser, ba
           await scan(page, 'create-job-dialog', lang, theme, browserName)
           const trace: Array<string> = []
           for (let i = 0; i < 16; i += 1) {
-            await page.keyboard.press('Tab')
+            await press(page, 'Tab')
             trace.push(await ddesc())
           }
           await page.keyboard.press('Escape')
@@ -350,8 +367,8 @@ test('accessibility audit of the core recruitment screens', async ({ browser, ba
               const el = page.locator(sel).first()
               if (!(await el.count())) continue
               await el.focus({ timeout: 5000 }).catch(() => {})
-              await page.keyboard.press('Shift+Tab')
-              await page.keyboard.press('Tab')
+              await press(page, 'Shift+Tab')
+              await press(page, 'Tab')
               const box = await el.boundingBox()
               if (box) {
                 await page.screenshot({ path: join(out, browserName, `focus-${key}-${lang}-${th}.png`), clip: { x: Math.max(0, box.x - 16), y: Math.max(0, box.y - 16), width: Math.min(box.width + 32, 600), height: box.height + 32 } })
@@ -362,7 +379,7 @@ test('accessibility audit of the core recruitment screens', async ({ browser, ba
           // Skip link
           await page.goto(base)
           await settle(page)
-          await page.keyboard.press('Tab')
+          await press(page, 'Tab')
           const first = await page.evaluate(() => ({ text: document.activeElement?.textContent?.trim(), href: document.activeElement?.getAttribute('href') }))
           await page.keyboard.press('Enter')
           await page.waitForTimeout(200)
