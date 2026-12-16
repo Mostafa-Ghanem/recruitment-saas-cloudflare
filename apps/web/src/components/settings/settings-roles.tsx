@@ -378,7 +378,7 @@ export function SettingsRoles({
               to="/workspaces/$workspaceSlug/settings"
               workspaceSlug={workspaceSlug}
               search={{ tab: 'team' }}
-              className="w-fit text-sm font-medium text-primary underline underline-offset-4"
+              className="w-fit text-sm font-medium text-primary-ink underline underline-offset-4"
             >
               {t.toTeam}
             </WorkspaceLink>

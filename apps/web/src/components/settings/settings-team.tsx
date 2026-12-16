@@ -68,7 +68,7 @@ export function SettingsTeam({
               to="/workspaces/$workspaceSlug/settings"
               workspaceSlug={workspaceSlug}
               search={{ tab: 'roles' }}
-              className="font-medium text-primary underline underline-offset-4"
+              className="font-medium text-primary-ink underline underline-offset-4"
             >
               {ar ? 'أدوار التوظيف' : 'Recruitment roles'}
             </WorkspaceLink>

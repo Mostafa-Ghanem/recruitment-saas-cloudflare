@@ -74,10 +74,9 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     // The hub opens on the recruitment tab for an owner.
     await owner.goto(settings)
     await hydrated(owner)
-    await expect(owner.getByRole('tab', { name: 'Recruitment' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
+    await expect(
+      owner.getByRole('tab', { name: 'Recruitment', exact: true })
+    ).toHaveAttribute('aria-selected', 'true')
     await expect(owner.getByRole('tab')).toHaveText([
       'Recruitment',
       'Team',
@@ -147,12 +146,11 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     )
     await owner.goBack()
     await expect(owner).not.toHaveURL(/tab=/)
-    await expect(owner.getByRole('tab', { name: 'Recruitment' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    )
+    await expect(
+      owner.getByRole('tab', { name: 'Recruitment', exact: true })
+    ).toHaveAttribute('aria-selected', 'true')
     // Keyboard: the tab list moves with the arrow keys and activates.
-    await owner.getByRole('tab', { name: 'Recruitment' }).focus()
+    await owner.getByRole('tab', { name: 'Recruitment', exact: true }).focus()
     await owner.keyboard.press('ArrowRight')
     await expect(owner.getByRole('tab', { name: 'Team', exact: true })).toBeFocused()
     await owner.keyboard.press('Enter')

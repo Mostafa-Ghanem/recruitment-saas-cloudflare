@@ -261,7 +261,7 @@ export function SettingsRecruitment({
             href={`/careers/${encodeURIComponent(workspaceSlug)}`}
             target="_blank"
             rel="noreferrer"
-            className="w-fit text-sm font-medium text-primary underline underline-offset-4"
+            className="w-fit text-sm font-medium text-primary-ink underline underline-offset-4"
           >
             {t.careers}
           </a>
