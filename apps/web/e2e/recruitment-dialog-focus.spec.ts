@@ -76,6 +76,24 @@ async function expectTrapped(page: Page, sheet: Locator) {
   }
 }
 
+/**
+ * Opens the profile with Enter from a freshly loaded list. The rows are drawn
+ * on the server, so on a busy runner Enter can land before the page is
+ * interactive, and a busy local D1 can answer the whole page with "Temporarily
+ * unavailable". Retry both within a bound rather than wait out the test.
+ */
+async function openWithKeyboard(page: Page, opener: Locator, heading: Locator) {
+  const unavailable = page.getByRole('heading', { name: 'Temporarily unavailable' })
+  await expect(async () => {
+    if (await unavailable.isVisible()) {
+      await page.reload()
+    }
+    await opener.focus({ timeout: 5000 })
+    await page.keyboard.press('Enter')
+    await expect(heading).toBeVisible({ timeout: 5000 })
+  }).toPass({ timeout: 45_000 })
+}
+
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-dialog-focus.spec.ts --project=firefox --no-deps --workers=1
 test('recruitment dialogs keep keyboard focus inside and return it to their opener', async ({
   browser,
@@ -109,10 +127,12 @@ test('recruitment dialogs keep keyboard focus inside and return it to their open
     // Candidate profile sheet: Tab and Shift+Tab wrap inside; Escape returns.
     await page.goto(`${recruitmentRoute(a)}?tab=candidates`)
     const open = page.getByRole('button', { name: "Open Rana Focus's profile" })
-    await open.focus()
-    await page.keyboard.press('Enter')
     const sheet = page.getByRole('dialog')
-    await expect(sheet.getByRole('heading', { name: 'Rana Focus' })).toBeVisible()
+    await openWithKeyboard(
+      page,
+      open,
+      sheet.getByRole('heading', { name: 'Rana Focus' })
+    )
     await expectTrapped(page, sheet)
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
