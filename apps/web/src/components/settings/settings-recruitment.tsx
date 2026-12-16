@@ -307,11 +307,11 @@ export function SettingsRecruitment({
               <p id={hintId} className="text-xs text-muted-foreground">
                 {t.urlHint}
               </p>
-              {showUrlError ? (
-                <p id={errorId} className="text-xs text-destructive">
-                  {t.urlInvalid}
-                </p>
-              ) : null}
+              {/* The line is always there: inserting it on blur would push the
+                  checkbox below away from a pointer already on its way. */}
+              <p id={errorId} className="min-h-4 text-xs text-destructive">
+                {showUrlError ? t.urlInvalid : null}
+              </p>
             </div>
             <div className="grid gap-1">
               <Label className="flex items-start gap-3">
