@@ -57,6 +57,13 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === './public-careers-cache') {
+      // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export const purgePublicCareers = async () => {}'
+      }
+    }
     if (mocks.has(specifier)) {
       return { shortCircuit: true, url: runtime }
     }
