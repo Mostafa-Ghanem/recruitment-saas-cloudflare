@@ -6,7 +6,8 @@ import {
   registerOwner,
   removeSyntheticCompanies,
   seedInTransaction,
-  type Transaction
+  type Transaction,
+  waitForHydration
 } from './recruitment-fixture'
 
 test('recruitment isolates owners and rejects a stale interviewer submission', async ({
@@ -51,6 +52,8 @@ test('recruitment isolates owners and rejects a stale interviewer submission', a
     })
     await page.goto(`${route(a)}?tab=jobs`)
     await expect(page.getByText(`Vacancy ${a}`, { exact: true }).first()).toBeVisible()
+    // The tab is server markup until React hydrates; a click before that is lost.
+    await waitForHydration(page)
     await page.getByRole('tab', { name: 'Candidates' }).click()
     await expect(page.getByText(`Applicant ${a}`, { exact: true })).toBeVisible()
     await expect(page.getByText(`Applicant ${b}`, { exact: true })).toBeVisible()
