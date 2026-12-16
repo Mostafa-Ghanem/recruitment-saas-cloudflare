@@ -14,6 +14,9 @@
 //    for an owner or administrator.
 // 8. Another company's application opens through either slug, a member without
 //    recruitment access opens anything, or a missing row leaks a distinct error.
+// 9. Separation per application (2D.6): an assignee receives the private stage
+//    timeline or the date the person entered the candidate pool (which tells
+//    of applications elsewhere), or any application but the one they opened.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -404,7 +407,9 @@ assert.deepEqual(
     ['i1', false]
   ]
 )
-assert.equal(manager.applications[0].history.length, 2)
+// 9. The stage timeline and the pool date stay with recruiters.
+assert.deepEqual(manager.applications[0].history, [])
+assert.equal(manager.person.createdAt, null)
 assert.equal(manager.employee, null)
 hidden(manager, ...privateText, 'Interviewer own review', 'Job two', 'app2')
 await assert.rejects(profile('app2'), NOT_FOUND)
@@ -432,6 +437,8 @@ assert.deepEqual(
     ['i1', false]
   ]
 )
+assert.deepEqual(interviewer.applications[0].history, [])
+assert.equal(interviewer.person.createdAt, null)
 assert.equal(interviewer.employee, null)
 hidden(interviewer, ...privateText, 'Manager own review', 'Job two', 'app2')
 await assert.rejects(profile('app2'), NOT_FOUND)

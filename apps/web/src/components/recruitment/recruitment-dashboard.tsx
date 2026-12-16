@@ -6,7 +6,8 @@ import { RecruitmentSources } from './recruitment-sources'
 import { HiringPanel } from './hiring-panel'
 import { RecruitmentToday, type TodayMetric } from './recruitment-today'
 import { RecruitmentBoard, type BoardPosition } from './recruitment-board'
-import { CandidateProfile } from './candidate-profile'
+import { CandidateProfile, type ProfileSibling } from './candidate-profile'
+import { useRejectConfirm } from './use-reject-confirm'
 import { RecruitmentJobDetailView } from './recruitment-job-detail'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -345,6 +346,10 @@ export function RecruitmentDashboard({
   const [hiresOpen, setHiresOpen] = useState(false)
   const [hiresRequest, setHiresRequest] = useState(0)
   const [profileId, setProfileId] = useState<string | null>(null)
+  // The rows the profile was opened from, in screen order, for previous/next.
+  const [profileSiblings, setProfileSiblings] = useState<ReadonlyArray<ProfileSibling>>(
+    []
+  )
   // Where the profile was opened from, so closing it returns the reader there.
   const profileOrigin = useRef<{ scroll: number; trigger: HTMLElement | null }>({
     scroll: 0,
@@ -467,22 +472,70 @@ export function RecruitmentDashboard({
     }
   }
 
-  function openProfile(applicationId: string) {
+  function openProfile(
+    applicationId: string,
+    siblings?: ReadonlyArray<ProfileSibling>
+  ) {
     profileOrigin.current = {
       scroll: window.scrollY,
       trigger:
         document.activeElement instanceof HTMLElement ? document.activeElement : null
     }
+    setProfileSiblings(
+      siblings ??
+        filteredApplications.map((app) => ({ id: app.id, name: app.full_name }))
+    )
     setProfileId(applicationId)
   }
 
+  // Closing returns to where the reader is now: the opener when they stayed on
+  // the same candidate, or the row of the candidate they stepped to, so the
+  // list, its filters, page and board columns are exactly as they left them.
   function closeProfile() {
+    const current = profileId
     setProfileId(null)
     const { scroll, trigger } = profileOrigin.current
     requestAnimationFrame(() => {
+      const row =
+        current && trigger?.dataset.profileTrigger !== current
+          ? document.querySelector<HTMLElement>(
+              `[data-profile-trigger="${CSS.escape(current)}"]`
+            )
+          : null
+      if (row) {
+        row.scrollIntoView({ block: 'nearest' })
+        row.focus({ preventScroll: true })
+        return
+      }
       window.scrollTo({ top: scroll })
       trigger?.focus({ preventScroll: true })
     })
+  }
+
+  // A rejection from the list's stage control waits for an in-app confirmation.
+  const rejection = useRejectConfirm<RecruitmentOverview['applications'][number]>({
+    ar: lang === 'ar',
+    describe: (app) => ({ name: app.full_name, jobTitle: app.job_title }),
+    reject: (app) => moveFromList(app, 'rejected')
+  })
+
+  function moveFromList(
+    app: RecruitmentOverview['applications'][number],
+    stage: string
+  ) {
+    void act(
+      () =>
+        moveRecruitmentApplicationServerFn({
+          data: {
+            workspaceSlug,
+            applicationId: app.id,
+            stage,
+            expectedStage: app.stage
+          }
+        }),
+      false,
+      (result) => (result.ok ? t.saved : t.stageConflict)
+    )
   }
 
   // The sidebar's "Hiring approvals" entry deep-links here with
@@ -876,7 +929,7 @@ export function RecruitmentDashboard({
                                 className={cn(
                                   'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
                                   filter === status
-                                    ? 'border-primary bg-primary/10 text-primary'
+                                    ? 'border-primary bg-primary/10 text-primary-ink'
                                     : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
                                 )}
                               >
@@ -921,7 +974,7 @@ export function RecruitmentDashboard({
                                     className={cn(
                                       'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
                                       item.status === 'published'
-                                        ? 'bg-emerald-500/15 text-emerald-400'
+                                        ? 'bg-status-ok-soft text-status-ok'
                                         : 'bg-muted text-muted-foreground'
                                     )}
                                   >
@@ -1139,7 +1192,7 @@ export function RecruitmentDashboard({
                                   className={cn(
                                     'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
                                     candidateStage === stage
-                                      ? 'border-primary bg-primary/10 text-primary'
+                                      ? 'border-primary bg-primary/10 text-primary-ink'
                                       : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
                                   )}
                                 >
@@ -1155,7 +1208,7 @@ export function RecruitmentDashboard({
                                     className="flex min-w-0 flex-wrap items-center justify-between gap-4 wrap-anywhere border-b border-border/70 p-3 last:border-b-0 sm:p-4"
                                   >
                                     <div className="flex min-w-0 items-center gap-3">
-                                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary">
+                                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary-ink">
                                         {app.full_name.trim().slice(0, 1).toUpperCase()}
                                       </div>
                                       <div className="min-w-0">
@@ -1165,6 +1218,7 @@ export function RecruitmentDashboard({
                                             variant="link"
                                             className="h-auto whitespace-normal p-0 text-start text-base font-semibold text-foreground"
                                             aria-label={t.openProfile(app.full_name)}
+                                            data-profile-trigger={app.id}
                                             onClick={() => openProfile(app.id)}
                                           >
                                             <bdi>{app.full_name}</bdi>
@@ -1195,22 +1249,15 @@ export function RecruitmentDashboard({
                                         disabled={busy}
                                         value={app.stage}
                                         className={cn(field, 'min-w-0 sm:w-44')}
-                                        onChange={(e) =>
-                                          void act(
-                                            () =>
-                                              moveRecruitmentApplicationServerFn({
-                                                data: {
-                                                  workspaceSlug,
-                                                  applicationId: app.id,
-                                                  stage: e.target.value,
-                                                  expectedStage: app.stage
-                                                }
-                                              }),
-                                            false,
-                                            (result) =>
-                                              result.ok ? t.saved : t.stageConflict
-                                          )
-                                        }
+                                        onChange={(e) => {
+                                          // The select stays on the current stage
+                                          // until a rejection is confirmed.
+                                          if (e.target.value === 'rejected') {
+                                            rejection.ask(app)
+                                            return
+                                          }
+                                          moveFromList(app, e.target.value)
+                                        }}
                                       >
                                         {stages.map((stage) => (
                                           <option value={stage} key={stage}>
@@ -1350,7 +1397,10 @@ export function RecruitmentDashboard({
           actorId={actorId}
           ar={lang === 'ar'}
           onClose={closeProfile}
+          siblings={profileSiblings}
+          onNavigate={setProfileId}
         />
+        {rejection.dialog}
         {data.viewer.role !== 'member' && (
           <>
             {(!today || hiresOpen) && (

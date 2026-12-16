@@ -38,7 +38,7 @@
   --muted-foreground: light-dark(#686874, #9191a0);
   --accent: light-dark(#ebebf0, #24242e);
   --accent-foreground: var(--foreground);
-  --destructive: light-dark(#b9302f, #f08a86);
+  --destructive: light-dark(#aa2c2b, #f08a86);
   --destructive-foreground: light-dark(#ffffff, #1f0c0c);
   --border: light-dark(#e4e4ea, #272731);
   --border-strong: light-dark(#d2d2db, #363642);
@@ -56,16 +56,19 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
   /* Status vocabulary, shared by badges, alerts, toasts and charts. Each
-     strong hue clears 4.5:1 as text on its own soft fill. */
-  --status-ok: light-dark(#1d7a45, #5fcf8e);
+     strong hue clears 4.5:1 as text on its own soft fill and on its own 10%
+     and 20% tint (badge rest and hover). `--primary` and `--signal` are fills:
+     text takes `--primary-ink` and `--signal-ink`. design-contrast.test.ts
+     recomputes every pair. */
+  --status-ok: light-dark(#196a3c, #5fcf8e);
   --status-ok-soft: light-dark(#e7f5ed, #15291e);
-  --status-warn: light-dark(#9a5207, #f0b05a);
+  --status-warn: light-dark(#8f4c07, #f0b05a);
   --status-warn-soft: light-dark(#fdf1e2, #2e2213);
   --status-danger-soft: light-dark(#fcebea, #331a1a);
-  --status-info: light-dark(#2563b8, #7fb0f5);
+  --status-info: light-dark(#225cab, #7fb0f5);
   --status-info-soft: light-dark(#e9f1fc, #16233a);
   /* Recruitment stages that need a hue of their own. */
-  --stage-screening: light-dark(#0e7f86, #4fc6cc);
+  --stage-screening: light-dark(#0d7a80, #4fc6cc);
   --stage-offer: light-dark(#a23c8f, #e78bd3);
   /* Marketing accent. `--signal-ink` is the text-safe half. */
   --signal: light-dark(#c2600f, #f0a868);

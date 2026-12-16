@@ -91,7 +91,7 @@ function CareersRoute() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 p-4 sm:p-5">
           <div className="flex min-w-0 items-center gap-2">
             <div className="rounded-xl bg-primary/10 p-2.5">
-              <BriefcaseBusinessIcon className="size-6 text-primary" />
+              <BriefcaseBusinessIcon className="size-6 text-primary-ink" />
             </div>
             <span className="min-w-0 wrap-anywhere text-base font-semibold" dir="auto">
               {data.company || (ar ? 'الوظائف' : 'Careers')}
@@ -102,7 +102,7 @@ function CareersRoute() {
       </header>
       <div className="mx-auto max-w-5xl px-5 pb-20 pt-12 sm:pt-20">
         <div className="mb-10 max-w-2xl">
-          <span className="mb-3 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+          <span className="mb-3 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary-ink">
             {ar ? 'انضم لفريقنا' : 'Join our team'}
           </span>
           <h1 className="text-3xl font-bold leading-snug sm:text-5xl">
@@ -145,7 +145,7 @@ function CareersRoute() {
                       )}
                     </div>
                   </div>
-                  <span className="rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-400">
+                  <span className="rounded-full bg-status-ok-soft px-3 py-1.5 text-xs font-semibold text-status-ok">
                     {ar ? 'متاحة الآن' : 'Open'}
                   </span>
                 </div>

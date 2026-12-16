@@ -29,7 +29,7 @@ function LightRays({ origin = 'bottom' }: { readonly origin?: 'top' | 'bottom' }
       ref={canvasRef}
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute inset-0 size-full text-primary opacity-30',
+        'pointer-events-none absolute inset-0 size-full text-primary-ink opacity-30',
         origin === 'bottom' && 'rotate-180'
       )}
     />

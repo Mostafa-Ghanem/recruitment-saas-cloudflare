@@ -94,7 +94,11 @@ Avoid gradients, neon glows, glassmorphism, decorative notches, and illustration
 
 ## Accessibility
 
-Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control contrast at least 3:1. Verify actual rendered surfaces, including deep bands and translucent fills. Every token pair below was computed from `index.css` for both schemes (Phase 2D.2):
+Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control contrast at least 3:1. Verify actual rendered surfaces, including deep bands and translucent fills. Every token pair below is computed from `index.css` for both schemes, and `apps/web/src/lib/design-contrast.test.ts` recomputes it on every `pnpm run check`, so an edit that drops a pair below its minimum fails the build. `x@20>card` is a 20% tint of `x` over `card`, the fill a badge paints at rest (10%) and on hover (20%).
+
+`--primary` and `--signal` are fills and clear only 3:1 (`primary` on `card` is 3.65:1 in dark), so text uses `--primary-ink` and `--signal-ink`; the same test fails on a `text-primary` or `text-signal` class and on any hardcoded Tailwind palette colour.
+
+2D.2 contrast fix: the audit measured the published-job badge at 1.7:1 in light (a hardcoded `text-emerald-400`) and `text-primary` at 3.3–3.6:1 in dark. Badges now use the status tokens, text uses the ink tokens, and five light hues were darkened within their hue so their 20% tints pass: `destructive` #b9302f→#aa2c2b (4.34→4.87 on its 20% tint), `status-ok` #1d7a45→#196a3c (4.04→4.88), `status-warn` #9a5207→#8f4c07 (4.37→4.83), `status-info` #2563b8→#225cab (4.42→4.85), and `stage-screening` #0e7f86→#0d7a80 (4.46→4.77 on `background`). Dark values are unchanged.
 
 | Pair                                      | Needed | Light | Dark  | Result |
 | ----------------------------------------- | ------ | ----- | ----- | ------ |
@@ -116,21 +120,37 @@ Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control co
 | `primary-ink` on `primary-soft`           | 4.5:1  | 6.16  | 7.15  | pass   |
 | `primary-ink` on `card`                   | 4.5:1  | 7.14  | 8.29  | pass   |
 | `primary-ink` on `background`             | 4.5:1  | 6.67  | 8.78  | pass   |
+| `primary-ink` on `surface-2`              | 4.5:1  | 6.44  | 7.80  | pass   |
+| `primary-ink` on `primary@10>card`        | 4.5:1  | 6.19  | 7.58  | pass   |
+| `primary-ink` on `primary@10>background`  | 4.5:1  | 5.82  | 8.09  | pass   |
 | `primary` on `card`                       | 3:1    | 5.60  | 3.65  | pass   |
-| `destructive` on `card`                   | 4.5:1  | 5.95  | 7.52  | pass   |
-| `destructive` on `status-danger-soft`     | 4.5:1  | 5.16  | 6.66  | pass   |
-| `destructive-foreground` on `destructive` | 4.5:1  | 5.95  | 7.78  | pass   |
-| `status-ok` on `status-ok-soft`           | 4.5:1  | 4.76  | 7.90  | pass   |
-| `status-ok` on `card`                     | 4.5:1  | 5.35  | 9.35  | pass   |
-| `status-ok` on `background`               | 4.5:1  | 5.00  | 9.91  | pass   |
-| `status-warn` on `status-warn-soft`       | 4.5:1  | 5.26  | 8.17  | pass   |
-| `status-warn` on `card`                   | 4.5:1  | 5.86  | 9.58  | pass   |
-| `status-warn` on `background`             | 4.5:1  | 5.48  | 10.15 | pass   |
-| `status-info` on `status-info-soft`       | 4.5:1  | 5.19  | 7.06  | pass   |
-| `status-info` on `card`                   | 4.5:1  | 5.91  | 8.17  | pass   |
-| `status-info` on `background`             | 4.5:1  | 5.52  | 8.65  | pass   |
-| `stage-screening` on `card`               | 4.5:1  | 4.77  | 8.90  | pass   |
+| `primary` on `background`                 | 3:1    | 5.24  | 3.87  | pass   |
+| `destructive` on `card`                   | 4.5:1  | 6.76  | 7.52  | pass   |
+| `destructive` on `background`             | 4.5:1  | 6.32  | 7.97  | pass   |
+| `destructive` on `status-danger-soft`     | 4.5:1  | 5.87  | 6.66  | pass   |
+| `destructive` on `destructive@20>card`    | 4.5:1  | 4.87  | 5.34  | pass   |
+| `destructive` on `destructive@10>card`    | 4.5:1  | 5.76  | 6.44  | pass   |
+| `destructive-foreground` on `destructive` | 4.5:1  | 6.76  | 7.78  | pass   |
+| `status-ok` on `status-ok-soft`           | 4.5:1  | 5.90  | 7.90  | pass   |
+| `status-ok` on `card`                     | 4.5:1  | 6.63  | 9.35  | pass   |
+| `status-ok` on `background`               | 4.5:1  | 6.20  | 9.91  | pass   |
+| `status-ok` on `status-ok@10>card`        | 4.5:1  | 5.72  | 7.82  | pass   |
+| `status-ok` on `status-ok@20>card`        | 4.5:1  | 4.88  | 6.26  | pass   |
+| `status-warn` on `status-warn-soft`       | 4.5:1  | 5.88  | 8.17  | pass   |
+| `status-warn` on `card`                   | 4.5:1  | 6.55  | 9.58  | pass   |
+| `status-warn` on `background`             | 4.5:1  | 6.12  | 10.15 | pass   |
+| `status-warn` on `status-warn@10>card`    | 4.5:1  | 5.65  | 8.03  | pass   |
+| `status-warn` on `status-warn@20>card`    | 4.5:1  | 4.83  | 6.33  | pass   |
+| `status-info` on `status-info-soft`       | 4.5:1  | 5.79  | 7.06  | pass   |
+| `status-info` on `card`                   | 4.5:1  | 6.59  | 8.17  | pass   |
+| `status-info` on `background`             | 4.5:1  | 6.16  | 8.65  | pass   |
+| `status-info` on `status-info@10>card`    | 4.5:1  | 5.70  | 6.94  | pass   |
+| `status-info` on `status-info@20>card`    | 4.5:1  | 4.85  | 5.61  | pass   |
+| `stage-screening` on `card`               | 4.5:1  | 5.11  | 8.90  | pass   |
+| `stage-screening` on `background`         | 4.5:1  | 4.77  | 9.43  | pass   |
 | `stage-offer` on `card`                   | 4.5:1  | 5.87  | 7.82  | pass   |
+| `stage-offer` on `background`             | 4.5:1  | 5.48  | 8.28  | pass   |
+| `signal` on `background`                  | 3:1    | 3.95  | 9.64  | pass   |
 | `signal-ink` on `background`              | 4.5:1  | 5.85  | 10.27 | pass   |
 | `signal-ink` on `card`                    | 4.5:1  | 6.26  | 9.69  | pass   |
 | `input` on `background`                   | 3:1    | 3.41  | 3.63  | pass   |
@@ -138,13 +158,6 @@ Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control co
 | `input` on `surface-2`                    | 3:1    | 3.30  | 3.22  | pass   |
 | `ring` on `background`                    | 3:1    | 5.24  | 7.66  | pass   |
 | `ring` on `card`                          | 3:1    | 5.60  | 7.23  | pass   |
-| `code-comment` on `card`                  | 4.5:1  | 5.50  | 5.85  | pass   |
-| `code-keyword` on `card`                  | 4.5:1  | 7.14  | 8.29  | pass   |
-| `code-string` on `card`                   | 4.5:1  | 5.35  | 9.35  | pass   |
-| `code-number` on `card`                   | 4.5:1  | 5.86  | 9.58  | pass   |
-| `code-function` on `card`                 | 4.5:1  | 5.91  | 8.17  | pass   |
-| `code-constant` on `card`                 | 4.5:1  | 5.87  | 7.82  | pass   |
-| `code-punctuation` on `card`              | 4.5:1  | 7.70  | 8.28  | pass   |
 
 Provide visible two-pixel focus rings with offsets, keyboard navigation, semantic landmarks, a skip link, and accessible names. Honor `prefers-reduced-motion` for every animation. The landing hero, closing section, and authentication shell retain the ambient light rays. Their renderer pauses off-screen and while the document is hidden, and draws a static frame for reduced motion. The hero keeps its brief entrance. Architecture diagrams are static apart from active-node feedback. Status meaning must remain understandable without color.
 

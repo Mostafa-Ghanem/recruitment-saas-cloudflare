@@ -80,14 +80,14 @@ export function workspaceRouteError(copy: WorkspaceRouteErrorCopy) {
           )}
           <Link
             to="/workspaces"
-            className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+            className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
           >
             {m.back_to_workspaces()}
           </Link>
           <Link
             to="/help"
             reloadDocument
-            className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+            className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
           >
             {m.public_meta_support()}
           </Link>

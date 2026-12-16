@@ -17,6 +17,8 @@ import {
   type RecruitmentApplication
 } from '@/lib/server/recruitment'
 import { loadRecruitmentBoardColumnServerFn } from '@/lib/server/recruitment-board'
+import { type ProfileSibling } from './candidate-profile'
+import { useRejectConfirm } from './use-reject-confirm'
 
 const BOARD_STAGES = [
   'new',
@@ -97,10 +99,9 @@ export function RecruitmentBoard({
   search: string
   stageLabels: Map<string, string>
   onMoved: () => Promise<void>
-  onOpen?: (applicationId: string) => void
+  onOpen?: (applicationId: string, siblings: ReadonlyArray<ProfileSibling>) => void
 }) {
   const t = ar ? copy.ar : copy.en
-  const queryClient = useQueryClient()
   const {
     stripRef,
     selected,
@@ -111,14 +112,19 @@ export function RecruitmentBoard({
     pages,
     setPages
   } = useBoardPosition(initial, remember, search)
-  const [pending, setPending] = useState<Record<string, Pending>>({})
+  const { pending, message, requestMove, rejectDialog } = useBoardMoves({
+    workspaceSlug,
+    actorId,
+    ar,
+    stageLabels,
+    onMoved
+  })
   const dragging = useRef<RecruitmentApplication | null>(null)
   const [over, setOver] = useState<string | null>(null)
   // Snap points pull the strip back while it auto-scrolls, so a drag turns
   // them off until the card is dropped.
   const [dragActive, setDragActive] = useState(false)
   const { startEdgeScroll, stopEdgeScroll } = useEdgeScroll()
-  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
   const columns = useQueries({
     queries: BOARD_STAGES.map((stage) => ({
       queryKey: [
@@ -137,53 +143,6 @@ export function RecruitmentBoard({
     }))
   })
   const moving = Object.values(pending)
-
-  async function move(app: RecruitmentApplication, to: string) {
-    const from = app.stage
-    if (from === to || pending[app.id]) {
-      return
-    }
-    setMessage(null)
-    setPending((previous) => ({ ...previous, [app.id]: { app, from, to } }))
-    let text = t.moved(app.full_name, stageLabels.get(to) ?? to)
-    let failed = false
-    let conflict = false
-    // oxlint-disable-next-line effect/noTryCatch -- UI event boundary: a failed save returns the card and is announced
-    try {
-      const result = await moveRecruitmentApplicationServerFn({
-        data: { workspaceSlug, applicationId: app.id, stage: to, expectedStage: from }
-      })
-      if (!result.ok) {
-        failed = true
-        conflict = true
-        text = t.conflict(app.full_name)
-      }
-    } catch {
-      failed = true
-      text = t.error(app.full_name)
-    }
-    function settle() {
-      setPending((previous) =>
-        Object.fromEntries(Object.entries(previous).filter(([id]) => id !== app.id))
-      )
-    }
-    // Announce at once. A failed card returns immediately; a moved card stays
-    // in its new column until both columns have reloaded.
-    setMessage({ text, failed })
-    if (failed) {
-      settle()
-    }
-    // A conflict means the card's real stage is unknown here: reload every column.
-    await queryClient.invalidateQueries({
-      queryKey: ['recruitment-board', actorId, workspaceSlug],
-      predicate: (query) =>
-        conflict || query.queryKey[3] === from || query.queryKey[3] === to
-    })
-    if (!failed) {
-      settle()
-      await onMoved()
-    }
-  }
 
   return (
     <div className="space-y-3">
@@ -268,7 +227,7 @@ export function RecruitmentBoard({
                 stopEdgeScroll()
                 setOver(null)
                 if (dragging.current) {
-                  void move(dragging.current, stage)
+                  requestMove(dragging.current, stage)
                 }
                 dragging.current = null
               }}
@@ -333,8 +292,15 @@ export function RecruitmentBoard({
                         busy={Boolean(pending[app.id])}
                         t={t}
                         stageLabels={stageLabels}
-                        onOpen={onOpen}
-                        onMove={(target) => void move(app, target)}
+                        onOpen={
+                          onOpen &&
+                          ((id) =>
+                            onOpen(
+                              id,
+                              rows.map((row) => ({ id: row.id, name: row.full_name }))
+                            ))
+                        }
+                        onMove={(target) => requestMove(app, target)}
                         onDragStart={() => {
                           dragging.current = app
                           setDragActive(true)
@@ -365,8 +331,94 @@ export function RecruitmentBoard({
           )
         })}
       </ul>
+      {rejectDialog}
     </div>
   )
+}
+
+/**
+ * Stage moves from the board: optimistic cards, the announced outcome, and an
+ * in-app confirmation before any move into Rejected (2D.6).
+ */
+function useBoardMoves({
+  workspaceSlug,
+  actorId,
+  ar,
+  stageLabels,
+  onMoved
+}: {
+  workspaceSlug: string
+  actorId: string
+  ar: boolean
+  stageLabels: Map<string, string>
+  onMoved: () => Promise<void>
+}) {
+  const t = ar ? copy.ar : copy.en
+  const queryClient = useQueryClient()
+  const [pending, setPending] = useState<Record<string, Pending>>({})
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
+  const rejection = useRejectConfirm<RecruitmentApplication>({
+    ar,
+    describe: (app) => ({ name: app.full_name, jobTitle: app.job_title }),
+    reject: (app) => void move(app, 'rejected')
+  })
+
+  function requestMove(app: RecruitmentApplication, to: string) {
+    if (to === 'rejected' && app.stage !== to && !pending[app.id]) {
+      rejection.ask(app)
+    } else {
+      void move(app, to)
+    }
+  }
+
+  async function move(app: RecruitmentApplication, to: string) {
+    const from = app.stage
+    if (from === to || pending[app.id]) {
+      return
+    }
+    setMessage(null)
+    setPending((previous) => ({ ...previous, [app.id]: { app, from, to } }))
+    let text = t.moved(app.full_name, stageLabels.get(to) ?? to)
+    let failed = false
+    let conflict = false
+    // oxlint-disable-next-line effect/noTryCatch -- UI event boundary: a failed save returns the card and is announced
+    try {
+      const result = await moveRecruitmentApplicationServerFn({
+        data: { workspaceSlug, applicationId: app.id, stage: to, expectedStage: from }
+      })
+      if (!result.ok) {
+        failed = true
+        conflict = true
+        text = t.conflict(app.full_name)
+      }
+    } catch {
+      failed = true
+      text = t.error(app.full_name)
+    }
+    function settle() {
+      setPending((previous) =>
+        Object.fromEntries(Object.entries(previous).filter(([id]) => id !== app.id))
+      )
+    }
+    // Announce at once. A failed card returns immediately; a moved card stays
+    // in its new column until both columns have reloaded.
+    setMessage({ text, failed })
+    if (failed) {
+      settle()
+    }
+    // A conflict means the card's real stage is unknown here: reload every column.
+    await queryClient.invalidateQueries({
+      queryKey: ['recruitment-board', actorId, workspaceSlug],
+      predicate: (query) =>
+        conflict || query.queryKey[3] === from || query.queryKey[3] === to
+    })
+    if (!failed) {
+      settle()
+      await onMoved()
+    }
+  }
+
+  return { pending, message, requestMove, rejectDialog: rejection.dialog }
 }
 
 /**
@@ -618,6 +670,7 @@ function BoardCard({
             variant="link"
             className="h-auto max-w-full whitespace-normal p-0 text-start font-medium text-foreground"
             aria-label={t.open(app.full_name)}
+            data-profile-trigger={app.id}
             onClick={() => onOpen(app.id)}
           >
             <bdi>{app.full_name}</bdi>

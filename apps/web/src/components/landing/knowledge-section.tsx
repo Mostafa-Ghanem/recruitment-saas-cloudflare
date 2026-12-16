@@ -33,7 +33,7 @@ function KnowledgeSection({
                   className="group -mx-3 flex items-baseline justify-between gap-6 border-b border-border px-3 py-4 transition-colors hover:bg-accent/40"
                 >
                   <span>
-                    <span className="block text-sm font-medium group-hover:text-primary">
+                    <span className="block text-sm font-medium group-hover:text-primary-ink">
                       {doc.frontmatter.title}
                     </span>
                     <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">
