@@ -210,12 +210,15 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     ).toEqual({ permission: 'interviewer' })
     await editor.getByRole('button', { name: 'Revoke recruitment access' }).click()
     await confirm.getByRole('button', { name: 'Revoke access' }).click()
+    // The open editor also reads "No recruitment role", so wait on the write.
+    await expect
+      .poll(() =>
+        db
+          .prepare('SELECT permission FROM recruitment_access WHERE member_id=?')
+          .get(`${a}-second`)
+      )
+      .toBeUndefined()
     await expect(row).toContainText('No recruitment role')
-    expect(
-      db
-        .prepare('SELECT permission FROM recruitment_access WHERE member_id=?')
-        .get(`${a}-second`)
-    ).toBeUndefined()
 
     // A plain member: no settings in the navigation, and the page itself
     // shows no recruitment, team or role tabs (the server still refuses).
