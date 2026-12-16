@@ -4,7 +4,8 @@ import {
   openLocalD1,
   recruitmentRoute,
   registerOwner,
-  removeSyntheticCompanies
+  removeSyntheticCompanies,
+  waitForHydration
 } from './recruitment-fixture'
 
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-lifecycle.spec.ts --project=chromium --no-deps --workers=1
@@ -83,30 +84,21 @@ for (const variant of variants) {
     const jobTitle = `Synthetic analyst ${variant.lang}`
     const person = `Example Person ${variant.lang}`
     const email = `${a}@example.org`
-    function count(sql: string) {
-      const row = db.prepare(sql).get(a)
+    async function count(sql: string) {
+      const row = await db.prepare(sql).get(a)
       return Number(row?.n)
     }
-    function storedStage() {
-      return db
+    async function storedStage() {
+      const row = await db
         .prepare('SELECT stage FROM recruitment_applications WHERE workspace_id=?')
-        .get(a)?.stage
+        .get(a)
+      return row?.stage
     }
     async function moveTo(stage: string) {
       const select = page.locator('select[name=application-stage]')
-      // The compiled Worker opens the local D1 file without a busy timeout,
-      // and other tests seed the same file directly. A move that meets their
-      // write lock fails with SQLITE_BUSY (CI run 49112252237: the stage
-      // stayed "new"), the dashboard reports the failure and keeps the old
-      // stage. Choosing the stage again is safe: each move carries the stage
-      // it expects, so a late first attempt cannot apply twice.
-      await expect(async () => {
-        if (storedStage() !== stage) {
-          await expect(select).toBeEnabled()
-          await select.selectOption(stage)
-        }
-        await expect.poll(storedStage, { timeout: 4000 }).toBe(stage)
-      }).toPass({ timeout: 20_000 })
+      await expect(select).toBeEnabled()
+      await select.selectOption(stage)
+      await expect.poll(storedStage).toBe(stage)
       await expect(select).toBeEnabled()
       await expect(select).toHaveValue(stage)
     }
@@ -123,10 +115,9 @@ for (const variant of variants) {
       await registerOwner(db, page, a, testInfo, baseURL)
       await registerOwner(db, await rival.newPage(), b, testInfo, baseURL)
       // The saved account language applies on the next request.
-      db.prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?").run(
-        variant.lang,
-        `${a}@example.com`
-      )
+      await db
+        .prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?")
+        .run(variant.lang, `${a}@example.com`)
       await owner.clearCookies({ name: 'starter_locale' })
       await page.goto(recruitmentRoute(a))
       await expect(page.locator('html')).toHaveAttribute('lang', variant.lang)
@@ -160,7 +151,7 @@ for (const variant of variants) {
           .getByText(t.published, { exact: true })
       ).toBeVisible()
       expect(
-        count(
+        await count(
           "SELECT count(*) n FROM recruitment_jobs WHERE workspace_id=? AND status='published'"
         )
       ).toBe(1)
@@ -171,10 +162,14 @@ for (const variant of variants) {
       await addCandidate(page, 'click')
       await expect(page.getByText(t.duplicate)).toBeVisible()
       expect(
-        count('SELECT count(*) n FROM recruitment_applications WHERE workspace_id=?')
+        await count(
+          'SELECT count(*) n FROM recruitment_applications WHERE workspace_id=?'
+        )
       ).toBe(1)
       expect(
-        count('SELECT count(*) n FROM recruitment_candidates WHERE workspace_id=?')
+        await count(
+          'SELECT count(*) n FROM recruitment_candidates WHERE workspace_id=?'
+        )
       ).toBe(1)
 
       // 3. Stages through offer.
@@ -207,13 +202,16 @@ for (const variant of variants) {
       await expect(replay.getByText('Checking…')).toHaveCount(0)
       await expect(replay.getByRole('button', { name: 'Accept offer' })).toHaveCount(0)
       expect(
-        count(
+        await count(
           "SELECT count(*) n FROM recruitment_hiring_activities WHERE workspace_id=? AND offer_status='accepted'"
         )
       ).toBe(1)
 
       // 6. Hired, then one HR handoff.
+      // The URL keeps ?tab=candidates, so the reloaded list is server-rendered
+      // and its stage select looks ready before React can handle a change.
       await page.reload()
+      await waitForHydration(page)
       await page.getByRole('tab', { name: t.candidates }).click()
       await moveTo('hired')
       await application.getByRole('button', { name: t.activity }).click()
@@ -235,7 +233,9 @@ for (const variant of variants) {
       await pending.getByLabel(t.startDate).fill('2027-01-03')
       await pending.getByRole('button', { name: t.approve }).dblclick()
       await expect(page.getByText(t.approved)).toBeVisible()
-      expect(count('SELECT count(*) n FROM hr_employees WHERE workspace_id=?')).toBe(1)
+      expect(
+        await count('SELECT count(*) n FROM hr_employees WHERE workspace_id=?')
+      ).toBe(1)
       await page.getByRole('button', { name: t.employees, exact: true }).click()
       await expect(page.getByText('2027-01-03')).toBeVisible()
 
@@ -256,8 +256,7 @@ for (const variant of variants) {
       await owner.close()
       await rival.close()
       await applicantBrowser.close()
-      removeSyntheticCompanies(db, [a, b])
-      db.close()
+      await removeSyntheticCompanies(db, [a, b])
     }
   })
 }

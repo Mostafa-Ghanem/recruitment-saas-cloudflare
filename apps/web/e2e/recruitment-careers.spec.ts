@@ -22,11 +22,11 @@ test('the public careers page lists only published roles, page by page, in both 
   const candidate = 'Private Applicant Name'
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic companies.
   try {
-    seedInTransaction(db, () => {
-      const workspace = db.prepare('INSERT INTO workspaces(id,name,slug) VALUES(?,?,?)')
+    await seedInTransaction(db, (tx) => {
+      const workspace = tx.prepare('INSERT INTO workspaces(id,name,slug) VALUES(?,?,?)')
       workspace.run(a, company, a)
       workspace.run(b, 'Rival company', b)
-      const job = db.prepare(
+      const job = tx.prepare(
         `INSERT INTO recruitment_jobs(id,workspace_id,title,department,location,description,status,created_at,updated_at)
         VALUES(?,?,?,?,?,?,?,?,?)`
       )
@@ -79,15 +79,15 @@ test('the public careers page lists only published roles, page by page, in both 
         '2026-02-01',
         '2026-02-01'
       )
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-02-02')"
       ).run(`${a}-person`, a, candidate, `${a}@example.org`)
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,'new','2026-02-02','2026-02-02')"
       ).run(`${a}-person`, a, `${a}-61`, `${a}-person`)
     })
 
-    const context = await browser.newContext({ baseURL })
+    const context = await browser.newContext(baseURL ? { baseURL } : {})
     await context.addCookies([
       { name: 'starter_locale', value: 'ar', url: baseURL ?? '' }
     ])
@@ -133,7 +133,6 @@ test('the public careers page lists only published roles, page by page, in both 
     await expect(page.getByRole('button', { name: 'Apply now' })).toHaveCount(0)
     await context.close()
   } finally {
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })

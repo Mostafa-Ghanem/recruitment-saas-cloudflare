@@ -35,10 +35,10 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
   try {
     await registerOwner(db, arabic, a, testInfo, baseURL)
     await registerOwner(db, english, b, testInfo, baseURL)
-    seedInTransaction(db, () => {
-      db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${a}@example.com`)
-      db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${b}@example.com`)
-      const job = db.prepare(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${a}@example.com`)
+      tx.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${b}@example.com`)
+      const job = tx.prepare(
         `INSERT INTO recruitment_jobs(id,workspace_id,title,department,location,description,status,created_at,updated_at)
         VALUES(?,?,?,?,?,?,?,'2026-12-01T09:00:00.000Z','2026-12-02T09:00:00.000Z')`
       )
@@ -56,7 +56,7 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
       const stages = ['new', 'new', 'screening', 'interview', 'rejected']
       for (const [index, stage] of stages.entries()) {
         const id = `${a}-${index}`
-        db.prepare(
+        tx.prepare(
           "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-12-03')"
         ).run(
           id,
@@ -64,7 +64,7 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
           index % 2 ? `Applicant ${index}` : `متقدم ${index}`,
           `${id}@example.org`
         )
-        db.prepare(
+        tx.prepare(
           'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
         ).run(
           id,
@@ -144,15 +144,13 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
         () => document.documentElement.scrollWidth <= window.innerWidth
       )
     ).toBe(true)
-    expect(
-      db
-        .prepare('SELECT COUNT(*) AS count FROM recruitment_jobs WHERE workspace_id=?')
-        .get(b)?.count
-    ).toBe(2)
+    const jobs = await db
+      .prepare('SELECT COUNT(*) AS count FROM recruitment_jobs WHERE workspace_id=?')
+      .get(b)
+    expect(jobs?.count).toBe(2)
   } finally {
     await arabicContext.close()
     await englishContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })

@@ -120,11 +120,12 @@ function summarize(samples: Array<Record<string, number>>): Record<string, numbe
 
 test('measures load and interaction performance of Today, the pipeline and the profile', async ({
   browser,
-  baseURL
+  baseURL: configuredBaseURL
 }, testInfo) => {
   test.skip(!output, 'set MEASURE_PERF to a JSON file to measure performance')
   test.setTimeout(1_800_000)
-  assert(baseURL && new URL(baseURL).hostname === 'localhost')
+  assert(configuredBaseURL && new URL(configuredBaseURL).hostname === 'localhost')
+  const baseURL: string = configuredBaseURL
   const db = openLocalD1()
   const desktop = await browser.newContext({
     baseURL,
@@ -141,7 +142,7 @@ test('measures load and interaction performance of Today, the pipeline and the p
       testInfo,
       baseURL
     )
-    seedReviewCompany(db, a, ownerId)
+    await seedReviewCompany(db, a, ownerId)
     const route = recruitmentRoute(a)
     const screens = {
       today: route,
@@ -164,10 +165,9 @@ test('measures load and interaction performance of Today, the pipeline and the p
 
     // oxlint-disable no-await-in-loop -- Measurements must not overlap.
     for (const lang of ['ar', 'en'] as const) {
-      db.prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?").run(
-        lang,
-        `${a}@example.com`
-      )
+      await db
+        .prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?")
+        .run(lang, `${a}@example.com`)
       await desktop.clearCookies({ name: 'starter_locale' })
       for (const theme of ['light', 'dark'] as const) {
         for (const [width, cpu] of [
@@ -257,7 +257,6 @@ test('measures load and interaction performance of Today, the pipeline and the p
     )
   } finally {
     await desktop.close()
-    removeSyntheticCompanies(db, [a])
-    db.close()
+    await removeSyntheticCompanies(db, [a])
   }
 })
