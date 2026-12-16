@@ -373,11 +373,13 @@ export function RecruitmentDashboard({
       modal.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     }
   }, [dialog])
-  // Close through the element, never by unmounting it while open: the browser
-  // returns focus to the control that opened the dialog only on close(). Its
-  // `close` event then clears the state.
+  // Close through the element before unmounting it: the browser returns focus
+  // to the control that opened the dialog only inside close(). Clear the state
+  // in the same handler, not from the `close` event, which arrives a task later
+  // and would shut a dialog reopened in between.
   function closeDialog() {
     modalRef.current?.close()
+    setDialog(null)
   }
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null)
   const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null)
@@ -1510,11 +1512,11 @@ export function RecruitmentDashboard({
           ref={modalRef}
           aria-labelledby="ats-dialog-title"
           onCancel={(event) => {
-            if (busy) {
-              event.preventDefault()
+            event.preventDefault()
+            if (!busy) {
+              closeDialog()
             }
           }}
-          onClose={() => setDialog(null)}
           dir={lang === 'ar' ? 'rtl' : 'ltr'}
           lang={lang}
           className="fixed inset-0 z-50 m-auto max-h-dvh w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/70 sm:p-7"
