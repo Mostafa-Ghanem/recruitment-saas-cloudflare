@@ -34,6 +34,8 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
   browser,
   baseURL
 }, testInfo) => {
+  // Sixteen page loads across languages, themes and tabs, six widths each.
+  test.slow()
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   const db = openLocalD1()
   const ownerContext = await browser.newContext({
@@ -179,8 +181,8 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     await editor.getByRole('radio', { name: /^Interviewer/ }).check()
     await editor.getByRole('button', { name: 'Save role' }).click()
     await expect(editor.getByText('Choose the job they will work on.')).toBeVisible()
-    await expect(editor.getByLabel('Job')).toBeFocused()
-    await editor.getByLabel('Job').selectOption({ label: job })
+    await expect(editor.getByLabel('Job', { exact: true })).toBeFocused()
+    await editor.getByLabel('Job', { exact: true }).selectOption({ label: job })
     await editor.getByRole('button', { name: 'Save role' }).click()
     await expect(owner.getByText(`Role saved for ${colleague}`)).toBeVisible()
     await expect(row).toContainText('Interviewer')
