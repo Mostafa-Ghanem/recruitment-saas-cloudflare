@@ -108,7 +108,11 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     // An insecure link is refused before it reaches the server, with focus on it.
     const url = owner.getByLabel('Privacy policy URL (HTTPS)')
     await url.fill('http://company.example/privacy')
-    await owner.getByLabel('Accept applications from the public careers page').check()
+    await owner
+      .getByRole('checkbox', {
+        name: 'Accept applications from the public careers page'
+      })
+      .check()
     await owner.getByRole('button', { name: 'Save intake settings' }).click()
     await expect(url).toHaveAttribute('aria-invalid', 'true')
     await expect(url).toBeFocused()
