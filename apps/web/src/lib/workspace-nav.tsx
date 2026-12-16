@@ -75,6 +75,11 @@ type NavRow = {
   readonly icon: ReactNode
   /** For rows whose read is itself a permission: the viewer must hold it. */
   readonly permission?: PermissionRequest
+  /**
+   * The row steps aside for a viewer holding this permission, because another
+   * row already leads them to the same place (Team inside Settings & team).
+   */
+  readonly hiddenWhen?: PermissionRequest
   /** Match the link exactly, or every subpage would also mark it current. */
   readonly exact?: boolean
   /**
@@ -208,13 +213,15 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
       icon: <SparklesIcon className="size-4" />
     },
     {
-      // Members owns the roster, the invitations and, from the recruitment
-      // page, the recruitment-role assignments.
+      // A member reads the roster here. Owners and admins manage the team,
+      // invitations and recruitment roles from Settings & team (2D.7), so the
+      // row steps aside for them; the route itself is unchanged.
       key: 'members',
       to: '/workspaces/$workspaceSlug/members',
       label: m.nav_team(),
       group: m.nav_group_company(),
-      icon: <UsersIcon className="size-4" />
+      icon: <UsersIcon className="size-4" />,
+      hiddenWhen: { organization: ['update'] }
     },
     {
       // Company administration is an owner/admin task: a member could only

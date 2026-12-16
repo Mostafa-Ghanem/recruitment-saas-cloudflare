@@ -43,6 +43,9 @@ describe('workspace navigation state', () => {
       return visibleWorkspaceRows({ role }, access).map((visible) => visible.key)
     }
     expect(keys('owner', 'admin')).toContain('api-tokens')
+    // Owners and admins reach the roster through Settings & team.
+    expect(keys('owner', 'admin')).toContain('settings')
+    expect(keys('owner', 'admin')).not.toContain('members')
     expect(keys('member', 'recruiter')).toEqual([
       'my-day',
       'jobs',
