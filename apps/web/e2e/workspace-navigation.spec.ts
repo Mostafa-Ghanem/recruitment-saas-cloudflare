@@ -4,11 +4,13 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import {
+  horizontalOverflow,
   openLocalD1,
   recruitmentRoute,
   registerOwner,
   removeSyntheticCompanies,
-  seedInTransaction
+  seedInTransaction,
+  settle
 } from './recruitment-fixture'
 
 // Phase 2D.2/2D.3: the themed, role-based workspace shell. One synthetic
@@ -16,7 +18,8 @@ import {
 // is moved through admin, recruiter, interviewer and manager in it. The test
 // asserts what each role's navigation offers, deep links and history, the
 // collapsible sidebar and the cookie-painted theme. With CAPTURE_SCREENS set
-// it also writes review screenshots of every width, theme and language.
+// it also writes the role, More-sheet, collapsed-rail and developer captures
+// of the 2D.8 baseline (see recruitment-screens.spec.ts).
 const folder = process.env.CAPTURE_SCREENS ?? ''
 
 const companyName = 'شركة الندى للتجارة والمقاولات العامة'
@@ -36,19 +39,9 @@ const people: Array<[string, string, string]> = [
   ['Salma Ibrahim', 'hired', 'crm']
 ]
 
-const widths = [320, 360, 390, 768, 1024, 1440] as const
-
-async function settle(page: Page) {
-  await page.waitForLoadState('networkidle')
-  await page.evaluate(() => document.fonts.ready)
-}
-
 /** No page may scroll sideways at any supported width. */
 async function expectNoHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  )
-  expect(overflow).toBeLessThanOrEqual(0)
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
 }
 
 async function navKeys(page: Page, scope: string) {
@@ -85,17 +78,17 @@ test('the workspace shell follows the role, the URL and the display preferences'
     await registerOwner(db, owner, a, testInfo, baseURL)
     const memberId = await registerOwner(db, member, b, testInfo, baseURL)
     const now = Date.now()
-    seedInTransaction(db, () => {
-      db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(companyName, a)
+    await seedInTransaction(db, (tx) => {
+      tx.prepare('UPDATE workspaces SET name=? WHERE id=?').run(companyName, a)
       for (const [key, title] of jobs) {
-        db.prepare(
+        tx.prepare(
           "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
         ).run(`${a}-${key}`, a, title)
       }
       people.forEach(([name, stage, job], index) => {
         const id = `${a}-${index}`
         const created = new Date(now - 86_400_000 * (index + 2)).toISOString()
-        db.prepare(
+        tx.prepare(
           'INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,?,?,?,?)'
         ).run(
           id,
@@ -105,19 +98,21 @@ test('the workspace shell follows the role, the URL and the display preferences'
           `+96650000000${index}`,
           created
         )
-        db.prepare(
+        tx.prepare(
           'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
         ).run(id, a, `${a}-${job}`, id, stage, created, created)
       })
-      db.prepare(
+      tx.prepare(
         "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'admin')"
       ).run(`${a}-second`, a, memberId)
     })
-    for (const email of [`${a}@example.com`, `${b}@example.com`]) {
-      db.prepare(
-        "UPDATE user SET locale='ar', timeZone='Asia/Riyadh' WHERE email=?"
-      ).run(email)
-    }
+    await seedInTransaction(db, (tx) => {
+      for (const email of [`${a}@example.com`, `${b}@example.com`]) {
+        tx.prepare(
+          "UPDATE user SET locale='ar', timeZone='Asia/Riyadh' WHERE email=?"
+        ).run(email)
+      }
+    })
     await ownerContext.clearCookies({ name: 'starter_locale' })
     await memberContext.clearCookies({ name: 'starter_locale' })
 
@@ -261,16 +256,17 @@ test('the workspace shell follows the role, the URL and the display preferences'
       none: ['overview', 'assistant', 'members']
     }
     for (const [role, keys] of Object.entries(expected)) {
-      seedInTransaction(db, () => {
-        db.prepare('DELETE FROM recruitment_access WHERE member_id=?').run(
+      // oxlint-disable-next-line no-await-in-loop -- Each role is applied, then inspected.
+      await seedInTransaction(db, (tx) => {
+        tx.prepare('DELETE FROM recruitment_access WHERE member_id=?').run(
           `${a}-second`
         )
-        db.prepare('UPDATE workspace_members SET role=? WHERE id=?').run(
+        tx.prepare('UPDATE workspace_members SET role=? WHERE id=?').run(
           role === 'admin' ? 'admin' : 'member',
           `${a}-second`
         )
         if (role !== 'admin' && role !== 'none') {
-          db.prepare('INSERT INTO recruitment_access VALUES(?,?,?,?)').run(
+          tx.prepare('INSERT INTO recruitment_access VALUES(?,?,?,?)').run(
             `${a}-second`,
             a,
             role,
@@ -326,24 +322,14 @@ test('the workspace shell follows the role, the URL and the display preferences'
     if (!folder) {
       return
     }
-    // Review captures: every width, both themes, both languages.
+    // Shell captures the 2D.8 baseline (recruitment-screens.spec.ts) does not
+    // cover: the More sheet, the collapsed rail and the developer pages.
     // oxlint-disable no-await-in-loop -- Captures run one at a time.
     for (const lang of ['ar', 'en'] as const) {
-      db.prepare('UPDATE user SET locale=? WHERE email=?').run(lang, `${a}@example.com`)
+      await db
+        .prepare('UPDATE user SET locale=? WHERE email=?')
+        .run(lang, `${a}@example.com`)
       await ownerContext.clearCookies({ name: 'starter_locale' })
-      for (const theme of ['light', 'dark'] as const) {
-        await setTheme(ownerContext, baseURL, theme)
-        for (const width of widths) {
-          await owner.setViewportSize({ width, height: width < 768 ? 844 : 900 })
-          await owner.goto(recruitmentRoute(a))
-          await expect(owner.locator('html')).toHaveAttribute('lang', lang)
-          await settle(owner)
-          await expectNoHorizontalOverflow(owner)
-          await owner.screenshot({
-            path: join(folder, `shell-${lang}-${theme}-${width}.png`)
-          })
-        }
-      }
       await setTheme(ownerContext, baseURL, 'light')
       await owner.setViewportSize({ width: 390, height: 844 })
       await owner.goto(`${recruitmentRoute(a)}?tab=candidates&view=board`)
@@ -384,7 +370,6 @@ test('the workspace shell follows the role, the URL and the display preferences'
   } finally {
     await ownerContext.close()
     await memberContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })

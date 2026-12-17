@@ -1,7 +1,4 @@
-/* oxlint-disable effect/noNodeBuiltinImport -- The optional capture writes review screenshots to disk. */
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import {
   openLocalD1,
@@ -10,9 +7,6 @@ import {
   removeSyntheticCompanies,
   seedInTransaction
 } from './recruitment-fixture'
-
-// Review screenshots (fake data) when CAPTURE_SCREENS names a folder.
-const folder = process.env.CAPTURE_SCREENS ?? ''
 
 // 2D.5: a job opens at its own URL with its own pipeline, mixed-direction
 // titles keep their order, another company's job reads as not found, and a
@@ -41,10 +35,10 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
   try {
     await registerOwner(db, arabic, a, testInfo, baseURL)
     await registerOwner(db, english, b, testInfo, baseURL)
-    seedInTransaction(db, () => {
-      db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${a}@example.com`)
-      db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${b}@example.com`)
-      const job = db.prepare(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${a}@example.com`)
+      tx.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${b}@example.com`)
+      const job = tx.prepare(
         `INSERT INTO recruitment_jobs(id,workspace_id,title,department,location,description,status,created_at,updated_at)
         VALUES(?,?,?,?,?,?,?,'2026-12-01T09:00:00.000Z','2026-12-02T09:00:00.000Z')`
       )
@@ -62,7 +56,7 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
       const stages = ['new', 'new', 'screening', 'interview', 'rejected']
       for (const [index, stage] of stages.entries()) {
         const id = `${a}-${index}`
-        db.prepare(
+        tx.prepare(
           "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-12-03')"
         ).run(
           id,
@@ -70,7 +64,7 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
           index % 2 ? `Applicant ${index}` : `متقدم ${index}`,
           `${id}@example.org`
         )
-        db.prepare(
+        tx.prepare(
           'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
         ).run(
           id,
@@ -111,19 +105,6 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
     await expect(detail.getByRole('button', { name: /^افتح ملف/ })).toHaveCount(5)
     await expect(detail).toContainText('Customer Success')
     await expect(detail).toContainText('إدارة نظام CRM (Salesforce)')
-    if (folder) {
-      mkdirSync(folder, { recursive: true })
-      await arabic.screenshot({
-        path: join(folder, 'job-detail-ar-1440.png'),
-        fullPage: true
-      })
-      await arabic.setViewportSize({ width: 390, height: 844 })
-      await arabic.screenshot({
-        path: join(folder, 'job-detail-ar-390.png'),
-        fullPage: true
-      })
-      await arabic.setViewportSize({ width: 1440, height: 900 })
-    }
     // A reload keeps the detail; Back returns to the list.
     await arabic.reload()
     await expect(heading).toHaveText(crm)
@@ -158,31 +139,18 @@ test('job detail has its own URL, pipeline and mixed-direction titles', async ({
     await expect(
       english.locator('[data-job-detail]').getByRole('heading', { level: 2 })
     ).toHaveText('Data analyst (تحليل البيانات)')
-    if (folder) {
-      await english.screenshot({
-        path: join(folder, 'job-detail-en-390.png'),
-        fullPage: true
-      })
-      await arabic.goto(`${route(a)}?tab=jobs`)
-      await arabic.screenshot({
-        path: join(folder, 'jobs-list-ar-1440.png'),
-        fullPage: true
-      })
-    }
     expect(
       await english.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth
       )
     ).toBe(true)
-    expect(
-      db
-        .prepare('SELECT COUNT(*) AS count FROM recruitment_jobs WHERE workspace_id=?')
-        .get(b)?.count
-    ).toBe(2)
+    const jobs = await db
+      .prepare('SELECT COUNT(*) AS count FROM recruitment_jobs WHERE workspace_id=?')
+      .get(b)
+    expect(jobs?.count).toBe(2)
   } finally {
     await arabicContext.close()
     await englishContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })
