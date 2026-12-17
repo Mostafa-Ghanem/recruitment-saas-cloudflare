@@ -5,6 +5,7 @@ import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-conte
 import { runWorkspaceCapabilities } from '../capabilities'
 import { requireRequestSession } from './auth'
 import { requireWorkspaceAccess, requireWorkspacePermission } from './authorize'
+import { purgePublicCareers } from './public-careers-cache'
 import {
   type RecruitmentApplication,
   type RecruitmentJob,
@@ -298,6 +299,7 @@ export async function editRecruitmentJobHandler(input: {
   if (update.meta.changes === 0) {
     throw new Error('Job not found in this workspace')
   }
+  await purgePublicCareers(db, workspaceId, input.workspaceSlug)
 }
 
 export async function updateRecruitmentJobStatusHandler(input: {
@@ -331,6 +333,7 @@ export async function updateRecruitmentJobStatusHandler(input: {
   if (update.meta.changes === 0) {
     throw new Error('Job not found in this workspace')
   }
+  await purgePublicCareers(db, workspaceId, input.workspaceSlug)
 }
 
 export async function addRecruitmentCandidateHandler(input: {
@@ -522,6 +525,7 @@ export async function saveRecruitmentApplicationSettingsHandler(input: {
       new Date().toISOString()
     )
     .run()
+  await purgePublicCareers(db, workspaceId, input.workspaceSlug)
 }
 
 /** Lazy, tenant-scoped timeline retrieval; no other company's history is exposed. */
