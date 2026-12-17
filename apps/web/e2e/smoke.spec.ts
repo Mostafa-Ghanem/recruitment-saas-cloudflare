@@ -30,16 +30,18 @@ test('public homepage exposes every request stage and optional caller evidence',
     exact: true
   })
   await expect(contract).toBeVisible()
-  await page
+  const contractLink = page
     .getByRole('navigation', { name: 'Follow the request' })
     .getByRole('link', { name: /Contract/ })
-    .click()
-  await expect(contract).toBeInViewport()
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Follow the request' })
-      .getByRole('link', { name: /Contract/ })
-  ).toHaveAttribute('aria-current', 'step')
+  // The current step comes from an observer that attaches on hydration, so a
+  // click before that scrolls but marks nothing: click again until it does.
+  await expect(async () => {
+    await contractLink.click()
+    await expect(contract).toBeInViewport()
+    await expect(contractLink).toHaveAttribute('aria-current', 'step', {
+      timeout: 2000
+    })
+  }).toPass({ timeout: 30_000 })
   const caller = page.getByRole('region', { name: 'MCP tool, scrollable code' })
   await expect(caller).toBeHidden()
   await page
@@ -66,7 +68,7 @@ test('the homepage renders the live seed numbers and the real overview payload',
 // oxlint-disable-next-line vitest/prefer-each -- Playwright uses loops to parameterize tests; it has no test.each.
 for (const { entry, locale } of [
   { entry: '/docs', locale: 'en' },
-  { entry: '/no/docs', locale: 'nb' }
+  { entry: '/ar/docs', locale: 'ar' }
 ]) {
   test(`${entry} redirects to Quickstart and preserves the public locale`, async ({
     page
@@ -183,6 +185,9 @@ test('an unusable magic link leads back to credential entry', async ({ page }) =
     .getByRole('link', { name: 'Request a new link or use your password' })
     .click()
   await expect(page).toHaveURL(/\/sign-in$/)
+  // The password field is disabled until the form hydrates; on a cold dev
+  // server that takes longer than an assertion's deadline.
+  await page.locator('form[data-hydrated="true"]').waitFor()
   await expect(page.getByLabel('Password', { exact: true })).toBeEnabled()
 })
 

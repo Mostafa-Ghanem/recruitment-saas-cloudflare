@@ -108,7 +108,7 @@ function DocArticlePage() {
           </nav>
 
           <header className="mb-8">
-            <h1 className="mb-2 font-display text-3xl font-normal">
+            <h1 className="mb-2 font-display text-3xl font-semibold">
               {frontmatter.title}
             </h1>
             <p className="text-sm text-muted-foreground">{frontmatter.description}</p>

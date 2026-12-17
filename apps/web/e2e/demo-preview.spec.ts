@@ -18,15 +18,19 @@ test('visitors browse every workspace section without authentication', async ({
     .waitFor({ state: 'attached' })
   const navigation = page.locator('aside').getByRole('navigation')
   for (const name of [
-    'Members',
     'Billing',
     'API tokens',
     'Webhook endpoints',
     'Audit trail',
-    'Settings',
+    'Settings & team',
     'Assistant'
   ]) {
-    await navigation.getByRole('link', { name, exact: true }).click()
+    const link = navigation.getByRole('link', { name, exact: true })
+    // Developer tools fold behind their own disclosure until one is current.
+    if (!(await link.isVisible())) {
+      await navigation.getByText('Developer tools', { exact: true }).click()
+    }
+    await link.click()
     await expect(page).toHaveURL(/\/demo\//)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(

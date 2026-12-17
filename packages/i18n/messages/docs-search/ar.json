@@ -1,0 +1,10 @@
+{
+  "docs_search_title": "البحث في الأدلة",
+  "docs_search_label": "البحث في الأدلة",
+  "docs_search_hint": "ابحث في الأدلة الإنجليزية بموضوع أو عبارة، مثل الفوترة أو الخدمات الاختيارية.",
+  "docs_search_no_results": "لا توجد نتائج. جرّب كلمات أقل أو موضوعًا آخر.",
+  "docs_search_results": "نتائج البحث في الأدلة",
+  "docs_search_count": "عدد الأدلة المطابقة {count}",
+  "docs_search_source": "عرض المصدر",
+  "docs_search_language": "عناوين الأدلة ومحتواها بالإنجليزية."
+}

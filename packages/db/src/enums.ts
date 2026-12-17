@@ -18,7 +18,7 @@ export const systemRoles = ['admin', 'user'] as const
 export type SystemRoleValue = (typeof systemRoles)[number]
 
 /** Supported account interface and email locales. */
-export const accountLocales = ['en', 'nb'] as const
+export const accountLocales = ['en', 'ar'] as const
 export type AccountLocale = (typeof accountLocales)[number]
 
 /**

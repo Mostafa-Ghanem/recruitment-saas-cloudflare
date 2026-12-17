@@ -97,7 +97,7 @@ export function DeleteAccountPanel({
                   <Link
                     to="/workspaces/$workspaceSlug/members"
                     params={{ workspaceSlug: step.workspace.slug }}
-                    className="text-primary underline underline-offset-2"
+                    className="text-primary-ink underline underline-offset-2"
                   >
                     {step.workspace.name}
                   </Link>
@@ -120,7 +120,7 @@ export function DeleteAccountPanel({
                   <Link
                     to="/workspaces/$workspaceSlug/billing"
                     params={{ workspaceSlug: step.workspace.slug }}
-                    className="text-primary underline underline-offset-2"
+                    className="text-primary-ink underline underline-offset-2"
                   >
                     {step.workspace.name}
                   </Link>

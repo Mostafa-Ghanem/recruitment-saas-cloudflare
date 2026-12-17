@@ -17,18 +17,18 @@ it.effect('inlines the email palette and pixel spacing for translated long names
     const html = yield* Effect.promise(() =>
       render(
         WorkspaceInvitationEmail({
-          workspaceName: 'Økonomi og internasjonalt samarbeid '.repeat(4),
+          workspaceName: 'الاقتصاد والتعاون الدولي '.repeat(4),
           inviteUrl: 'https://example.com/invitations/accept?invitation=preview',
-          locale: 'nb'
+          locale: 'ar'
         })
       )
     )
-    expect(html).toContain('lang="nb-NO"')
+    expect(html).toContain('lang="ar-EG"')
     expect(html).toContain('background-color:rgb(30,30,46)')
     expect(html).toContain('background-color:rgb(203,166,247)')
     expect(html).toContain('padding:16px')
     expect(html).not.toContain('var(--color-')
-    expect(html).toContain('Økonomi og internasjonalt samarbeid')
+    expect(html).toContain('الاقتصاد والتعاون الدولي')
   })
 )
 
@@ -41,10 +41,10 @@ describe.each([
     incorrect: '1 workspaces'
   },
   {
-    locale: 'nb',
-    singular: '1 arbeidsområde',
-    plural: '2 arbeidsområder',
-    incorrect: '1 arbeidsområder'
+    locale: 'ar',
+    singular: 'مساحة عمل واحدة.',
+    plural: 'عدد مساحات العمل',
+    incorrect: 'عدد مساحات العمل المحذوفة 1.'
   }
 ] satisfies ReadonlyArray<{
   locale: Locale
@@ -64,43 +64,50 @@ describe.each([
         expect(text).toContain(singular)
         expect(text).toContain(plural)
         expect(text).not.toContain(incorrect)
+        if (locale === 'ar') {
+          if (counts.workspacesDeleted === 2) {
+            expect(text).toContain('عدد مساحات العمل المحذوفة 2.')
+          } else {
+            expect(text).toContain('عدد مساحات العمل التي غادرتها 2.')
+          }
+        }
       }
     })
   )
 })
 
 describe.each([
-  { enabled: true, en: 'turned on', nb: 'slått på' },
-  { enabled: false, en: 'turned off', nb: 'slått av' }
-])('two-factor enabled=$enabled', ({ enabled, en, nb }) => {
+  { enabled: true, en: 'turned on', ar: 'تم تفعيل التحقق بخطوتين' },
+  { enabled: false, en: 'turned off', ar: 'تم إيقاف التحقق بخطوتين' }
+])('two-factor enabled=$enabled', ({ enabled, en, ar }) => {
   it.effect('reports the change in both languages', () =>
     Effect.gen(function* () {
       const english = yield* Effect.promise(() =>
         render(TwoFactorChangedEmail({ enabled, locale: 'en' }), { plainText: true })
       )
-      const norwegian = yield* Effect.promise(() =>
-        render(TwoFactorChangedEmail({ enabled, locale: 'nb' }), { plainText: true })
+      const arabic = yield* Effect.promise(() =>
+        render(TwoFactorChangedEmail({ enabled, locale: 'ar' }), { plainText: true })
       )
       expect(english).toContain(en)
-      expect(norwegian).toContain(nb)
+      expect(arabic).toContain(ar)
     })
   )
 })
 
 describe.each([
-  { added: true, en: 'was added', nb: 'ble lagt til' },
-  { added: false, en: 'was removed', nb: 'ble fjernet' }
-])('passkey added=$added', ({ added, en, nb }) => {
+  { added: true, en: 'was added', ar: 'أُضيف مفتاح مرور' },
+  { added: false, en: 'was removed', ar: 'أُزيل مفتاح مرور' }
+])('passkey added=$added', ({ added, en, ar }) => {
   it.effect('reports the change in both languages', () =>
     Effect.gen(function* () {
       const english = yield* Effect.promise(() =>
         render(PasskeyChangedEmail({ added, locale: 'en' }), { plainText: true })
       )
-      const norwegian = yield* Effect.promise(() =>
-        render(PasskeyChangedEmail({ added, locale: 'nb' }), { plainText: true })
+      const arabic = yield* Effect.promise(() =>
+        render(PasskeyChangedEmail({ added, locale: 'ar' }), { plainText: true })
       )
       expect(english).toContain(en)
-      expect(norwegian).toContain(nb)
+      expect(arabic).toContain(ar)
     })
   )
 })
@@ -128,12 +135,22 @@ it.effect('keeps codes copyable and out of inbox previews for every purpose', ()
   })
 )
 
-it.effect('keeps Norwegian language metadata on the body as well as the document', () =>
-  Effect.gen(function* () {
-    const html = yield* Effect.promise(() =>
-      render(TwoFactorChangedEmail({ enabled: false, locale: 'nb' }))
-    )
-    expect(html).toContain('lang="nb-NO"')
-    expect(html).not.toMatch(/\blang="en(?:-US)?"/)
-  })
-)
+describe.each([
+  { locale: 'ar', tag: 'ar-EG', direction: 'rtl' },
+  { locale: 'en', tag: 'en-US', direction: 'ltr' }
+] as const)('email direction for $locale', ({ locale, tag, direction }) => {
+  it.effect('sets the same language and direction on the document and body', () =>
+    Effect.gen(function* () {
+      const html = yield* Effect.promise(() =>
+        render(TwoFactorChangedEmail({ enabled: false, locale }))
+      )
+      for (const element of [
+        html.match(/<html[^>]*>/)?.[0],
+        html.match(/<body[^>]*>/)?.[0]
+      ]) {
+        expect(element).toContain(`lang="${tag}"`)
+        expect(element).toContain(`dir="${direction}"`)
+      }
+    })
+  )
+})

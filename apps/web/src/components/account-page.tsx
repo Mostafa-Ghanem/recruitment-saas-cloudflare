@@ -80,7 +80,7 @@ export function AccountPage({
       <Link
         to="/verify-authentication"
         search={{ redirect }}
-        className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+        className="inline-flex items-center text-primary-ink underline underline-offset-4 max-md:min-h-11"
       >
         {m.security_verify_title()}
       </Link>

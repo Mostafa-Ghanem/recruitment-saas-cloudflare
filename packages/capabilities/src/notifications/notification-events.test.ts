@@ -14,12 +14,12 @@ describe('system notification events', () => {
     } satisfies SystemNotificationEvent
 
     const english = renderNotificationEvent(event, 'en')
-    const bokmal = renderNotificationEvent(event, 'nb')
+    const arabic = renderNotificationEvent(event, 'ar')
 
     expect(english.title).toBe('A System Admin accessed your account')
     expect(english.message).toContain('Martin Brandhaug')
-    expect(bokmal.title).toBe('En systemadministrator åpnet kontoen din')
-    expect(bokmal.message).toContain('60 minutter')
-    expect(bokmal).not.toEqual(english)
+    expect(arabic.title).toBe('دخل مدير النظام إلى حسابك')
+    expect(arabic.message).toContain('60 دقيقة')
+    expect(arabic).not.toEqual(english)
   })
 })

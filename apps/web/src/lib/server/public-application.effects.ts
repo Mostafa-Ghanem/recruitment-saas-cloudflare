@@ -1,6 +1,7 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError, effect/noTryCatch -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
 import { env } from 'cloudflare:workers'
 import { Schema } from 'effect'
+import { stageCv } from './recruitment-cv.effects'
 import { currentRequest } from '../request-context'
 import { type PublicApplyInput, type PublicApplyResult } from './public-application'
 
@@ -246,6 +247,12 @@ export async function submitPublicApplicationHandler(
       VALUES (?,?,?,NULL,'new',NULL,?)`)
       .bind(crypto.randomUUID(), job.workspace_id, applicationId, now)
   ]
+  const attachment = input.cv
+    ? await stageCv(db, job.workspace_id, applicationId, input.cv)
+    : null
+  if (attachment) {
+    statements.push(attachment.insert)
+  }
   // Cloudflare D1 batch is transactional; if candidate/app/history creation
   // races with a unique index, it fails together instead of creating orphans.
   try {
@@ -256,6 +263,9 @@ export async function submitPublicApplicationHandler(
       WHERE workspace_id=? AND job_id=? AND submission_key=? LIMIT 1`)
       .bind(job.workspace_id, jobId, key)
       .first<{ id: string }>()
+    if (attachment && retry?.id !== applicationId) {
+      await attachment.discard()
+    }
     if (retry) {
       return {
         outcome: 'already_submitted',

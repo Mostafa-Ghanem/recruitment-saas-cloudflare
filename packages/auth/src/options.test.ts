@@ -224,14 +224,14 @@ describe('makeAuthOptions', () => {
         )
         yield* Effect.promise(() =>
           hooks.after(
-            { id: 'usr_target', email: 'target@starter.test', locale: 'nb' },
+            { id: 'usr_target', email: 'target@starter.test', locale: 'ar' },
             { path: '/admin/remove-user', request }
           )
         )
 
         expect(beforeDelete).toHaveBeenCalledWith({ id: 'usr_target' }, request)
         expect(afterDelete).toHaveBeenCalledWith(
-          { id: 'usr_target', email: 'target@starter.test', locale: 'nb' },
+          { id: 'usr_target', email: 'target@starter.test', locale: 'ar' },
           request
         )
       })

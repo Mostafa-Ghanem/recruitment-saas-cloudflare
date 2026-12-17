@@ -39,7 +39,7 @@ describe('recipient auth email locale', () => {
     captured.outbox = []
   })
 
-  it('uses saved Bokmål for the real OTP and magic-link sends', async () => {
+  it('uses saved Arabic for the real OTP and magic-link sends', async () => {
     const sender = makeAuthEmailSender()
     await sender.sendOneTimeCode({
       email: 'MARTIN@EXAMPLE.COM',
@@ -52,12 +52,12 @@ describe('recipient auth email locale', () => {
     })
 
     expect(captured.outbox).toHaveLength(2)
-    expect(captured.outbox[0]?.subject).toBe('Innloggingskoden din')
-    expect(captured.outbox[0]?.html).toContain('Innloggingskoden din')
-    expect(captured.outbox[0]?.text).toContain('Bruk koden nedenfor for å fortsette.')
-    expect(captured.outbox[1]?.subject).toBe('Innloggingslenken din')
-    expect(captured.outbox[1]?.html).toContain('Innloggingslenken din')
-    expect(captured.outbox[1]?.text).toContain('Noen ba om en innloggingslenke')
+    expect(captured.outbox[0]?.subject).toBe('رمز تسجيل الدخول')
+    expect(captured.outbox[0]?.html).toContain('رمز تسجيل الدخول')
+    expect(captured.outbox[0]?.text).toContain('استخدم الرمز أدناه للمتابعة.')
+    expect(captured.outbox[1]?.subject).toBe('رابط تسجيل الدخول')
+    expect(captured.outbox[1]?.html).toContain('رابط تسجيل الدخول')
+    expect(captured.outbox[1]?.text).toContain('تلقّينا طلبًا لتسجيل الدخول بهذا البريد')
   })
 
   it('falls back to English for an unknown recipient on the real send path', async () => {
@@ -85,16 +85,14 @@ describe('recipient auth email locale', () => {
     await sendBackupCodesRotatedEmail({ email: 'martin@example.com' })
 
     expect(captured.outbox.map((message) => message.subject)).toEqual([
-      'Tofaktorautentisering er endret',
-      'Passnøkkel lagt til på kontoen din',
-      'Passordet ditt ble endret',
-      'Gjenopprettingskodene for tofaktorautentisering er erstattet'
+      'تغيّر إعداد التحقق بخطوتين',
+      'أُضيف مفتاح مرور إلى حسابك',
+      'تغيّرت كلمة المرور',
+      'استُبدلت رموز استرداد التحقق بخطوتين'
     ])
-    expect(captured.outbox[0]?.text).toContain('Tofaktorautentisering ble slått på.')
-    expect(captured.outbox[1]?.text).toContain('En passnøkkel ble lagt til')
-    expect(captured.outbox[2]?.text).toContain('Passordet for B2B SaaS Starter-kontoen')
-    expect(captured.outbox[3]?.text).toContain(
-      'De tidligere lagrede gjenopprettingskodene'
-    )
+    expect(captured.outbox[0]?.text).toContain('تم تفعيل التحقق بخطوتين.')
+    expect(captured.outbox[1]?.text).toContain('أُضيف مفتاح مرور إلى حسابك')
+    expect(captured.outbox[2]?.text).toContain('تغيير كلمة المرور من إعدادات الحساب')
+    expect(captured.outbox[3]?.text).toContain('لم تعد رموز الاسترداد السابقة صالحة.')
   })
 })

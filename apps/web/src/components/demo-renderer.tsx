@@ -94,7 +94,14 @@ export function DemoRenderer({ section }: { readonly section: DemoSection }) {
       )
     }
     case 'settings': {
-      return <WorkspaceSettingsPage workspaceSlug={slug} data={demoFixtures.settings} />
+      return (
+        <WorkspaceSettingsPage
+          workspaceSlug={slug}
+          data={demoFixtures.settings}
+          team={demoFixtures.members}
+          actorUserId="usr_demo"
+        />
+      )
     }
     case 'assistant': {
       return (

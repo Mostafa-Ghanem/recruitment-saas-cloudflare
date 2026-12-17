@@ -1,0 +1,18 @@
+{
+  "showcase_workspace_preview_alt": "مساحة عمل نموذجية ببيانات تجريبية",
+  "showcase_workspace_preview_caption": "مساحة تجريبية. الإجراءات هنا لا تغيّر البيانات.",
+  "showcase_workspace_heading": "جرّب التطبيق",
+  "showcase_workspace_description": "تصفّح الأعضاء والدعوات ورموز الوصول وسجل التدقيق ببيانات تجريبية دون تسجيل الدخول.",
+  "showcase_trace_navigation": "تتبّع الطلب",
+  "showcase_trace_request": "الطلب",
+  "showcase_trace_contract": "العقد",
+  "showcase_trace_capability": "الإمكانية",
+  "showcase_trace_runtime": "بيئة التشغيل",
+  "showcase_trace_compare_callers": "قارن بين طلبات الويب وREST وMCP",
+  "showcase_trace_response_note": "اسم النطاق للتوضيح. تعرض الاستجابة إشعارًا واحدًا من مساحة العمل التجريبية.",
+  "showcase_trace_fixture_note": "لا توجد مساحة تجريبية هنا. يعرض اسم النطاق والاستجابة مثالًا ببيانات نموذجية.",
+  "showcase_scrollable_code": "{label}، شيفرة قابلة للتمرير",
+  "showcase_trace_view_architecture": "عرض بنية النظام",
+  "showcase_provider_column": "المزوّد",
+  "showcase_workers_role": "تطبيق الويب وواجهتا REST وMCP والمهام الخلفية"
+}

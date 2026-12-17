@@ -1,3 +1,5 @@
+import { type RecruitmentAccess } from '@/lib/workspace-nav'
+import { type Viewer } from '@/lib/permissions'
 import { createContext, use } from 'react'
 import { type WorkspaceListItemProjection } from '@b2b-saas-starter/capabilities/workspace-projections'
 
@@ -37,6 +39,16 @@ export function findWorkspace(
 export type SidebarWorkspace = {
   readonly slug: string
   readonly name: string
+  /**
+   * The viewer's recruitment access there, remembered with the workspace so
+   * surfaces without one (/account) keep the same recruitment rows.
+   */
+  readonly recruitmentAccess?: RecruitmentAccess | null
+  /**
+   * The viewer's workspace role there, for the same reason: an owner's
+   * /account sidebar keeps the company administration rows.
+   */
+  readonly viewer?: Viewer
 }
 
 /**

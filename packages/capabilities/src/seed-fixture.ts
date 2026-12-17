@@ -62,7 +62,7 @@ export const seedSystemUsers: ReadonlyArray<SystemUserAccount> = [
 ]
 
 /** Account preferences are part of the account fixture, so auth email tests
- * exercise a saved Bokmål recipient while the demo login remains English by
+ * exercise a saved Arabic recipient while the demo login remains English by
  * default. */
 export const seedAccountPreferences: ReadonlyArray<SeedAccountPreference> =
   seedSystemUsers.map((account) => {
@@ -70,7 +70,7 @@ export const seedAccountPreferences: ReadonlyArray<SeedAccountPreference> =
       return {
         userId: account.id,
         email: account.email,
-        locale: 'nb',
+        locale: 'ar',
         timeZone: 'Europe/Oslo'
       }
     }

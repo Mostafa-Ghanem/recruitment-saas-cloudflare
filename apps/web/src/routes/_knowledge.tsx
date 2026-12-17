@@ -88,7 +88,7 @@ function KnowledgeLayout() {
         <Link
           to="/docs/search"
           search={{ q: '' }}
-          className="flex min-h-11 items-center py-2 text-sm text-primary underline underline-offset-4 md:hidden"
+          className="flex min-h-11 items-center py-2 text-sm text-primary-ink underline underline-offset-4 md:hidden"
         >
           {m.docs_search_title()}
         </Link>
@@ -121,7 +121,7 @@ function KnowledgeLayout() {
             <Link
               to="/docs/search"
               search={{ q: '' }}
-              className="p-2 text-sm text-primary underline underline-offset-4"
+              className="p-2 text-sm text-primary-ink underline underline-offset-4"
             >
               {m.docs_search_title()}
             </Link>

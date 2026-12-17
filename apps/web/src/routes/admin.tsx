@@ -8,7 +8,7 @@ import { type AuditEvent } from '@b2b-saas-starter/capabilities/governance/audit
 import { pageTitle } from '@/components/page/page-title'
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 
 import { AdminUserActions } from '@/components/admin-user-actions'
 import { AdminFailedDeliveries } from '@/components/admin-failed-deliveries'
@@ -196,10 +196,7 @@ export const Route = createFileRoute('/admin')({
   },
   // Parallel system-level reads; no workspace context is borrowed.
   loader: ({ deps, context }) =>
-    context.queryClient.query({
-      ...adminQuery(context.session.user.id, deps),
-      staleTime: 0
-    }),
+    loadPageQuery(context.queryClient, adminQuery(context.session.user.id, deps)),
   pendingComponent: RoutePending,
   component: AdminPage,
   head: () => ({ meta: [{ title: pageTitle(m.public_meta_admin()) }] })

@@ -1,0 +1,7 @@
+# Private application documents
+
+Apply the recruitment_cvs migration first. Only a non-preview stage with RECRUITMENT_CV_ENABLED=true provisions the dedicated private R2 bucket. Keep public access off. Preserve the bucket across updates. Do not disable the bucket while retaining documents.
+
+To enable new uploads, configure RECRUITMENT_CV_SCAN_URL with an approved HTTPS scanner and supply RECRUITMENT_CV_SCAN_TOKEN as a deployment secret. The scanner receives the raw PDF with bearer authentication. No applicant names or IDs accompany it. Approve processing and retention with that provider before enabling the integration. Only a successful JSON response with a boolean clean field equal to true is accepted. The application rejects redirects, timeout, missing configuration, rejected files, invalid headers or trailers and files over 2 MiB. The scanner is an external dependency. The application does not run its own malware engine.
+
+The applicant form remains gated by public intake settings. The authenticated recruitment panel reads and removes documents through scoped server functions. Remove the CV before deleting an application or workspace. If R2 cleanup is interrupted, reconcile object keys against recruitment_cvs before deleting confirmed orphan objects. Run node scripts/recruitment-cv-smoke.mjs with Node 24+ to test the SQLite and local provider simulation. Verify live R2 access, scan policy and data retention in isolated staging before use.

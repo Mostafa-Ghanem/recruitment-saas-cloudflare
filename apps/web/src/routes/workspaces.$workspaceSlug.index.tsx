@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceDashboardPage } from '@/components/workspace-dashboard-page'
 import { pageTitle } from '@/components/page/page-title'
@@ -21,10 +21,10 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/')({
   // soft segments the attention feed reads, each dropped (null) for an actor
   // without its permission, plus the onboarding checklist.
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...dashboardQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      dashboardQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: WorkspaceDashboardRoute,
   head: ({ params }) => ({

@@ -45,7 +45,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          'ui-popup bg-background fixed top-1/2 left-1/2 z-50 grid grid-cols-1 min-w-0 max-h-dialog-inset w-full max-w-dialog-inset -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-none border border-border p-6 shadow-lg sm:max-w-sm wrap-anywhere',
+          'ui-popup bg-background fixed top-1/2 left-1/2 z-50 grid grid-cols-1 min-w-0 max-h-dialog-inset w-full max-w-dialog-inset -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl border border-border p-6 shadow-lg sm:max-w-sm wrap-anywhere',
           className
         )}
         {...props}

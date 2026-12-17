@@ -12,14 +12,33 @@ export type RecruitmentJob = {
   location: string
   employment_type: string
   description: string
+  public_page: number
   application_count: number
   status: 'draft' | 'published' | 'closed'
   created_at: string
   updated_at: string
 }
 
+/** One job with its own pipeline (2D.5). */
+export type RecruitmentJobDetail = {
+  job: RecruitmentJob
+  stages: Record<string, number>
+  applications: Array<{
+    id: string
+    full_name: string
+    stage: string
+    created_at: string
+  }>
+  moreApplications: boolean
+}
+
+/** A move names the stage the viewer saw; a newer change by someone else wins. */
+export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
+
 export type RecruitmentApplication = {
   id: string
+  average_score?: number | null
+  score_count?: number
   candidate_id: string
   full_name: string
   email: string
@@ -31,6 +50,8 @@ export type RecruitmentApplication = {
 }
 
 export type RecruitmentOverview = {
+  moreJobs: boolean
+  moreApplications: boolean
   staleBefore: string
   jobs: Array<RecruitmentJob>
   applications: Array<RecruitmentApplication>
@@ -50,7 +71,19 @@ export type RecruitmentOverview = {
   }
 }
 
-const WorkspaceInput = Schema.Struct({ workspaceSlug: Schema.NonEmptyString })
+const WorkspaceInput = Schema.Struct({
+  workspaceSlug: Schema.NonEmptyString,
+  search: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+  stage: Schema.optional(Schema.String),
+  jobPage: Schema.optional(Schema.Number),
+  applicantPage: Schema.optional(Schema.Number),
+  timeZone: Schema.optional(Schema.String)
+})
+const JobInput = Schema.Struct({
+  workspaceSlug: Schema.NonEmptyString,
+  jobId: Schema.NonEmptyString
+})
 const CreateJobInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   title: Schema.String,
@@ -83,14 +116,22 @@ const CreateCandidateInput = Schema.Struct({
 const MoveApplicationInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   applicationId: Schema.NonEmptyString,
-  stage: Schema.String
+  stage: Schema.String,
+  expectedStage: Schema.optional(Schema.String)
 })
 
-export const loadRecruitmentServerFn = createServerFn({ method: 'GET' })
+export const loadRecruitmentServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(WorkspaceInput))
   .handler(async ({ data }): Promise<RecruitmentOverview> => {
     const { loadRecruitmentHandler } = await import('./recruitment.effects')
     return loadRecruitmentHandler(data)
+  })
+
+export const loadRecruitmentJobServerFn = createServerFn({ method: 'POST' })
+  .validator(Schema.decodeUnknownSync(JobInput))
+  .handler(async ({ data }): Promise<RecruitmentJobDetail> => {
+    const { loadRecruitmentJobHandler } = await import('./recruitment-job.effects')
+    return loadRecruitmentJobHandler(data)
   })
 
 export const createRecruitmentJobServerFn = createServerFn({ method: 'POST' })
@@ -123,7 +164,7 @@ export const addRecruitmentCandidateServerFn = createServerFn({ method: 'POST' }
 
 export const moveRecruitmentApplicationServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(MoveApplicationInput))
-  .handler(async ({ data }): Promise<void> => {
+  .handler(async ({ data }): Promise<StageMoveResult> => {
     const { moveRecruitmentApplicationHandler } = await import('./recruitment.effects')
     return moveRecruitmentApplicationHandler(data)
   })

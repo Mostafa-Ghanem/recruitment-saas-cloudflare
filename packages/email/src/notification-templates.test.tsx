@@ -138,23 +138,23 @@ describe('notification email templates', () => {
   )
 })
 
-it.effect('uses Norwegian singular and plural digest subjects', () =>
+it.effect('uses Arabic singular and plural digest subjects', () =>
   Effect.gen(function* () {
     const single = yield* rendered(
       NotificationDigestEmail({
         ...NotificationDigestEmail.PreviewProps,
         items: NotificationDigestEmail.PreviewProps.items.slice(0, 1),
-        locale: 'nb'
+        locale: 'ar'
       })
     )
     const multiple = yield* rendered(
       NotificationDigestEmail({
         ...NotificationDigestEmail.PreviewProps,
-        locale: 'nb'
+        locale: 'ar'
       })
     )
-    expect(single.html).toContain('1 ulest varsel')
-    expect(single.html).not.toContain('1 uleste')
-    expect(multiple.html).toContain('2 uleste varsler')
+    expect(single.html).toContain('إشعار واحد غير مقروء (1)')
+    expect(single.html).not.toContain('عدد الإشعارات غير المقروءة 1')
+    expect(multiple.html).toContain('عدد الإشعارات غير المقروءة 2')
   })
 )

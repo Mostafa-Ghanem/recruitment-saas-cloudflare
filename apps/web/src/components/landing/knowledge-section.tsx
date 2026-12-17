@@ -12,7 +12,7 @@ function KnowledgeSection({
   return (
     <section className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-16">
       <div>
-        <h2 className="font-display text-balance text-3xl font-normal leading-display sm:text-4xl">
+        <h2 className="font-display text-balance text-3xl font-semibold leading-display sm:text-4xl">
           {m.public_knowledge_heading()}
         </h2>
         <p className="mt-4 max-w-2xl text-pretty text-sm leading-relaxed text-muted-foreground">
@@ -33,7 +33,7 @@ function KnowledgeSection({
                   className="group -mx-3 flex items-baseline justify-between gap-6 border-b border-border px-3 py-4 transition-colors hover:bg-accent/40"
                 >
                   <span>
-                    <span className="block text-sm font-medium group-hover:text-primary">
+                    <span className="block text-sm font-medium group-hover:text-primary-ink">
                       {doc.frontmatter.title}
                     </span>
                     <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">

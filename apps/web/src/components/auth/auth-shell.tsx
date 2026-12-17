@@ -4,24 +4,16 @@ import { CheckIcon, ArrowUpRightIcon } from 'lucide-react'
 import { type ReactNode } from 'react'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { LanguageSwitcher } from '@/components/language-switcher'
-import geistSerifWoff2 from '@/assets/fonts/geist-serif/GeistSerif-Regular.woff2?url'
 
 /** Dedicated entry surface for the two primary credential routes. */
 export function AuthShell({ children }: { readonly children: ReactNode }) {
   return (
     <div className="relative isolate flex min-h-dvh flex-col bg-background text-foreground">
-      <link
-        rel="preload"
-        href={geistSerifWoff2}
-        as="font"
-        type="font/woff2"
-        crossOrigin="anonymous"
-      />
       <LightRays />
       <a
         // oxlint-disable-next-line react-doctor/anchor-target-exists -- AuthCardForm owns the main-content landmark inside this shell.
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-primary focus:text-primary-foreground focus:underline"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:bg-primary focus:text-primary-foreground focus:underline"
       >
         {m.common_skip_to_content()}
       </a>
@@ -34,19 +26,13 @@ export function AuthShell({ children }: { readonly children: ReactNode }) {
             height={40}
             className="size-10 shrink-0"
           />
-          <span className="text-sm font-semibold tracking-tight">B2B SaaS Starter</span>
+          <span className="text-sm font-semibold tracking-tight">HireFlow</span>
         </Link>
-        <Link
-          to="/help"
-          reloadDocument
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline max-md:min-h-11 max-md:py-3"
-        >
-          {m.public_meta_support()}
-        </Link>
+        <LanguageSwitcher />
       </header>
-      <div className="relative mx-auto grid w-full max-w-7xl flex-1 items-center px-6 py-10 outline-none sm:px-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(440px,0.8fr)] lg:gap-20 lg:px-14 lg:py-16">
+      <div className="relative mx-auto grid w-full max-w-7xl flex-1 items-center px-4 py-5 outline-none sm:px-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(440px,0.8fr)] lg:gap-20 lg:px-14 lg:py-16">
         <section
-          className="hidden min-h-140 flex-col justify-between border border-border bg-card/40 p-8 lg:flex xl:p-12"
+          className="hidden min-h-120 flex-col rounded-3xl justify-between border border-border bg-card/40 p-8 lg:flex xl:p-12"
           aria-labelledby="auth-brand-title"
         >
           <div>
@@ -74,14 +60,14 @@ export function AuthShell({ children }: { readonly children: ReactNode }) {
                 key={capability}
                 className="flex items-center gap-2 text-sm text-muted-foreground"
               >
-                <CheckIcon className="size-4 text-primary" aria-hidden="true" />
+                <CheckIcon className="size-4 text-primary-ink" aria-hidden="true" />
                 {capability}
               </li>
             ))}
           </ul>
         </section>
         <section
-          className="mx-auto w-full max-w-md"
+          className="mx-auto w-full min-w-0 max-w-md"
           aria-label={m.auth_design_account_access()}
         >
           {children}
@@ -102,7 +88,6 @@ export function AuthShell({ children }: { readonly children: ReactNode }) {
           >
             {m.terms()}
           </Link>
-          <LanguageSwitcher />
           <Link
             to="/"
             className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"

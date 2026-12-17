@@ -1,7 +1,7 @@
 'use client'
 
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
-import { ChevronRightIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon } from 'lucide-react'
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
@@ -53,6 +53,33 @@ function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
   )
 }
 
+function DropdownMenuRadioGroup(props: MenuPrimitive.RadioGroup.Props) {
+  return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
+}
+
+/** A single-choice item: `menuitemradio` with its checked state announced. */
+function DropdownMenuRadioItem({
+  className,
+  children,
+  ...props
+}: MenuPrimitive.RadioItem.Props) {
+  return (
+    <MenuPrimitive.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      className={cn(
+        'focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 relative grid cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 max-md:min-h-11',
+        className
+      )}
+      {...props}
+    >
+      <MenuPrimitive.RadioItemIndicator className="col-start-1 flex items-center">
+        <CheckIcon aria-hidden="true" />
+      </MenuPrimitive.RadioItemIndicator>
+      <span className="col-start-2 min-w-0 truncate">{children}</span>
+    </MenuPrimitive.RadioItem>
+  )
+}
+
 function DropdownMenuGroup(props: MenuPrimitive.Group.Props) {
   return <MenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />
 }
@@ -101,7 +128,7 @@ function DropdownMenuSubmenuTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon className="ml-auto size-4 text-muted-foreground" />
+      <ChevronRightIcon className="ms-auto size-4 text-muted-foreground rtl:rotate-180" />
     </MenuPrimitive.SubmenuTrigger>
   )
 }
@@ -142,6 +169,8 @@ export {
   DropdownMenuItem,
   DropdownMenuGroup,
   DropdownMenuGroupLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSubmenu,
   DropdownMenuSubmenuTrigger,

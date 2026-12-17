@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { defineConfig, devices } from '@playwright/test'
 
 const port = Number(process.env.E2E_PORT ?? 3071)
 const baseURL = `http://localhost:${port}`
 const devServer = process.env.E2E_SERVER === 'dev'
+// Tests seed the local D1 through the preview's own binding (see
+// scripts/e2e-d1-bridge.ts) so the database file keeps a single writer.
+// Set here, in the runner, so every Playwright worker inherits the same pair.
+process.env.E2E_D1_BRIDGE_PORT ??= String(port + 1000)
+process.env.E2E_D1_BRIDGE_TOKEN ??= randomUUID()
 
 export default defineConfig({
   testDir: './e2e',
@@ -32,7 +38,9 @@ export default defineConfig({
     env: {
       DEV_WEB_PORT: String(port),
       BETTER_AUTH_URL: baseURL,
-      BETTER_AUTH_TRUSTED_ORIGINS: baseURL
+      BETTER_AUTH_TRUSTED_ORIGINS: baseURL,
+      E2E_D1_BRIDGE_PORT: process.env.E2E_D1_BRIDGE_PORT,
+      E2E_D1_BRIDGE_TOKEN: process.env.E2E_D1_BRIDGE_TOKEN
     },
     // Locally a dev server on :3071 is usually already running and reusing it
     // saves a cold start. CI always starts its own: a process still holding
@@ -67,14 +75,14 @@ export default defineConfig({
       // Finish each browser before the next reuses its credentials/counters.
       dependencies: ['authentication', 'chromium'],
       testMatch:
-        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility)\.spec\.ts/,
+        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility|recruitment-dialog-focus)\.spec\.ts/,
       use: { ...devices['Desktop Firefox'] }
     },
     {
       name: 'webkit',
       dependencies: ['authentication', 'firefox'],
       testMatch:
-        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility)\.spec\.ts/,
+        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility|recruitment-dialog-focus)\.spec\.ts/,
       use: { ...devices['Desktop Safari'] }
     }
   ]

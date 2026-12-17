@@ -25,12 +25,12 @@ async function expectPageFits(page: Page) {
 // oxlint-disable-next-line vitest/prefer-each -- Playwright parameterizes tests with loops; its test API has no each method.
 for (const { locale, signInLabel, demoLabel } of [
   { locale: 'en', signInLabel: 'Sign in', demoLabel: 'Explore demo' },
-  { locale: 'nb', signInLabel: 'Logg inn', demoLabel: 'Utforsk demoen' }
+  { locale: 'ar', signInLabel: 'تسجيل الدخول', demoLabel: 'استكشاف النسخة التجريبية' }
 ]) {
   test(`the ${locale} public header keeps sign-in reachable at 320px`, async ({
     page
   }) => {
-    await page.goto(locale === 'nb' ? '/no' : '/')
+    await page.goto(locale === 'ar' ? '/ar' : '/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect
       .poll(() =>
@@ -127,7 +127,7 @@ test.describe('owner controls on a narrow screen', () => {
   test('enlarged confirmation text remains scrollable and cancellable', async ({
     page
   }) => {
-    await page.goto('/workspaces/starter-lab/settings')
+    await page.goto('/workspaces/starter-lab/settings?tab=general')
     await page
       .locator('header [data-slot="select-trigger"]:enabled')
       .waitFor({ state: 'attached' })

@@ -1,17 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceSettingsPage } from '@/components/workspace-settings-page'
-import { loadWorkspaceSettingsServerFn } from '@/lib/server/workspace-settings'
+import { loadSettingsHubServerFn } from '@/lib/server/settings-hub'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
 // The auth gate lives on the /workspaces layout route (workspaces.tsx);
 // `context.session` arrives from there.
 function settingsQuery(actorId: string, workspaceSlug: string) {
   return pageQueryOptions(['workspace-settings', actorId, workspaceSlug], () =>
-    loadWorkspaceSettingsServerFn({ data: { workspaceSlug } })
+    loadSettingsHubServerFn({ data: { workspaceSlug } })
   )
 }
 
@@ -20,10 +20,10 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/settings')({
   // read is never read, so it arrives as `null` rather than as data the
   // component has to remember to hide.
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...settingsQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      settingsQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: WorkspaceSettingsRoute,
   head: ({ params }) => ({
@@ -44,12 +44,15 @@ function WorkspaceSettingsRoute() {
   const { data } = useSuspenseQuery(
     settingsQuery(Route.useRouteContext().session.user.id, workspaceSlug)
   )
-  const systemRole = Route.useRouteContext().session.user.role
+  const session = Route.useRouteContext().session
   return (
     <WorkspaceSettingsPage
       workspaceSlug={workspaceSlug}
-      data={data}
-      systemRole={systemRole}
+      data={data.settings}
+      team={data.team}
+      recruitment={data.recruitment}
+      systemRole={session.user.role}
+      actorUserId={session.user.id}
     />
   )
 }

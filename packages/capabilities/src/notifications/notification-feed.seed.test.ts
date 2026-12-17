@@ -342,7 +342,7 @@ describe('seed notification feed: email and digest reads', () => {
       })
       yield* service.set({
         userId: 'usr_demo',
-        locale: 'nb',
+        locale: 'ar',
         timeZone: 'Europe/Oslo'
       })
       const candidates = yield* notifications.listDigestCandidates({
@@ -351,7 +351,7 @@ describe('seed notification feed: email and digest reads', () => {
       })
       expect(candidates[0]?.recipient).toMatchObject({
         userId: 'usr_demo',
-        locale: 'nb',
+        locale: 'ar',
         timeZone: 'Europe/Oslo'
       })
     }).pipe(Effect.provide(layer))

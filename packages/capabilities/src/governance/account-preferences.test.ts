@@ -14,9 +14,9 @@ const layer = Layer.merge(
   SeedAccountPreferences([
     { userId: 'usr_demo', locale: null, timeZone: null },
     {
-      userId: 'usr_nb',
+      userId: 'usr_ar',
       email: 'martin@example.com',
-      locale: 'nb',
+      locale: 'ar',
       timeZone: 'Europe/Oslo'
     }
   ]).pipe(Layer.provide(audit))
@@ -31,25 +31,25 @@ describe('account preferences', () => {
         timeZone: null
       })
       expect(yield* preferences.getByEmail('MARTIN@example.com')).toEqual({
-        locale: 'nb',
+        locale: 'ar',
         timeZone: 'Europe/Oslo'
       })
       expect(yield* preferences.getByEmail('unknown@example.com')).toBeNull()
       expect(
         yield* preferences.set({
           userId: 'usr_demo',
-          locale: 'nb',
+          locale: 'ar',
           timeZone: 'Europe/Oslo',
           initializeTimeZone: true
         })
-      ).toEqual({ locale: 'nb', timeZone: 'Europe/Oslo' })
+      ).toEqual({ locale: 'ar', timeZone: 'Europe/Oslo' })
       expect(
         yield* preferences.set({
           userId: 'usr_demo',
           timeZone: 'America/New_York',
           initializeTimeZone: true
         })
-      ).toEqual({ locale: 'nb', timeZone: 'Europe/Oslo' })
+      ).toEqual({ locale: 'ar', timeZone: 'Europe/Oslo' })
       expect(
         yield* preferences.set({
           userId: 'usr_demo',

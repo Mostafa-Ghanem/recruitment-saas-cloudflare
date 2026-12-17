@@ -1,6 +1,6 @@
 /* oxlint-disable effect/noNewPromise -- this build boundary uses Node's async filesystem and compiler APIs */
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
 import { compile } from '@inlang/paraglide-js'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -40,7 +40,7 @@ async function filesUnder(directory) {
 
 async function loadLocale(locale) {
   const allFiles = await filesUnder(sourceRoot)
-  const files = allFiles.filter((file) => file.endsWith(`/${locale}.json`))
+  const files = allFiles.filter((file) => basename(file) === `${locale}.json`)
   const merged = {}
   const rawFiles = await Promise.all(files.map((file) => readFile(file, 'utf8')))
   for (const [index, raw] of rawFiles.entries()) {
@@ -137,35 +137,35 @@ await compile({
       pattern: '/',
       localized: [
         ['en', '/'],
-        ['nb', '/no']
+        ['ar', '/ar']
       ]
     },
     ...['pricing', 'privacy', 'terms', 'help', 'changelog', 'faq'].map((path) => ({
       pattern: `/${path}`,
       localized: [
         ['en', `/${path}`],
-        ['nb', `/no/${path}`]
+        ['ar', `/ar/${path}`]
       ]
     })),
     {
       pattern: '/docs',
       localized: [
         ['en', '/docs'],
-        ['nb', '/no/docs']
+        ['ar', '/ar/docs']
       ]
     },
     {
       pattern: '/blog',
       localized: [
         ['en', '/blog'],
-        ['nb', '/no/blog']
+        ['ar', '/ar/blog']
       ]
     },
     ...['docs', 'blog'].map((path) => ({
       pattern: `/${path}/:path(.*)?`,
       localized: [
         ['en', `/${path}/:path(.*)?`],
-        ['nb', `/no/${path}/:path(.*)?`]
+        ['ar', `/ar/${path}/:path(.*)?`]
       ]
     }))
   ],

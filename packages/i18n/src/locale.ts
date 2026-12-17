@@ -1,5 +1,5 @@
 /** The locales shipped by the starter. */
-export const LOCALES = ['en', 'nb'] as const
+export const LOCALES = ['en', 'ar'] as const
 
 export type Locale = (typeof LOCALES)[number]
 
@@ -15,9 +15,9 @@ export function isLocale(value: unknown): value is Locale {
 }
 
 /** The BCP 47 tag used by Intl for a starter locale. */
-export function intlLocale(locale: Locale): 'en-US' | 'nb-NO' {
-  if (locale === 'nb') {
-    return 'nb-NO'
+export function intlLocale(locale: Locale): 'en-US' | 'ar-EG' {
+  if (locale === 'ar') {
+    return 'ar-EG'
   }
   return 'en-US'
 }
@@ -73,7 +73,7 @@ function languagePreferences(
 /**
  * Resolve a browser or HTTP language value to a supported locale.
  *
- * `nb` and the Norwegian aliases (`no`, `nb-NO`) map to Bokmål. Unsupported,
+ * Regional Arabic tags resolve to Arabic. Unsupported,
  * empty, and wildcard-only values deliberately fall back to English.
  */
 export function localeFromLanguage(input: LanguageInput): Locale {
@@ -82,8 +82,8 @@ export function localeFromLanguage(input: LanguageInput): Locale {
     .toSorted((left, right) => right.quality - left.quality || left.order - right.order)
   for (const { tag } of preferences) {
     const language = tag.split('-', 1)[0]
-    if (language === 'nb' || language === 'no') {
-      return 'nb'
+    if (language === 'ar') {
+      return 'ar'
     }
     if (language === 'en') {
       return 'en'

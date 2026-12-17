@@ -87,31 +87,31 @@ test('public docs search supports empty states, body matches and keyboard naviga
   })
 })
 
-test('docs search retains Norwegian navigation on mobile and after refresh', async ({
+test('docs search retains Arabic navigation on mobile and after refresh', async ({
   page
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const response = await page.goto('/no/docs/getting-started/quickstart')
+  const response = await page.goto('/ar/docs/getting-started/quickstart')
   expect(response?.status()).toBe(200)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   await page
-    .getByRole('link', { name: 'Søk i dokumentasjonen', exact: true })
+    .getByRole('link', { name: 'البحث في الأدلة', exact: true })
     .filter({ visible: true })
     .click()
-  const input = page.getByRole('searchbox', { name: 'Søk i dokumentasjonen' })
+  const input = page.getByRole('searchbox', { name: 'البحث في الأدلة' })
   await input.fill('quickstart')
   await input.press('Enter')
   await page.reload()
   await expect(input).toHaveValue('quickstart')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   const result = page
-    .getByRole('list', { name: 'Dokumentasjonsresultater' })
+    .getByRole('list', { name: 'نتائج البحث في الأدلة' })
     .getByRole('link', { name: 'Quickstart', exact: true })
-  await expect(result).toHaveAttribute('href', '/no/docs/getting-started/quickstart')
+  await expect(result).toHaveAttribute('href', '/ar/docs/getting-started/quickstart')
   await testInfo.attach('mobile-search', {
     body: await page.screenshot({ fullPage: true }),
     contentType: 'image/png'
   })
   await result.click()
-  await expect(page).toHaveURL(/\/no\/docs\/getting-started\/quickstart$/)
+  await expect(page).toHaveURL(/\/ar\/docs\/getting-started\/quickstart$/)
 })

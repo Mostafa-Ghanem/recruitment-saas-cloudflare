@@ -17,7 +17,7 @@ import {
 } from '@/lib/server/assistant-tasks'
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceAssistantPage } from '@/components/workspace-assistant-page'
@@ -53,10 +53,10 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/assistant')({
     // so cancellation by a newer mutation protects those results.
     // oxlint-disable-next-line effect/noNewPromise -- refresh independent page and task-list queries in parallel
     const [data] = await Promise.all([
-      context.queryClient.query({
-        ...assistantQuery(context.session.user.id, params.workspaceSlug),
-        staleTime: 0
-      }),
+      loadPageQuery(
+        context.queryClient,
+        assistantQuery(context.session.user.id, params.workspaceSlug)
+      ),
       context.queryClient.invalidateQueries({
         queryKey: [
           'assistant-investigation-tasks',

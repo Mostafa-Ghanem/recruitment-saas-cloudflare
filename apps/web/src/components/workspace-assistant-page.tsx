@@ -265,7 +265,7 @@ function AssistantPage({
                 <Link
                   to="/docs/$category/$slug"
                   params={{ category: 'getting-started', slug: 'optional-providers' }}
-                  className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 items-center text-primary-ink underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   {m.assistant_setup_docs()}
                 </Link>

@@ -272,6 +272,7 @@ const backgroundBindingNames = {
 } as const
 
 const webBindingNames = {
+  recruitmentCvBucket: 'RECRUITMENT_CV_BUCKET',
   assistantConversations: resourceBindingNames.assistantConversations,
   database: resourceBindingNames.database,
   workersAi: resourceBindingNames.workersAi,
@@ -379,6 +380,57 @@ export const stageNamePattern = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 /** `pr-<number>` stages are the ephemeral per-pull-request previews (ADR 0065). */
 export function isPreviewStage(stage: string): boolean {
   return /^pr-\d+$/.test(stage)
+}
+
+/**
+ * Workers observability per stage. Cloudflare bills Workers Logs per GB from
+ * 2026-12-01: Paid includes 50 GB ingested and 10 GB-month stored, then
+ * $0.25/GB ingested and $0.10/GB-month stored. That pool is SHARED with Workers
+ * Traces, Containers logs, R2 data access logs, and AI Gateway logs, so three
+ * Workers at full sampling with persisted traces fill it from two sides.
+ *
+ * Production samples logs and traces at 10% and does not persist traces.
+ * Every other stage (previews, `dev_<user>`, local dev) keeps full visibility.
+ * Issues stay enabled everywhere: they are low volume and high value. Do not
+ * raise production back to 1 without re-checking the observability bill.
+ *
+ * Trade-off: head sampling decides per request, before the outcome is known.
+ * Cloudflare documents no exemption for errors, so production keeps the logs
+ * and traces of only ~10% of failing requests too. Issues (uncaught
+ * exceptions, failed invocations, 5xx, `console.error`) is the error signal;
+ * docs/recruitment/CLOUDFLARE_COST_AR.md records what remains unverified.
+ */
+export const productionObservabilitySampleRate = 0.1
+
+export type WorkerObservabilitySettings = {
+  readonly enabled: true
+  readonly logs: {
+    readonly enabled: true
+    readonly invocationLogs: true
+    readonly headSamplingRate: number
+  }
+  readonly traces: {
+    readonly enabled: true
+    readonly headSamplingRate: number
+    readonly persist: boolean
+  }
+  readonly issues: { readonly enabled: true }
+  readonly redactQueryString: true
+}
+
+export function workerObservability(
+  stage: string,
+  dev: boolean
+): WorkerObservabilitySettings {
+  const production = !dev && stage === productionStage
+  const rate = production ? productionObservabilitySampleRate : 1
+  return {
+    enabled: true,
+    logs: { enabled: true, invocationLogs: true, headSamplingRate: rate },
+    traces: { enabled: true, headSamplingRate: rate, persist: !production },
+    issues: { enabled: true },
+    redactQueryString: true
+  }
 }
 
 export type WorkerApp = 'web' | 'api' | 'background'

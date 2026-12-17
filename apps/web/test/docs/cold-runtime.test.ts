@@ -6,7 +6,7 @@ import { Miniflare, convertV4MiniflareOptions, Response, type Request } from 'mi
 import { expect, it } from 'vite-plus/test'
 import { workerCompatibility } from '../../../../infra/bindings'
 
-const locales = ['en', 'nb']
+const locales = ['en', 'ar']
 
 function runtime(gate?: (request: Request) => Promise<Response> | Response) {
   const root = resolve(import.meta.dirname, '../../dist-docs-runtime/server')
@@ -33,7 +33,7 @@ function runtime(gate?: (request: Request) => Promise<Response> | Response) {
 
 async function article(worker: Miniflare, locale: string) {
   const response = await worker.dispatchFetch(
-    `https://docs.test${locale === 'nb' ? '/no' : ''}/docs/getting-started/quickstart`,
+    `https://docs.test${locale === 'ar' ? '/ar' : ''}/docs/getting-started/quickstart`,
     { signal: AbortSignal.timeout(15_000) }
   )
   return { status: response.status, body: await response.text() }
@@ -46,9 +46,9 @@ function expectArticle(result: Awaited<ReturnType<typeof article>>, locale: stri
   expect(result.body).toMatch(
     /<h2\b[^>]*id="install-and-run"[^>]*>Install and run<\/h2>/
   )
-  expect(result.body).toContain(`${locale === 'nb' ? '/no' : ''}/docs/`)
-  expect(result.body).toContain(locale === 'nb' ? 'Kom i gang' : 'Getting started')
-  expect(result.body).not.toContain(locale === 'nb' ? 'Getting started' : 'Kom i gang')
+  expect(result.body).toContain(`${locale === 'ar' ? '/ar' : ''}/docs/`)
+  expect(result.body).toContain(locale === 'ar' ? 'البدء' : 'Getting started')
+  expect(result.body).not.toContain(locale === 'ar' ? 'Getting started' : 'البدء')
   expect(result.body).not.toContain('Controlled metadata loading failure')
 }
 
@@ -99,7 +99,7 @@ it('recovers after the first metadata boundary rejects in the same isolate', asy
     expect(attempts).toBeGreaterThan(0)
     const failedAttempts = attempts
     failing = false
-    expectArticle(await article(worker, 'nb'), 'nb')
+    expectArticle(await article(worker, 'ar'), 'ar')
     expect(attempts).toBeGreaterThan(failedAttempts)
     const completedAttempts = attempts
     expectArticle(await article(worker, 'en'), 'en')

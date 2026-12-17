@@ -1,0 +1,17 @@
+import { defineConfig, devices } from '@playwright/test'
+import base from './playwright.config'
+
+export default defineConfig({
+  ...base,
+  testDir: './e2e-audit',
+  workers: 1,
+  retries: 0,
+  reporter: [['list']],
+  outputDir: `${process.env.AUDIT_OUT ?? '/tmp/a11y-audit'}/test-results`,
+  use: { ...base.use, screenshot: 'only-on-failure', trace: 'off' },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } }
+  ]
+})

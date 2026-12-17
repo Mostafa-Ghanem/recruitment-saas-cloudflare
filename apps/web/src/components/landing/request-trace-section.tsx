@@ -130,7 +130,7 @@ function RequestTraceSection({
         <div className="max-w-3xl">
           <h2
             id="request-trace-heading"
-            className="font-display text-4xl font-normal leading-display sm:text-5xl"
+            className="font-display text-4xl font-semibold leading-display sm:text-5xl"
           >
             {m.public_request_heading()}
           </h2>
@@ -149,7 +149,7 @@ function RequestTraceSection({
                       href={`#request-${stage.id}`}
                       aria-current={activeStage === stage.id ? 'step' : undefined}
                       onClick={() => setActiveStage(stage.id)}
-                      className="flex min-h-11 items-center gap-3 border-b border-border py-3 text-sm text-muted-foreground hover:text-foreground aria-current:font-medium aria-current:text-signal"
+                      className="flex min-h-11 items-center gap-3 border-b border-border py-3 text-sm text-muted-foreground hover:text-foreground aria-current:font-medium aria-current:text-signal-ink"
                     >
                       <span className="font-mono text-xs">{index + 1}</span>
                       {stage.label}
@@ -271,7 +271,7 @@ function RequestTraceSection({
                     key={row.node}
                     className="grid gap-2 border-b border-border py-5 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-6"
                   >
-                    <dt className="font-mono text-sm font-medium text-signal">
+                    <dt className="font-mono text-sm font-medium text-signal-ink">
                       {row.node}
                     </dt>
                     <dd>

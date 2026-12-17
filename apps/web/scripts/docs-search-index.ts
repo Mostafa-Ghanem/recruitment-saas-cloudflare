@@ -45,7 +45,7 @@ function buildIndex(root: string): ReadonlyArray<DocsSearchArticle> {
     .map((entry) => resolve(entry.parentPath, entry.name))
     .toSorted()
     .map((file) => {
-      const relative = file.slice(root.length + 1)
+      const relative = file.slice(root.length + 1).replaceAll('\\', '/')
       const [category, filename, extra] = relative.split('/')
       assert(
         category && filename && !extra && isDocCategory(category),

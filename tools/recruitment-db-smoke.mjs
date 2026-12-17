@@ -112,9 +112,28 @@ assert.throws(
       .run(),
   /CHECK/
 )
-db.prepare(
-  `UPDATE recruitment_applications SET stage='interview' WHERE id='valid'`
-).run()
+// Execute the actual paired statements, including a stale concurrent write.
+const handler = readFileSync(
+  new URL('../apps/web/src/lib/server/recruitment.effects.ts', import.meta.url),
+  'utf8'
+).split('function moveRecruitmentApplicationHandler')[1]
+const statements = [...handler.matchAll(/\.prepare\(`([^`]+)`\)/g)]
+const move = db.prepare(statements[1][1])
+const audit = db.prepare(statements[2][1])
+for (const target of ['interview', 'offer']) {
+  db.exec('BEGIN')
+  move.run(target, 'now', 'workspace-a', 'valid', 'new')
+  audit.run(target, 'new', target, 'admin', 'now', 'workspace-a', 'valid', target)
+  db.exec('COMMIT')
+}
+assert.deepEqual(
+  db
+    .prepare('SELECT from_stage,to_stage FROM recruitment_stage_history')
+    .all()
+    .map(({ from_stage, to_stage }) => [from_stage, to_stage]),
+  [['new', 'interview']]
+)
+db.exec("DELETE FROM recruitment_stage_history WHERE id='interview'")
 assert.equal(
   db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get('valid')
     .stage,

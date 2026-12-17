@@ -24,13 +24,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           expect(
             yield* preferences.set({
               userId: 'usr_owner',
-              locale: 'nb',
+              locale: 'ar',
               timeZone: 'Europe/Oslo',
               initializeTimeZone: true
             })
-          ).toEqual({ locale: 'nb', timeZone: 'Europe/Oslo' })
+          ).toEqual({ locale: 'ar', timeZone: 'Europe/Oslo' })
           expect(yield* preferences.getByEmail('OWNER@LIVE.TEST')).toEqual({
-            locale: 'nb',
+            locale: 'ar',
             timeZone: 'Europe/Oslo'
           })
           expect(

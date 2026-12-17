@@ -1,0 +1,187 @@
+// Run: node scripts/recruitment-lifecycle-smoke.mjs
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
+
+const db = new DatabaseSync(':memory:')
+db.exec(`
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT DEFAULT 'Demo', slug TEXT, suspensionStatus TEXT DEFAULT 'active');
+  INSERT INTO workspaces(id,slug) VALUES ('a','a'), ('b','b');
+`)
+for (const folder of [
+  '20261102173000_recruitment_mvp',
+  '20261102202000_recruitment_application_uniqueness',
+  '20261102213000_recruitment_public_intake',
+  '20261212180000_recruitment_hiring_activities',
+  '20261212182500_recruitment_offer_links',
+  '20261212190000_recruitment_employees'
+]) {
+  const url = new URL(
+    `../packages/db/migrations/${folder}/migration.sql`,
+    import.meta.url
+  )
+  db.exec(readFileSync(url, 'utf8'))
+}
+
+// Only the Worker bindings, identity and capability runtime are synthetic.
+const runtime = `data:text/javascript,${encodeURIComponent(`
+  export const env = {}
+  export const requireRequestSession = () => ({user:{id:'owner'}})
+  export const runWorkspaceCapabilities = workspaceId => ({workspaceId,role:'owner'})
+  export const WorkspaceContext = {}, requireWorkspaceAccess = {}, requireWorkspacePermission = {}
+`)}`
+const mocks = new Set([
+  'cloudflare:workers',
+  './auth',
+  './authorize',
+  '../capabilities',
+  '@b2b-saas-starter/capabilities/workspace-context'
+])
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === './public-careers-cache') {
+      // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export const purgePublicCareers = async () => {}'
+      }
+    }
+    if (mocks.has(specifier)) {
+      return { shortCircuit: true, url: runtime }
+    }
+    if (['./recruitment-today-window', './zoned-day-boundary'].includes(specifier)) {
+      return next(`${specifier}.ts`, context)
+    }
+    if (specifier === './recruitment-today') {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
+    if (specifier === './recruitment.effects') {
+      return next('./recruitment.effects.ts', context)
+    }
+    if (
+      ['./hiring', './recruitment', './pending-hires', './offer-links'].includes(
+        specifier
+      )
+    ) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
+    return next(specifier, context)
+  }
+})
+const { env } = await import(runtime)
+env.DB = {
+  prepare(sql) {
+    const stmt = db.prepare(sql)
+    return {
+      bind: (...args) => ({
+        first: () => stmt.get(...args) ?? null,
+        all: () => ({ results: stmt.all(...args) }),
+        run: () => ({ meta: stmt.run(...args) })
+      })
+    }
+  },
+  batch(statements) {
+    db.exec('BEGIN')
+    try {
+      const results = statements.map((s) => s.run())
+      db.exec('COMMIT')
+      return results
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+}
+const jobs = await import('../apps/web/src/lib/server/recruitment.effects.ts')
+const { addHiringActivityHandler: add, loadHiringActivitiesHandler: read } =
+  await import('../apps/web/src/lib/server/hiring.effects.ts')
+const { issueOffer, respondOffer } =
+  await import('../apps/web/src/lib/server/offer-links.effects.ts')
+const { convertHire, loadHires } =
+  await import('../apps/web/src/lib/server/pending-hires.effects.ts')
+hooks.deregister()
+
+const workspaceSlug = 'a'
+const { id: jobId } = await jobs.createRecruitmentJobHandler({
+  workspaceSlug,
+  title: 'Engineer',
+  location: 'Cairo',
+  department: 'Sales',
+  description: 'Synthetic role for a recruitment lifecycle test. '.repeat(2),
+  employmentType: 'full_time'
+})
+await jobs.updateRecruitmentJobStatusHandler({
+  workspaceSlug,
+  jobId,
+  status: 'published'
+})
+const candidate = {
+  workspaceSlug,
+  jobId,
+  fullName: 'Example Person',
+  email: 'test@example.invalid',
+  phone: ''
+}
+assert.deepEqual(await jobs.addRecruitmentCandidateHandler(candidate), {
+  alreadyExists: false
+})
+assert.deepEqual(await jobs.addRecruitmentCandidateHandler(candidate), {
+  alreadyExists: true
+})
+const applications = db.prepare('SELECT id FROM recruitment_applications').all()
+assert.equal(applications.length, 1)
+const scope = { workspaceSlug, applicationId: applications[0].id }
+function move(stage) {
+  return jobs.moveRecruitmentApplicationHandler({ ...scope, stage })
+}
+const stages = ['screening', 'shortlisted', 'interview', 'offer', 'hired']
+await move('screening')
+await move('shortlisted')
+await move('interview')
+await move('offer')
+await add({ ...scope, kind: 'offer', details: 'Demo terms', offerStatus: 'draft' })
+const [draft] = await read(scope)
+const offer = { ...scope, activityId: draft.id }
+const { token } = await issueOffer(offer)
+const decision = { workspaceSlug, token, decision: 'accepted' }
+assert.equal(await respondOffer({ ...decision, workspaceSlug: 'b' }), false)
+assert.equal(await respondOffer(decision), true)
+assert.equal(await respondOffer(decision), false)
+assert.equal(await issueOffer(offer), null)
+const activities = await read(scope)
+assert.equal(activities.filter((x) => x.offerStatus === 'accepted').length, 1)
+function approve(slug = workspaceSlug) {
+  return convertHire({ ...scope, workspaceSlug: slug, startDate: '2027-01-03' })
+}
+function handoff() {
+  return add({ ...scope, kind: 'handoff', details: '' })
+}
+await assert.rejects(handoff(), /unavailable/)
+await move('hired')
+await assert.rejects(approve(), /unavailable/)
+await handoff()
+await assert.rejects(handoff(), /already recorded/)
+await assert.rejects(approve('b'), /unavailable/)
+async function employees(slug) {
+  const result = await loadHires({ workspaceSlug: slug, employees: true, page: 0 })
+  return result.rows
+}
+assert.deepEqual(await employees('a'), [])
+await approve()
+await assert.rejects(approve(), /already approved/)
+const rows = await employees('a')
+assert.equal(rows.length, 1)
+assert.equal(rows[0].name, candidate.fullName)
+assert.deepEqual(await employees('b'), [])
+assert.deepEqual(
+  db
+    .prepare('SELECT to_stage FROM recruitment_stage_history ORDER BY rowid')
+    .all()
+    .map((x) => x.to_stage),
+  ['new', ...stages]
+)
+assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+db.close()
+console.log('PASS job publication through unique employee approval')

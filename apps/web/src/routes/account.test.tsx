@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { AccountPage } from '@/components/account-page'
 import { loadAccountPageHandler } from '@/lib/server/account.effects'
@@ -55,6 +55,11 @@ function browserSession(overrides: { token: string }) {
     ipAddress: null,
     userAgent: null
   }
+}
+
+/** The sidebar's navigation (the bottom bar repeats a few destinations). */
+function sidebarColumn() {
+  return screen.getByRole('navigation', { name: 'Main navigation' })
 }
 
 describe('/account', () => {
@@ -124,7 +129,8 @@ describe('/account', () => {
     )
     // /account is not a workspace surface, but the column still carries the
     // remembered workspace's nav beside the user rows.
-    const overview = screen.getByRole('link', { name: 'Overview' })
+    const sidebar = within(sidebarColumn())
+    const overview = sidebar.getByRole('link', { name: 'Overview' })
     expect(overview.getAttribute('href')).toBe('/workspaces/starter-lab')
     screen.getByText('Starter Lab')
     screen.getByRole('link', { name: 'Account' })
@@ -147,6 +153,6 @@ describe('/account', () => {
     )
     screen.getByRole('link', { name: 'Choose a workspace…' })
     expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull()
-    screen.getByText('You')
+    within(sidebarColumn()).getByRole('link', { name: 'Account' })
   })
 })

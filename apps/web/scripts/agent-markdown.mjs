@@ -73,7 +73,7 @@ export function articleMarkdown(source, sourcePath, id, articleIds) {
     }
     if (['link', 'image', 'definition'].includes(node.type)) {
       const url = node.url
-      const doc = /^\/(?:en\/|nb\/)?docs\/([^?#]+)(.*)$/u.exec(url)
+      const doc = /^\/(?:en\/|ar\/)?docs\/([^?#]+)(.*)$/u.exec(url)
       let target = url
       if (doc) {
         const targetId = doc[1].replace(/\/$/u, '')
@@ -81,7 +81,7 @@ export function articleMarkdown(source, sourcePath, id, articleIds) {
           fail(node, `Unknown public article: ${url}`)
         }
         target = `/agent-docs/${targetId}.md${doc[2]}`
-      } else if (url === '/docs' || url === '/en/docs' || url === '/nb/docs') {
+      } else if (url === '/docs' || url === '/en/docs' || url === '/ar/docs') {
         target = '/llms.txt'
       } else if (!/^(?:[a-z][a-z\d+.-]*:|\/|#)/iu.test(url)) {
         fail(node, `Relative URL needs an explicit public destination: ${url}`)

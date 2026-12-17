@@ -20,6 +20,9 @@ import { classifyTrustedOrigin, trustedOriginEntries } from './trusted-origin.ts
 // `exactOptionalPropertyTypes`, and a worker env bag hands over `undefined`
 // for an unset var.
 export type ServerEnv = {
+  readonly RECRUITMENT_CV_ENABLED?: string | undefined
+  readonly RECRUITMENT_CV_SCAN_URL?: string | undefined
+  readonly RECRUITMENT_CV_SCAN_TOKEN?: string | undefined
   readonly BETTER_AUTH_SECRET: string
   readonly BETTER_AUTH_URL: string
   readonly BETTER_AUTH_TRUSTED_ORIGINS?: string | undefined

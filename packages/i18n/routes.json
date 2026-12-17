@@ -23,5 +23,5 @@
     "/admin",
     "/workspaces"
   ],
-  "guestPresentationPaths": ["/demo"]
+  "guestPresentationPaths": ["/demo", "/careers"]
 }

@@ -4,21 +4,28 @@ import { Effect } from 'effect'
 import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
 import { runWorkspaceCapabilities } from '../capabilities'
 import { requireRequestSession } from './auth'
-import { requireWorkspacePermission } from './authorize'
+import { requireWorkspaceAccess, requireWorkspacePermission } from './authorize'
+import { purgePublicCareers } from './public-careers-cache'
 import {
   type RecruitmentApplication,
   type RecruitmentJob,
   type RecruitmentOverview,
-  type RecruitmentStageEvent
+  type RecruitmentStageEvent,
+  type StageMoveResult
 } from './recruitment'
+import {
+  interviewTodaySql,
+  pendingEvaluationSql,
+  todayWindow
+} from './recruitment-today-window'
 
 /**
  * Uses the existing Better Auth session, membership and suspension checks
  * BEFORE touching D1. Every statement is scoped to the resolved workspace.id;
  * the client-provided slug is never trusted as a database tenant key.
- * This first slice deliberately permits only owner/admin (organization:update).
+ * Administration is the default. Delegated access is checked on every request.
  */
-const STAGES = new Set([
+export const STAGES = new Set([
   'new',
   'screening',
   'shortlisted',
@@ -31,7 +38,7 @@ const STAGES = new Set([
 const STATUSES = new Set(['draft', 'published', 'closed'])
 const EMPLOYMENT_TYPES = new Set(['full_time', 'part_time', 'contract', 'internship'])
 
-function clean(value: string, max: number): string {
+export function clean(value: string, max: number): string {
   const normalized = value.trim()
   if (normalized.length > max) {
     throw new Error('Validation: input is too long')
@@ -39,7 +46,11 @@ function clean(value: string, max: number): string {
   return normalized
 }
 
-async function authorizedWorkspace(slug: string): Promise<{
+export async function authorizedWorkspace(
+  slug: string,
+  action: 'admin' | 'entry' | 'recruit' = 'admin'
+): Promise<{
+  permission: 'admin' | 'recruiter' | 'interviewer' | 'manager' | 'none'
   workspaceId: string
   role: 'owner' | 'admin' | 'member'
   db: D1Database
@@ -52,8 +63,12 @@ async function authorizedWorkspace(slug: string): Promise<{
   const result = await runWorkspaceCapabilities(
     slug,
     Effect.gen(function* () {
-      yield* requireWorkspacePermission({ organization: ['update'] })
       const ctx = yield* WorkspaceContext
+      if (ctx.actor?.role === 'member' && !ctx.actor.banned && action !== 'admin') {
+        yield* requireWorkspaceAccess('product')
+      } else {
+        yield* requireWorkspacePermission({ organization: ['update'] })
+      }
       const rawRole = ctx.actor?.role
       const role: 'owner' | 'admin' | 'member' =
         rawRole === 'owner' || rawRole === 'admin' ? rawRole : 'member'
@@ -61,14 +76,58 @@ async function authorizedWorkspace(slug: string): Promise<{
     }),
     { userId: session.user.id }
   )
-  return { ...result, actorUserId: session.user.id, db: env.DB }
+  const base = { ...result, actorUserId: session.user.id, db: env.DB }
+  if (result.role !== 'member') {
+    return { ...base, permission: 'admin' }
+  }
+  const assignment = await env.DB.prepare(`SELECT r.permission FROM recruitment_access r
+    JOIN workspace_members m ON m.id=r.member_id AND m.workspaceId=r.workspace_id
+    WHERE m.workspaceId=? AND m.userId=? AND m.role='member'`)
+    .bind(result.workspaceId, session.user.id)
+    .first<{ permission: 'recruiter' | 'manager' | 'interviewer' }>()
+  const permission = assignment?.permission ?? 'none'
+  if (action === 'admin' || (action === 'recruit' && permission !== 'recruiter')) {
+    throw new Error('Recruitment access required')
+  }
+  return { ...base, permission }
 }
 
 export async function loadRecruitmentHandler(input: {
   workspaceSlug: string
+  search?: string | undefined
+  status?: string | undefined
+  stage?: string | undefined
+  jobPage?: number | undefined
+  applicantPage?: number | undefined
+  timeZone?: string | undefined
 }): Promise<RecruitmentOverview> {
-  const { workspaceId, role, db } = await authorizedWorkspace(input.workspaceSlug)
+  const search = clean(input.search ?? '', 150)
+  const stage = input.stage ?? 'all'
+  const status = input.status ?? 'all'
+  const pageSize = 40
+  function offset(page = 0) {
+    if (!Number.isSafeInteger(page) || page < 0 || page > 1_000_000) {
+      throw new Error('Invalid page')
+    }
+    return page * pageSize
+  }
+  const { workspaceId, role, db } = await authorizedWorkspace(
+    input.workspaceSlug,
+    'recruit'
+  )
   const staleBefore = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
+  // Today filters reuse the Today metric predicates, so counts match the list.
+  const todayFilter = stage === 'today' || stage === 'evaluation'
+  const window = stage === 'today' ? await todayWindow(input.timeZone ?? '') : null
+  let filterSql = ''
+  let filterArgs: Array<string | null> = []
+  if (window) {
+    filterSql = `AND ${interviewTodaySql}`
+    filterArgs = [window.start, window.end]
+  } else if (stage === 'evaluation') {
+    filterSql = `AND ${pendingEvaluationSql}`
+    filterArgs = [new Date().toISOString(), null, null]
+  }
   type CountRow = {
     jobs_count: number
     published_count: number
@@ -82,11 +141,18 @@ export async function loadRecruitmentHandler(input: {
     db
       .prepare(`SELECT j.id,j.title,j.department,j.location,j.employment_type,j.description,
       j.status,j.created_at,j.updated_at,
+      CASE WHEN j.status='published' THEN 1 + (
+        SELECT COUNT(*) / 60 FROM recruitment_jobs newer
+        WHERE newer.workspace_id=j.workspace_id AND newer.status='published'
+        AND (newer.created_at,newer.id) > (j.created_at,j.id)
+      ) ELSE 1 END AS public_page,
       (SELECT COUNT(*) FROM recruitment_applications a
         WHERE a.workspace_id=j.workspace_id AND a.job_id=j.id) AS application_count
       FROM recruitment_jobs j WHERE j.workspace_id=?
-      ORDER BY j.created_at DESC,j.id DESC LIMIT 150`)
-      .bind(workspaceId)
+      AND (?='all' OR j.status=?)
+      AND instr(lower(j.title || ' ' || j.department || ' ' || j.location),lower(?))>0
+      ORDER BY j.created_at DESC,j.id DESC LIMIT ? OFFSET ?`)
+      .bind(workspaceId, status, status, search, pageSize + 1, offset(input.jobPage))
       .all<RecruitmentJob>(),
     db
       .prepare(`SELECT a.id,a.candidate_id,c.full_name,c.email,c.phone,
@@ -94,8 +160,23 @@ export async function loadRecruitmentHandler(input: {
       FROM recruitment_applications a
       JOIN recruitment_candidates c ON c.id=a.candidate_id AND c.workspace_id=a.workspace_id
       JOIN recruitment_jobs j ON j.id=a.job_id AND j.workspace_id=a.workspace_id
-      WHERE a.workspace_id=? ORDER BY a.created_at DESC,a.id DESC LIMIT 250`)
-      .bind(workspaceId)
+      WHERE a.workspace_id=?
+      AND (?='all' OR ?=1 OR a.stage=? OR (?='stale' AND a.stage='new' AND a.created_at<?))
+      ${filterSql}
+      AND instr(lower(c.full_name || ' ' || c.phone || ' ' || c.email || ' ' || j.title),lower(?))>0
+      ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`)
+      .bind(
+        workspaceId,
+        stage,
+        todayFilter ? 1 : 0,
+        stage,
+        stage,
+        staleBefore,
+        ...filterArgs,
+        search,
+        pageSize + 1,
+        offset(input.applicantPage)
+      )
       .all<RecruitmentApplication>(),
     db
       .prepare(`SELECT
@@ -125,8 +206,10 @@ export async function loadRecruitmentHandler(input: {
   const jobs = jobResult.results
   const applications = applicationResult.results
   return {
-    jobs,
-    applications,
+    jobs: jobs.slice(0, pageSize),
+    applications: applications.slice(0, pageSize),
+    moreJobs: jobs.length > pageSize,
+    moreApplications: applications.length > pageSize,
     viewer: { role },
     staleBefore,
     settings: {
@@ -155,7 +238,7 @@ export async function createRecruitmentJobHandler(input: {
   description: string
   employmentType: string
 }): Promise<{ id: string }> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const title = clean(input.title, 150)
   const department = clean(input.department, 100)
   const location = clean(input.location, 100)
@@ -193,7 +276,7 @@ export async function editRecruitmentJobHandler(input: {
   description: string
   employmentType: string
 }): Promise<void> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const title = clean(input.title, 150)
   if (title.length < 3 || !EMPLOYMENT_TYPES.has(input.employmentType)) {
     throw new Error('Validation: job title or employment type is invalid')
@@ -216,6 +299,7 @@ export async function editRecruitmentJobHandler(input: {
   if (update.meta.changes === 0) {
     throw new Error('Job not found in this workspace')
   }
+  await purgePublicCareers(db, workspaceId, input.workspaceSlug)
 }
 
 export async function updateRecruitmentJobStatusHandler(input: {
@@ -223,7 +307,7 @@ export async function updateRecruitmentJobStatusHandler(input: {
   jobId: string
   status: string
 }): Promise<void> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   if (!STATUSES.has(input.status)) {
     throw new Error('Validation: unsupported job status')
   }
@@ -249,6 +333,7 @@ export async function updateRecruitmentJobStatusHandler(input: {
   if (update.meta.changes === 0) {
     throw new Error('Job not found in this workspace')
   }
+  await purgePublicCareers(db, workspaceId, input.workspaceSlug)
 }
 
 export async function addRecruitmentCandidateHandler(input: {
@@ -258,7 +343,7 @@ export async function addRecruitmentCandidateHandler(input: {
   email: string
   phone: string
 }): Promise<{ alreadyExists: boolean }> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const fullName = clean(input.fullName, 150)
   const email = clean(input.email, 250).toLowerCase()
   const phone = clean(input.phone, 40).replaceAll(/[\s().-]/g, '')
@@ -342,9 +427,12 @@ export async function moveRecruitmentApplicationHandler(input: {
   workspaceSlug: string
   applicationId: string
   stage: string
-}): Promise<void> {
+  /** The stage the viewer saw. A newer change by someone else wins. */
+  expectedStage?: string | undefined
+}): Promise<StageMoveResult> {
   const { workspaceId, actorUserId, db } = await authorizedWorkspace(
-    input.workspaceSlug
+    input.workspaceSlug,
+    'recruit'
   )
   if (!STAGES.has(input.stage)) {
     throw new Error('Validation: unsupported recruitment stage')
@@ -357,8 +445,11 @@ export async function moveRecruitmentApplicationHandler(input: {
   if (!application) {
     throw new Error('Application not found in this workspace')
   }
+  if (input.expectedStage !== undefined && application.stage !== input.expectedStage) {
+    return { ok: false, reason: 'conflict' }
+  }
   if (application.stage === input.stage) {
-    return
+    return { ok: true }
   }
 
   const now = new Date().toISOString()
@@ -374,7 +465,7 @@ export async function moveRecruitmentApplicationHandler(input: {
     db
       .prepare(`INSERT INTO recruitment_stage_history
       (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at)
-      SELECT ?,workspace_id,id,stage,?,?,? FROM recruitment_applications
+      SELECT ?,workspace_id,id,?,?,?,? FROM recruitment_applications
       WHERE workspace_id=? AND id=? AND stage=? AND changes()=1`)
       .bind(
         crypto.randomUUID(),
@@ -388,8 +479,9 @@ export async function moveRecruitmentApplicationHandler(input: {
       )
   ])
   if (!update || update.meta.changes === 0) {
-    throw new Error('Application was updated by another user. Refresh and try again')
+    return { ok: false, reason: 'conflict' }
   }
+  return { ok: true }
 }
 
 /** Only company owners/admins can enable intake, and only with HTTPS privacy URL. */
@@ -433,6 +525,7 @@ export async function saveRecruitmentApplicationSettingsHandler(input: {
       new Date().toISOString()
     )
     .run()
+  await purgePublicCareers(db, workspaceId, input.workspaceSlug)
 }
 
 /** Lazy, tenant-scoped timeline retrieval; no other company's history is exposed. */
@@ -440,7 +533,7 @@ export async function loadRecruitmentApplicationHistoryHandler(input: {
   workspaceSlug: string
   applicationId: string
 }): Promise<Array<RecruitmentStageEvent>> {
-  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug)
+  const { workspaceId, db } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const app = await db
     .prepare(
       'SELECT id FROM recruitment_applications WHERE workspace_id=? AND id=? LIMIT 1'

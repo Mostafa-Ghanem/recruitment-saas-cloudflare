@@ -1,3 +1,4 @@
+import { readCv } from './read-cv'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -20,6 +21,7 @@ export function PublicApplicationForm({
   jobTitle,
   company,
   siteKey,
+  cvEnabled,
   privacyPolicyUrl,
   locale,
   onClose
@@ -29,6 +31,7 @@ export function PublicApplicationForm({
   jobTitle: string
   company: string
   siteKey: string
+  cvEnabled: boolean
   privacyPolicyUrl: string
   locale: 'ar' | 'en'
   onClose: () => void
@@ -66,6 +69,13 @@ export function PublicApplicationForm({
       )
       return
     }
+    const file = new FormData(event.currentTarget).get('cv')
+    if (file instanceof File && file.size > 2_097_152) {
+      setError(
+        ar ? 'الحد الأقصى للسيرة الذاتية ٢ ميجابايت.' : 'Maximum CV size is 2 MB.'
+      )
+      return
+    }
     setBusy(true)
     setError('')
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary maps network failures to an accessible retry state
@@ -81,6 +91,7 @@ export function PublicApplicationForm({
           fullName: name,
           phone,
           email,
+          cv: file instanceof File && file.size ? await readCv(file) : '',
           turnstileToken: securityToken,
           submissionKey: submissionKey.current,
           utmSource: (query.get('utm_source') || '').slice(0, 120),
@@ -108,12 +119,9 @@ export function PublicApplicationForm({
     return (
       <section
         aria-live="polite"
-        className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6 text-center"
+        className="mt-5 rounded-2xl border border-status-ok/40 bg-status-ok-soft p-6 text-center"
       >
-        <CheckCircle2Icon
-          aria-hidden
-          className="mx-auto mb-3 size-10 text-emerald-500"
-        />
+        <CheckCircle2Icon aria-hidden className="mx-auto mb-3 size-10 text-status-ok" />
         <h4 className="text-xl font-semibold">
           {confirmationTitles[language][alreadySubmitted ? 'duplicate' : 'success']}
         </h4>
@@ -224,6 +232,19 @@ export function PublicApplicationForm({
             />
           </Label>
         </div>
+        {cvEnabled && (
+          <Label className="block">
+            {ar
+              ? 'السيرة الذاتية (اختياري، PDF حتى ٢ ميجابايت)'
+              : 'CV (optional PDF, up to 2 MB)'}
+            <Input
+              disabled={busy}
+              name="cv"
+              type="file"
+              accept="application/pdf,.pdf"
+            />
+          </Label>
+        )}
         <p className="text-xs text-muted-foreground">
           {ar
             ? `سيستخدم ${company} بياناتك للنظر في طلبك والتواصل بشأن الوظيفة. اطّلع على `
@@ -232,7 +253,7 @@ export function PublicApplicationForm({
             href={privacyPolicyUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-primary underline"
+            className="font-semibold text-primary-ink underline"
           >
             {ar ? 'سياسة الخصوصية' : 'privacy policy'}
           </a>

@@ -1,0 +1,13 @@
+{
+  "auth_design_build_on_proof": "من نشر الوظيفة إلى اعتماد التعيين",
+  "auth_design_brand_description": "تابع طلبات التوظيف ومواعيد المقابلات وقرارات فريقك في مساحة عمل واحدة.",
+  "auth_design_capabilities_label": "مزايا النظام",
+  "auth_design_capability_auth": "إدارة الوظائف وطلبات التقديم",
+  "auth_design_capability_workspaces": "جدولة المقابلات وتقييم المرشحين",
+  "auth_design_capability_audit": "متابعة العروض الوظيفية",
+  "auth_design_capability_cloudflare": "اعتماد التعيين وتهيئة الموظفين",
+  "auth_design_account_access": "الدخول إلى الحساب",
+  "auth_design_explore_starter": "الصفحة الرئيسية",
+  "auth_design_email_verification_pending": "تحقّق من بريدك الوارد",
+  "auth_design_email_verification_pending_description": "افتح رابط التحقق الذي أرسلناه لتأكيد عنوان بريدك الإلكتروني."
+}

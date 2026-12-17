@@ -16,6 +16,7 @@ const SubmitApplicationInput = Schema.Struct({
   utmSource: Schema.String,
   utmMedium: Schema.String,
   utmCampaign: Schema.String,
+  cv: Schema.optional(Schema.String),
   utmContent: Schema.String
 })
 
@@ -29,6 +30,7 @@ export type PublicApplyResult = {
 export const submitPublicApplicationServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(SubmitApplicationInput))
   .handler(async ({ data }): Promise<PublicApplyResult> => {
-    const { submitPublicApplicationHandler } = await import('./public-application.effects')
+    const { submitPublicApplicationHandler } =
+      await import('./public-application.effects')
     return submitPublicApplicationHandler(data)
   })
