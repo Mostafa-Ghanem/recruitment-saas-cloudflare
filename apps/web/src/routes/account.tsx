@@ -2,7 +2,7 @@ import { redirectSearch } from '@/lib/utils'
 import { loadOwnedConversationsServerFn } from '@/lib/server/account-conversations'
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { AccountPage } from '@/components/account-page'
 import { pageTitle } from '@/components/page/page-title'
 import { authClient } from '@/lib/auth-client'
@@ -46,14 +46,8 @@ export const Route = createFileRoute('/account')({
   loader: async ({ context }) => {
     // oxlint-disable-next-line effect/noNewPromise -- TanStack loaders are promise-shaped; Promise.all keeps the account read and the MCP-client read parallel
     const [account, ownedConversations] = await Promise.all([
-      context.queryClient.query({
-        ...accountQuery(context.session.user.id),
-        staleTime: 0
-      }),
-      context.queryClient.query({
-        ...conversationsQuery(context.session.user.id),
-        staleTime: 0
-      })
+      loadPageQuery(context.queryClient, accountQuery(context.session.user.id)),
+      loadPageQuery(context.queryClient, conversationsQuery(context.session.user.id))
     ])
     return { ...account, ownedConversations }
   },

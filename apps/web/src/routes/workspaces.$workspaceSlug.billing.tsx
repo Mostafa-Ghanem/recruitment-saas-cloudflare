@@ -1,7 +1,7 @@
 import { purchaseIntent } from '@/lib/purchase-intent'
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceBillingPage } from '@/components/workspace-billing-page'
@@ -34,10 +34,10 @@ function billingQuery(actorId: string, workspaceSlug: string) {
 export const Route = createFileRoute('/workspaces/$workspaceSlug/billing')({
   validateSearch: (search) => decodeBillingSearch(search),
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...billingQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      billingQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: WorkspaceBillingRoute,
   head: ({ params }) => ({

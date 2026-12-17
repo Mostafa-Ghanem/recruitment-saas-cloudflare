@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { workspaceRouteError } from '@/components/workspace-route-error'
@@ -30,10 +30,10 @@ function webhooksQuery(actorId: string, workspaceSlug: string) {
 
 export const Route = createFileRoute('/workspaces/$workspaceSlug/webhooks')({
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...webhooksQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      webhooksQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   errorComponent: WebhooksRouteError,
   component: WorkspaceWebhooksRoute,

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceSettingsPage } from '@/components/workspace-settings-page'
@@ -20,10 +20,10 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/settings')({
   // read is never read, so it arrives as `null` rather than as data the
   // component has to remember to hide.
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...settingsQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      settingsQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: WorkspaceSettingsRoute,
   head: ({ params }) => ({

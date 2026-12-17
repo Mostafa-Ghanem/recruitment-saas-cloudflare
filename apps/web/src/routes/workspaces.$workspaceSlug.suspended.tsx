@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 
 import { SuspendedWorkspaceRecovery } from '@/components/suspended-workspace-recovery'
 import { pageTitle } from '@/components/page/page-title'
@@ -16,10 +16,10 @@ function recoveryQuery(actorId: string, workspaceSlug: string) {
 
 export const Route = createFileRoute('/workspaces/$workspaceSlug/suspended')({
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...recoveryQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      recoveryQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: SuspendedWorkspaceRoute,
   head: ({ params }) => ({

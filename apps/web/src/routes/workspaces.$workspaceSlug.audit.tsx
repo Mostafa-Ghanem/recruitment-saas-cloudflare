@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { workspaceRouteError } from '@/components/workspace-route-error'
 import { RoutePending } from '@/components/route-pending'
@@ -83,10 +83,10 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/audit')({
     // missing event.
     staleReloadMode: 'blocking',
     handler: ({ params, deps, context }) =>
-      context.queryClient.query({
-        ...auditQuery(context.session.user.id, params.workspaceSlug, deps.search),
-        staleTime: 0
-      })
+      loadPageQuery(
+        context.queryClient,
+        auditQuery(context.session.user.id, params.workspaceSlug, deps.search)
+      )
   },
   pendingComponent: RoutePending,
   errorComponent: AuditRouteError,
