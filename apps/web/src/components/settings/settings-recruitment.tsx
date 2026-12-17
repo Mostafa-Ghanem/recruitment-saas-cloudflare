@@ -150,7 +150,7 @@ function ConditionRow({
           <span>{title}</span>
           <span className={`text-xs font-normal ${tone}`}>{label}</span>
         </p>
-        <p className="text-sm break-words text-muted-foreground">{detail}</p>
+        <p className="text-sm text-muted-foreground wrap-anywhere">{detail}</p>
       </div>
     </li>
   )
@@ -222,7 +222,7 @@ export function SettingsRecruitment({
         >
           {open ? t.open : t.closed}
         </output>
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <h3 className="text-sm font-semibold">{t.conditions}</h3>
           <ul className="divide-y divide-border" aria-label={t.conditions}>
             <ConditionRow
