@@ -4,14 +4,14 @@ import { pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceSettingsPage } from '@/components/workspace-settings-page'
-import { loadWorkspaceSettingsServerFn } from '@/lib/server/workspace-settings'
+import { loadSettingsHubServerFn } from '@/lib/server/settings-hub'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
 // The auth gate lives on the /workspaces layout route (workspaces.tsx);
 // `context.session` arrives from there.
 function settingsQuery(actorId: string, workspaceSlug: string) {
   return pageQueryOptions(['workspace-settings', actorId, workspaceSlug], () =>
-    loadWorkspaceSettingsServerFn({ data: { workspaceSlug } })
+    loadSettingsHubServerFn({ data: { workspaceSlug } })
   )
 }
 
@@ -44,12 +44,15 @@ function WorkspaceSettingsRoute() {
   const { data } = useSuspenseQuery(
     settingsQuery(Route.useRouteContext().session.user.id, workspaceSlug)
   )
-  const systemRole = Route.useRouteContext().session.user.role
+  const session = Route.useRouteContext().session
   return (
     <WorkspaceSettingsPage
       workspaceSlug={workspaceSlug}
-      data={data}
-      systemRole={systemRole}
+      data={data.settings}
+      team={data.team}
+      recruitment={data.recruitment}
+      systemRole={session.user.role}
+      actorUserId={session.user.id}
     />
   )
 }

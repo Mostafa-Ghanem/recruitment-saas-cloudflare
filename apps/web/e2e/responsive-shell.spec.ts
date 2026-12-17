@@ -127,7 +127,7 @@ test.describe('owner controls on a narrow screen', () => {
   test('enlarged confirmation text remains scrollable and cancellable', async ({
     page
   }) => {
-    await page.goto('/workspaces/starter-lab/settings')
+    await page.goto('/workspaces/starter-lab/settings?tab=general')
     await page
       .locator('header [data-slot="select-trigger"]:enabled')
       .waitFor({ state: 'attached' })
