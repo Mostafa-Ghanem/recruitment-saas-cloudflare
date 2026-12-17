@@ -23,6 +23,7 @@ export function visibleWorkspaceRows(
   return workspaceNav().filter(
     (row) =>
       (row.permission === undefined || viewerCan(viewer, row.permission)) &&
+      (row.hiddenWhen === undefined || !viewerCan(viewer, row.hiddenWhen)) &&
       recruitmentAllows(row, recruitmentAccess)
   )
 }
