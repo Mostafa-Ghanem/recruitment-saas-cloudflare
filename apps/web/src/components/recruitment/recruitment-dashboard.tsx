@@ -1,5 +1,4 @@
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
-import { TeamAssignments } from './recruitment-team'
 import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentSources } from './recruitment-sources'
@@ -19,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { causeMessage } from '@/lib/cause-message'
 import { cn } from '@/lib/utils'
+import { buttonVariants } from '@/lib/button-variants'
 import {
   BriefcaseBusinessIcon,
   CirclePlusIcon,
@@ -37,7 +37,6 @@ import {
   editRecruitmentJobServerFn,
   moveRecruitmentApplicationServerFn,
   updateRecruitmentJobStatusServerFn,
-  saveRecruitmentApplicationSettingsServerFn,
   loadRecruitmentApplicationHistoryServerFn,
   loadRecruitmentServerFn,
   type RecruitmentStageEvent,
@@ -161,6 +160,10 @@ const words = {
     publishRequirements:
       'قبل نشر الوظيفة، أضف المدينة ووصفًا وظيفيًا واضحًا لا يقل عن 80 حرفًا. يمكنك حفظها كمسودة الآن.',
     privacyTitle: 'إعدادات استقبال التقديمات',
+    rolesTitle: 'أدوار فريق التوظيف',
+    settingsMoved: 'الإعدادات وأدوار الفريق',
+    settingsMovedBody:
+      'استقبال الطلبات العام وأدوار التوظيف في صفحة «الإعدادات والفريق».',
     privacyBody:
       'لن يظهر نموذج التقديم حتى تضيف سياسة الخصوصية وتفعّل الاستقبال وتكتمل حماية الموقع.',
     privacyUrlLabel: 'رابط سياسة الخصوصية للشركة (HTTPS)',
@@ -252,6 +255,9 @@ const words = {
     publishRequirements:
       'Add a location and a clear job description (at least 80 characters) before publishing. You can save a draft now.',
     privacyTitle: 'Application settings',
+    rolesTitle: 'Recruitment roles',
+    settingsMoved: 'Settings and team roles',
+    settingsMovedBody: 'Public intake and recruitment roles live in Settings & team.',
     privacyBody:
       'Public application forms stay hidden until your privacy policy, company opt-in and security keys are configured.',
     privacyUrlLabel: 'Company privacy policy URL (HTTPS)',
@@ -359,16 +365,24 @@ export function RecruitmentDashboard({
   const [editingJobId, setEditingJobId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<FormCandidate>(initialCandidate)
   const [busy, setBusy] = useState(false)
-  const [privacyDraft, setPrivacyDraft] = useState<string | null>(null)
-  const [acceptDraft, setAcceptDraft] = useState<boolean | null>(null)
-  const privacyUrl = privacyDraft ?? data.settings.privacyPolicyUrl
-  const acceptApplications = acceptDraft ?? data.settings.acceptApplications
   const modalRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (dialog && modalRef.current && !modalRef.current.open) {
-      modalRef.current.showModal()
+    const modal = modalRef.current
+    if (dialog && modal && !modal.open) {
+      modal.showModal()
+      // showModal() runs after React has mounted the form, so it moves focus to
+      // the first control (Close); hand it to the field the form starts with.
+      modal.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     }
   }, [dialog])
+  // Close through the element before unmounting it: the browser returns focus
+  // to the control that opened the dialog only inside close(). Clear the state
+  // in the same handler, not from the `close` event, which arrives a task later
+  // and would shut a dialog reopened in between.
+  function closeDialog() {
+    modalRef.current?.close()
+    setDialog(null)
+  }
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null)
   const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<
@@ -456,7 +470,7 @@ export function RecruitmentDashboard({
       setHistoryItems({})
       setNotice(getNotice ? getNotice(result) : t.saved)
       if (close) {
-        setDialog(null)
+        closeDialog()
         setJob(initialJob)
         setEditingJobId(null)
         setCandidate(initialCandidate)
@@ -1208,7 +1222,10 @@ export function RecruitmentDashboard({
                                     className="flex min-w-0 flex-wrap items-center justify-between gap-4 wrap-anywhere border-b border-border/70 p-3 last:border-b-0 sm:p-4"
                                   >
                                     <div className="flex min-w-0 items-center gap-3">
-                                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary-ink">
+                                      <div
+                                        aria-hidden
+                                        className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary-ink"
+                                      >
                                         {app.full_name.trim().slice(0, 1).toUpperCase()}
                                       </div>
                                       <div className="min-w-0">
@@ -1414,76 +1431,37 @@ export function RecruitmentDashboard({
             )}
             {jobsTab && !jobId && !today && !approvalsRequested && (
               <>
-                <TeamAssignments
-                  workspaceSlug={workspaceSlug}
-                  ar={lang === 'ar'}
-                  jobs={filteredJobs}
-                />
+                {/* Intake settings and recruitment roles live in Settings & team (2D.7). */}
                 <section
-                  className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5"
                   aria-labelledby="apply-settings-title"
                 >
-                  <h2 id="apply-settings-title" className="text-lg font-semibold">
-                    {t.privacyTitle}
-                  </h2>
-                  <p className="mt-2 text-sm text-muted-foreground">{t.privacyBody}</p>
-                  <form
-                    className="mt-5 space-y-4"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void act(() =>
-                        saveRecruitmentApplicationSettingsServerFn({
-                          data: {
-                            workspaceSlug,
-                            privacyPolicyUrl: privacyUrl,
-                            acceptApplications
-                          }
-                        })
-                      )
-                    }}
-                  >
-                    <Label className="block">
-                      <span className={fieldLabel}>{t.privacyUrlLabel}</span>
-                      <Input
-                        name="privacy-policy-url"
-                        className={field}
-                        type="url"
-                        required={acceptApplications}
-                        pattern="https://.*"
-                        autoComplete="url"
-                        maxLength={1000}
-                        placeholder="https://company.example/privacy"
-                        value={privacyUrl}
-                        onChange={(e) => setPrivacyDraft(e.target.value)}
-                      />
-                    </Label>
-                    <Label className="flex items-start gap-3 text-sm">
-                      <Input
-                        name="accept-applications"
-                        type="checkbox"
-                        className="mt-1 size-4 accent-primary"
-                        checked={acceptApplications}
-                        onChange={(e) => setAcceptDraft(e.target.checked)}
-                      />
-                      <span>{t.privacyEnable}</span>
-                    </Label>
-                    <output className="block text-xs text-muted-foreground">
-                      {data.settings.runtimeConfigured
-                        ? t.privacyConfigured
-                        : t.privacyNotConfigured}
-                    </output>
-                    <Button
-                      type="submit"
-                      className={primary}
-                      disabled={
-                        busy ||
-                        (acceptApplications && !privacyUrl.startsWith('https://'))
-                      }
+                  <div className="grid min-w-0 gap-1">
+                    <h2 id="apply-settings-title" className="text-base font-semibold">
+                      {t.settingsMoved}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {t.settingsMovedBody}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      to="/workspaces/$workspaceSlug/settings"
+                      params={{ workspaceSlug }}
+                      search={{ tab: 'recruitment' }}
+                      className={buttonVariants({ variant: 'outline' })}
                     >
-                      {t.privacySave}
-                    </Button>
-                  </form>
-                  <p className="mt-4 text-xs text-muted-foreground">{t.previewOnly}</p>
+                      {t.privacyTitle}
+                    </Link>
+                    <Link
+                      to="/workspaces/$workspaceSlug/settings"
+                      params={{ workspaceSlug }}
+                      search={{ tab: 'roles' }}
+                      className={buttonVariants({ variant: 'outline' })}
+                    >
+                      {t.rolesTitle}
+                    </Link>
+                  </div>
                 </section>
               </>
             )}
@@ -1497,10 +1475,9 @@ export function RecruitmentDashboard({
           ref={modalRef}
           aria-labelledby="ats-dialog-title"
           onCancel={(event) => {
-            if (busy) {
-              event.preventDefault()
-            } else {
-              setDialog(null)
+            event.preventDefault()
+            if (!busy) {
+              closeDialog()
             }
           }}
           dir={lang === 'ar' ? 'rtl' : 'ltr'}
@@ -1523,7 +1500,7 @@ export function RecruitmentDashboard({
               aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
               className="rounded-lg p-2 hover:bg-muted"
               disabled={busy}
-              onClick={() => setDialog(null)}
+              onClick={closeDialog}
             >
               <XIcon className="size-5" />
             </Button>
@@ -1560,7 +1537,7 @@ export function RecruitmentDashboard({
                 <Input
                   name="job-title"
                   dir={job.title ? 'auto' : undefined}
-                  autoFocus
+                  data-autofocus
                   required
                   minLength={3}
                   maxLength={150}
@@ -1630,7 +1607,7 @@ export function RecruitmentDashboard({
                   type="button"
                   className={pill}
                   disabled={busy}
-                  onClick={() => setDialog(null)}
+                  onClick={closeDialog}
                 >
                   {t.cancel}
                 </Button>
@@ -1667,7 +1644,7 @@ export function RecruitmentDashboard({
                   required
                   minLength={2}
                   maxLength={150}
-                  autoFocus
+                  data-autofocus
                   className={field}
                   value={candidate.fullName}
                   onChange={(e) =>
@@ -1737,7 +1714,7 @@ export function RecruitmentDashboard({
                   type="button"
                   className={pill}
                   disabled={busy}
-                  onClick={() => setDialog(null)}
+                  onClick={closeDialog}
                 >
                   {t.cancel}
                 </Button>
