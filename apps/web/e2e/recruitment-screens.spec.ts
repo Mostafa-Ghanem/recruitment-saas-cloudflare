@@ -40,11 +40,12 @@ const labels = {
 
 test('captures the 2D.8 baseline of every primary screen', async ({
   browser,
-  baseURL
+  baseURL: configuredBaseURL
 }, testInfo) => {
   test.skip(!folder, 'set CAPTURE_SCREENS to a folder to capture review screenshots')
   test.setTimeout(1_800_000)
-  assert(baseURL && new URL(baseURL).hostname === 'localhost')
+  assert(configuredBaseURL && new URL(configuredBaseURL).hostname === 'localhost')
+  const baseURL: string = configuredBaseURL
   mkdirSync(folder, { recursive: true })
   const db = openLocalD1()
   const desktop = await browser.newContext({
@@ -56,7 +57,7 @@ test('captures the 2D.8 baseline of every primary screen', async ({
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic account and company.
   try {
     const ownerId = await registerOwner(db, page, a, testInfo, baseURL)
-    seedReviewCompany(db, a, ownerId)
+    await seedReviewCompany(db, a, ownerId)
     const route = recruitmentRoute(a)
 
     async function save(view: Page, screen: string, lang: Lang, theme: string) {
@@ -174,7 +175,7 @@ test('captures the 2D.8 baseline of every primary screen', async ({
 
     // oxlint-disable no-await-in-loop -- Captures run one at a time.
     for (const lang of ['ar', 'en'] as const) {
-      db.prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?").run(
+      await db.prepare("UPDATE user SET locale=?, timeZone='Africa/Cairo' WHERE email=?").run(
         lang,
         `${a}@example.com`
       )
@@ -214,7 +215,6 @@ test('captures the 2D.8 baseline of every primary screen', async ({
     // oxlint-enable no-await-in-loop
   } finally {
     await desktop.close()
-    removeSyntheticCompanies(db, [a])
-    db.close()
+    await removeSyntheticCompanies(db, [a])
   }
 })

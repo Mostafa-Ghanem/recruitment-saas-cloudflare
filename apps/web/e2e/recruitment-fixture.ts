@@ -1,10 +1,12 @@
-/* oxlint-disable effect/noNodeBuiltinImport -- Playwright owns synthetic rows in the local D1 fixture. */
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { expect, type Page, type TestInfo } from '@playwright/test'
-import { localD1Directory } from '../src/lib/local-d1-state'
+import { Schema } from 'effect'
+import {
+  BridgeResponse,
+  BridgeRow,
+  type BridgeStatement,
+  type BridgeValue
+} from '../scripts/e2e-d1-bridge'
 import {
   addVirtualAuthenticator,
   confirmPasswordForEnrollment,
@@ -17,15 +19,56 @@ export function recruitmentRoute(slug: string) {
   return `/workspaces/${slug}/recruitment`
 }
 
-/** Opens the local D1 SQLite file shared with the compiled E2E Worker. */
+export type Row = Record<string, BridgeValue>
+
+const decodeResponse = Schema.decodeUnknownSync(BridgeResponse)
+const decodeRow = Schema.decodeUnknownSync(Schema.UndefinedOr(BridgeRow))
+const decodeRows = Schema.decodeUnknownSync(Schema.Array(BridgeRow))
+
+async function bridge(statements: Array<BridgeStatement>, read?: 'first' | 'all') {
+  const port = process.env.E2E_D1_BRIDGE_PORT
+  const token = process.env.E2E_D1_BRIDGE_TOKEN
+  assert(port && token, 'run through playwright.config.ts, which starts the D1 bridge')
+  const response = await fetch(`http://127.0.0.1:${port}/`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-e2e-d1-token': token },
+    body: JSON.stringify(read ? { statements, read } : { statements })
+  })
+  const body = decodeResponse(await response.json())
+  assert(response.ok, `D1 bridge: ${body.error ?? response.status}`)
+  return body.rows ?? null
+}
+
+/**
+ * The local D1 database of the compiled E2E preview, reached through the
+ * preview's own D1 binding (scripts/e2e-d1-bridge.ts). Tests never open the
+ * SQLite file: a second connection writing beside workerd's made its
+ * requests fail with SQLITE_BUSY whenever two Playwright workers overlapped.
+ */
 export function openLocalD1() {
-  const filename = readdirSync(localD1Directory).find(
-    (name) => name.endsWith('.sqlite') && name !== 'metadata.sqlite'
-  )
-  assert(filename)
-  const db = new DatabaseSync(join(localD1Directory, filename))
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000')
-  return db
+  return {
+    prepare(sql: string) {
+      return {
+        async run(...params: Array<BridgeValue>) {
+          await bridge([{ sql, params }])
+        },
+        async get(...params: Array<BridgeValue>): Promise<Row | undefined> {
+          const row = await bridge([{ sql, params }], 'first')
+          return decodeRow(row ?? undefined)
+        },
+        async all(...params: Array<BridgeValue>): Promise<ReadonlyArray<Row>> {
+          return decodeRows(await bridge([{ sql, params }], 'all'))
+        }
+      }
+    }
+  }
+}
+
+export type TestDatabase = ReturnType<typeof openLocalD1>
+
+/** Records statements for one transaction; `run` only queues them. */
+export type Transaction = {
+  prepare(sql: string): { run(...params: Array<BridgeValue>): void }
 }
 
 /**
@@ -33,7 +76,7 @@ export function openLocalD1() {
  * passkey step-up the workspace guard requires. Returns the user id.
  */
 export async function registerOwner(
-  db: DatabaseSync,
+  db: TestDatabase,
   client: Page,
   slug: string,
   testInfo: TestInfo,
@@ -49,11 +92,11 @@ export async function registerOwner(
     data: { name: 'Synthetic reviewer', email, password: demoPassword }
   })
   await expect(signup).toBeOK()
-  const user = db.prepare('SELECT id FROM user WHERE email=?').get(email)
+  const user = await db.prepare('SELECT id FROM user WHERE email=?').get(email)
   const userId = String(user?.id ?? '')
   assert(userId)
-  db.prepare('INSERT INTO workspaces(id,name,slug) VALUES(?,?,?)').run(slug, slug, slug)
-  db.prepare(
+  await db.prepare('INSERT INTO workspaces(id,name,slug) VALUES(?,?,?)').run(slug, slug, slug)
+  await db.prepare(
     "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'owner')"
   ).run(slug, slug, userId)
   await confirmPasswordForEnrollment(client)
@@ -75,35 +118,51 @@ export async function registerOwner(
   return userId
 }
 
-/** Removes only the given synthetic companies and their owners. */
 /**
- * Writes synthetic rows as one short transaction. The compiled Worker reads
- * this file without a busy timeout, so dozens of separate commits from a test
- * process made its queries fail with SQLITE_BUSY while other workers ran.
+ * Writes synthetic rows as one D1 batch, which D1 runs as one transaction on
+ * the preview's single connection: a seed lands whole or not at all.
  */
-export function seedInTransaction(db: DatabaseSync, seed: () => void) {
-  db.exec('BEGIN IMMEDIATE')
-  // oxlint-disable-next-line effect/noTryCatch -- A failed seed must release the write lock before the test reports it.
-  try {
-    seed()
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    // oxlint-disable-next-line effect/noThrowStatement -- Playwright reports the original seeding failure.
-    throw error
+export async function seedInTransaction(
+  _db: TestDatabase,
+  seed: (tx: Transaction) => void
+) {
+  const statements: Array<BridgeStatement> = []
+  seed({
+    prepare(sql) {
+      return {
+        run(...params) {
+          statements.push({ sql, params })
+        }
+      }
+    }
+  })
+  if (statements.length > 0) {
+    await bridge(statements)
   }
 }
 
-export function removeSyntheticCompanies(db: DatabaseSync, slugs: Array<string>) {
-  seedInTransaction(db, () => {
+/** Removes only the given synthetic companies and their owners. */
+export async function removeSyntheticCompanies(db: TestDatabase, slugs: Array<string>) {
+  await seedInTransaction(db, (tx) => {
     for (const slug of slugs) {
-      db.prepare('DELETE FROM workspaces WHERE id=?').run(slug)
-      db.prepare(
+      tx.prepare('DELETE FROM workspaces WHERE id=?').run(slug)
+      tx.prepare(
         'DELETE FROM audit_events WHERE actor_user_id IN (SELECT id FROM user WHERE email=?)'
       ).run(`${slug}@example.com`)
-      db.prepare('DELETE FROM user WHERE email=?').run(`${slug}@example.com`)
+      tx.prepare('DELETE FROM user WHERE email=?').run(`${slug}@example.com`)
     }
   })
+}
+
+/**
+ * Waits for hydration: the header's language select is disabled until React
+ * attaches. Server-rendered controls look ready before that, and a choice
+ * made then never reaches its change handler.
+ */
+export async function waitForHydration(page: Page) {
+  await page
+    .locator('header [data-slot="select-trigger"]:enabled')
+    .waitFor({ state: 'attached' })
 }
 
 /** Waits until the page is quiet and its web fonts are ready. */
@@ -147,12 +206,13 @@ const reviewPeople: Array<[string, string, keyof typeof reviewJobs]> = [
  * Salma hired and referred to HR. Used by the review captures and the
  * performance measurements so both look at the same screens.
  */
-export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: string) {
+export async function seedReviewCompany(db: TestDatabase, slug: string, ownerId: string) {
   const now = Date.now()
   function iso(offset: number) {
     return new Date(now + offset).toISOString()
   }
   function activity(
+    tx: Transaction,
     index: number,
     kind: string,
     details: string,
@@ -160,7 +220,7 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
     score: number | null,
     created: string
   ) {
-    db.prepare(
+    tx.prepare(
       `INSERT INTO recruitment_hiring_activities
       (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,score,created_at)
       VALUES(?,?,?,?,?,?,?,?,?)`
@@ -176,12 +236,12 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
       created
     )
   }
-  seedInTransaction(db, () => {
-    db.prepare('UPDATE workspaces SET name=? WHERE id=?').run(
+  await seedInTransaction(db, (tx) => {
+    tx.prepare('UPDATE workspaces SET name=? WHERE id=?').run(
       'شركة الندى للتجارة',
       slug
     )
-    const job = db.prepare(
+    const job = tx.prepare(
       `INSERT INTO recruitment_jobs(id,workspace_id,title,department,location,description,status,created_at,updated_at)
       VALUES(?,?,?,?,?,?,'published','2026-01-01','2026-01-01')`
     )
@@ -203,7 +263,7 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
     )
     reviewPeople.forEach(([name, stage, key], index) => {
       const id = `${slug}-${index}`
-      db.prepare(
+      tx.prepare(
         'INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,?,?,?,?)'
       ).run(
         id,
@@ -213,7 +273,7 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
         `+2010000000${String(index).padStart(2, '0')}`,
         iso(-86_400_000 * (index + 2))
       )
-      db.prepare(
+      tx.prepare(
         'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
       ).run(
         id,
@@ -226,7 +286,7 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
       )
     })
     // Noor: interviewed yesterday, evaluated, with a note; another today.
-    activity(
+    activity(tx, 
       0,
       'interview',
       'Portfolio review',
@@ -234,7 +294,7 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
       null,
       iso(-3 * 86_400_000)
     )
-    activity(
+    activity(tx, 
       0,
       'feedback',
       'Clear process, strong research.',
@@ -242,8 +302,8 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
       5,
       iso(-20 * 3_600_000)
     )
-    activity(0, 'note', 'Prefers a hybrid schedule.', null, null, iso(-19 * 3_600_000))
-    activity(
+    activity(tx, 0, 'note', 'Prefers a hybrid schedule.', null, null, iso(-19 * 3_600_000))
+    activity(tx, 
       0,
       'interview',
       'Panel interview',
@@ -252,7 +312,7 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
       iso(-3_600_000)
     )
     // Omar: interviewed yesterday, still waiting for an evaluation.
-    activity(
+    activity(tx, 
       1,
       'interview',
       'First interview',
@@ -261,6 +321,6 @@ export function seedReviewCompany(db: DatabaseSync, slug: string, ownerId: strin
       iso(-2 * 86_400_000)
     )
     // Salma: hired and referred to HR for approval.
-    activity(8, 'handoff', '', null, null, iso(-3_600_000))
+    activity(tx, 8, 'handoff', '', null, null, iso(-3_600_000))
   })
 }

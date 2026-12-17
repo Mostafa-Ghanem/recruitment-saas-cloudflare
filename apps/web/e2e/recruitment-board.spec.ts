@@ -5,7 +5,8 @@ import {
   recruitmentRoute,
   registerOwner,
   removeSyntheticCompanies,
-  seedInTransaction
+  seedInTransaction,
+  type Transaction
 } from './recruitment-fixture'
 
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-board.spec.ts --project=chromium --no-deps --workers=1
@@ -39,51 +40,53 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
   try {
     await registerOwner(db, page, a, testInfo, baseURL)
     const member = await registerOwner(db, mobile, b, testInfo, baseURL)
-    db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
-    db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
+    await db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
+    await db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
     await ownerContext.clearCookies({ name: 'starter_locale' })
     await memberContext.clearCookies({ name: 'starter_locale' })
-    seedInTransaction(db, () => {
-      db.prepare(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare(
         "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,'Synthetic role','2026-01-01','2026-01-01')"
       ).run(a, a)
-      db.prepare(
+      tx.prepare(
         "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
       ).run(`${a}-member`, a, member)
-      db.prepare("INSERT INTO recruitment_access VALUES(?,?,'recruiter',NULL)").run(
+      tx.prepare("INSERT INTO recruitment_access VALUES(?,?,'recruiter',NULL)").run(
         `${a}-member`,
         a
       )
     })
     const ids = new Map<string, string>()
     let serial = 0
-    function application(stage: string, name = `Applicant ${serial + 1}`) {
+    function application(
+      tx: Transaction,
+      stage: string, name = `Applicant ${serial + 1}`) {
       serial += 1
       const id = `${a}-${serial}`
       ids.set(name, id)
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-01-01')"
       ).run(id, a, name, `${id}@example.org`)
       const at = new Date(Date.UTC(2026, 0, 1, 0, 0, serial)).toISOString()
-      db.prepare(
+      tx.prepare(
         'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
       ).run(id, a, a, id, stage, at, at)
     }
-    function stageOf(name: string) {
-      const row = db
+    async function stageOf(name: string) {
+      const row = await db
         .prepare('SELECT stage FROM recruitment_applications WHERE id=?')
         .get(ids.get(name) ?? '')
-      return { stage: String(row?.stage) }
+      return String(row?.stage)
     }
-    seedInTransaction(db, () => {
+    await seedInTransaction(db, (tx) => {
       // 22 new applications: one more page than a column shows.
       for (let i = 0; i < 22; i += 1) {
-        application('new')
+        application(tx, 'new')
       }
       for (const name of ['Dana Drag', 'Kim Keys', 'Fay Fail', 'Cy Conflict']) {
-        application('screening', name)
+        application(tx, 'screening', name)
       }
-      application('shortlisted', 'Lina Phone')
+      application(tx, 'shortlisted', 'Lina Phone')
     })
 
     await page.goto(recruitmentRoute(a))
@@ -115,7 +118,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await expect(column(page, 'new')).toContainText('Dana Drag')
     await expect(column(page, 'new').locator('h3')).toContainText('23')
     await expect(column(page, 'screening').locator('h3')).toContainText('3')
-    expect(stageOf('Dana Drag').stage).toBe('new')
+    expect(await stageOf('Dana Drag')).toBe('new')
 
     // Keyboard only: focus the Move button, open the menu, pick a stage.
     await page.getByRole('button', { name: 'Move: Kim Keys' }).focus()
@@ -123,7 +126,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await expect(page.getByRole('menu')).toBeVisible()
     await page.getByRole('menuitem', { name: 'Offer' }).press('Enter')
     await expect(column(page, 'offer')).toContainText('Kim Keys')
-    await expect.poll(() => stageOf('Kim Keys').stage).toBe('offer')
+    await expect.poll(() => stageOf('Kim Keys')).toBe('offer')
 
     // Drag to a column that starts off-screen: holding the card near the
     // strip's edge scrolls the strip until the column can take the drop.
@@ -161,7 +164,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await page.mouse.up()
     await expect(page.getByText('Moved Applicant 21 to Withdrawn.')).toBeVisible()
     await expect(withdrawn).toContainText('Applicant 21')
-    await expect.poll(() => stageOf('Applicant 21').stage).toBe('withdrawn')
+    await expect.poll(() => stageOf('Applicant 21')).toBe('withdrawn')
     await strip.evaluate((element) => element.scrollTo({ left: 0 }))
 
     // A failed save returns the card and says why.
@@ -182,7 +185,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     ).toBeVisible()
     await expect(column(page, 'screening')).toContainText('Fay Fail')
     await expect(column(page, 'shortlisted')).not.toContainText('Fay Fail')
-    expect(stageOf('Fay Fail').stage).toBe('screening')
+    expect(await stageOf('Fay Fail')).toBe('screening')
     await page.unroute('**/_serverFn/**')
 
     // A recruiter on a phone in Arabic rejects Cy first, from their own board.
@@ -194,7 +197,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await mobile.getByRole('button', { name: 'نقل: Cy Conflict' }).click()
     await expect(mobile.getByRole('menu')).toBeVisible()
     await mobile.getByRole('menuitem', { name: 'مرفوض' }).click()
-    await expect.poll(() => stageOf('Cy Conflict').stage).toBe('rejected')
+    await expect.poll(() => stageOf('Cy Conflict')).toBe('rejected')
 
     // The owner's board still shows Cy in screening: the stale move is refused.
     await page.getByRole('button', { name: 'Move: Cy Conflict' }).click()
@@ -204,7 +207,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
       page.getByRole('alert').filter({ hasText: 'someone else changed the stage' })
     ).toBeVisible()
     await expect(column(page, 'rejected')).toContainText('Cy Conflict')
-    expect(stageOf('Cy Conflict').stage).toBe('rejected')
+    expect(await stageOf('Cy Conflict')).toBe('rejected')
 
     // The list's search also filters the board.
     await page.locator('input[name=recruitment-search]').fill('Dana')
@@ -218,12 +221,11 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await expect(mobile.getByRole('menu')).toBeVisible()
     await mobile.getByRole('menuitem', { name: 'مقابلة' }).click()
     await expect(mobile.getByText('نُقل Lina Phone', { exact: false })).toBeVisible()
-    await expect.poll(() => stageOf('Lina Phone').stage).toBe('interview')
+    await expect.poll(() => stageOf('Lina Phone')).toBe('interview')
     await mobile.screenshot({ path: testInfo.outputPath('board-ar-mobile.png') })
   } finally {
     await ownerContext.close()
     await memberContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })

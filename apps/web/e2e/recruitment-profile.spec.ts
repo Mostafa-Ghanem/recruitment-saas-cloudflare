@@ -5,7 +5,8 @@ import {
   recruitmentRoute,
   registerOwner,
   removeSyntheticCompanies,
-  seedInTransaction
+  seedInTransaction,
+  type Transaction
 } from './recruitment-fixture'
 
 function at(second: number) {
@@ -46,56 +47,58 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
   try {
     const owner = await registerOwner(db, page, a, testInfo, baseURL)
     const member = await registerOwner(db, mobile, b, testInfo, baseURL)
-    db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
-    db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
+    await db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
+    await db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
     await ownerContext.clearCookies({ name: 'starter_locale' })
     await memberContext.clearCookies({ name: 'starter_locale' })
     const noor = `${a}-noor`
-    seedInTransaction(db, () => {
-      db.prepare(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare(
         "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
       ).run(`${a}-member`, a, member)
       for (const [job, title] of [
         [`${a}-design`, 'Product designer'],
         [`${a}-sales`, 'Sales lead']
-      ]) {
-        db.prepare(
+      ] as const) {
+        tx.prepare(
           "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
         ).run(job, a, title)
       }
-      db.prepare("INSERT INTO recruitment_access VALUES(?,?,'interviewer',?)").run(
+      tx.prepare("INSERT INTO recruitment_access VALUES(?,?,'interviewer',?)").run(
         `${a}-member`,
         a,
         `${a}-design`
       )
       // Noor applied first, so she sits low on the first page of 40.
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,'Noor Profile','noor@example.org','+201000000001','2026-01-01')"
       ).run(noor, a)
-      db.prepare(
+      tx.prepare(
         'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
       ).run(`${noor}-design`, a, `${a}-design`, noor, 'interview', at(1), at(1))
-      db.prepare(
+      tx.prepare(
         'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
       ).run(`${noor}-sales`, a, `${a}-sales`, noor, 'rejected', at(2), at(2))
       for (let i = 0; i < 30; i += 1) {
         const id = `${a}-${i}`
-        db.prepare(
+        tx.prepare(
           "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,'2026-01-01')"
         ).run(id, a, `Applicant ${i}`, `${id}@example.org`)
-        db.prepare(
+        tx.prepare(
           "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,'new',?,?)"
         ).run(id, a, `${a}-sales`, id, at(10 + i), at(10 + i))
       }
     })
     function activity(
+      tx: Transaction,
+      
       application: string,
       actor: string,
       kind: string,
       details: string,
       score: number | null = null
     ) {
-      db.prepare(
+      tx.prepare(
         `INSERT INTO recruitment_hiring_activities
         (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,score,created_at)
         VALUES(?,?,?,?,?,?,?,?,?)`
@@ -111,12 +114,12 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
         at(200)
       )
     }
-    seedInTransaction(db, () => {
-      activity(`${noor}-design`, owner, 'interview', 'Portfolio review')
-      activity(`${noor}-design`, owner, 'note', 'Private recruiter note')
-      activity(`${noor}-design`, owner, 'feedback', 'Owner feedback', 4)
-      activity(`${noor}-design`, member, 'feedback', 'Interviewer feedback', 5)
-      activity(`${noor}-sales`, owner, 'note', 'Sales note')
+    await seedInTransaction(db, (tx) => {
+      activity(tx, `${noor}-design`, owner, 'interview', 'Portfolio review')
+      activity(tx, `${noor}-design`, owner, 'note', 'Private recruiter note')
+      activity(tx, `${noor}-design`, owner, 'feedback', 'Owner feedback', 4)
+      activity(tx, `${noor}-design`, member, 'feedback', 'Interviewer feedback', 5)
+      activity(tx, `${noor}-sales`, owner, 'note', 'Sales note')
     })
 
     // Owner: open from the list, see both applications and everything.
@@ -208,7 +211,6 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
   } finally {
     await ownerContext.close()
     await memberContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })
