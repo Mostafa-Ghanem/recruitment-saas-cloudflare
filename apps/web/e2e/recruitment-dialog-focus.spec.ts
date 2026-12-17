@@ -110,16 +110,18 @@ test('recruitment dialogs keep keyboard focus inside and return it to their open
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic accounts and companies.
   try {
     await registerOwner(db, page, a, testInfo, baseURL)
-    db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
+    await db
+      .prepare("UPDATE user SET locale='en' WHERE email=?")
+      .run(`${a}@example.com`)
     await context.clearCookies({ name: 'starter_locale' })
-    seedInTransaction(db, () => {
-      db.prepare(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare(
         "INSERT INTO recruitment_jobs(id,workspace_id,title,status,created_at,updated_at) VALUES(?,?,'Focus designer','published','2026-01-01','2026-01-01')"
       ).run(`${a}-job`, a)
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,'Rana Focus','rana@example.org','2026-01-01')"
       ).run(`${a}-rana`, a)
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,'new','2026-01-01','2026-01-01')"
       ).run(`${a}-rana`, a, `${a}-job`, `${a}-rana`)
     })
@@ -184,7 +186,6 @@ test('recruitment dialogs keep keyboard focus inside and return it to their open
     }
   } finally {
     await context.close()
-    removeSyntheticCompanies(db, [a])
-    db.close()
+    await removeSyntheticCompanies(db, [a])
   }
 })
