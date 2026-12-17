@@ -4,26 +4,19 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import {
+  horizontalOverflow,
   openLocalD1,
   registerOwner,
   removeSyntheticCompanies,
-  seedInTransaction
+  seedInTransaction,
+  waitForHydration as hydrated
 } from './recruitment-fixture'
 
 // Review screenshots (fake data) when CAPTURE_SCREENS names a folder.
 const folder = process.env.CAPTURE_SCREENS ?? ''
 
 async function expectNoHorizontalOverflow(page: Page, label: string) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  )
-  expect(overflow, label).toBeLessThanOrEqual(0)
-}
-
-async function hydrated(page: Page) {
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  expect(await horizontalOverflow(page), label).toBeLessThanOrEqual(0)
 }
 
 // 2D.7: company settings, public intake, the team and the recruitment roles
@@ -57,16 +50,16 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
   try {
     await registerOwner(db, owner, a, testInfo, baseURL)
     const memberId = await registerOwner(db, member, b, testInfo, baseURL)
-    seedInTransaction(db, () => {
-      db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
-      db.prepare("UPDATE user SET locale='en', name=? WHERE id=?").run(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
+      tx.prepare("UPDATE user SET locale='en', name=? WHERE id=?").run(
         colleague,
         memberId
       )
-      db.prepare(
+      tx.prepare(
         "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'member')"
       ).run(`${a}-second`, a, memberId)
-      db.prepare(
+      tx.prepare(
         "INSERT INTO recruitment_jobs(id,workspace_id,title,status,created_at,updated_at) VALUES(?,?,?,'published','2026-12-01','2026-12-01')"
       ).run(`${a}-job`, a, job)
     })
@@ -130,7 +123,7 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
       conditions.getByRole('listitem').filter({ hasText: 'Company opt-in' })
     ).toHaveAttribute('data-condition-state', 'met')
     expect(
-      db
+      await db
         .prepare(
           'SELECT accept_applications,privacy_policy_url FROM recruitment_application_settings WHERE workspace_id=?'
         )
@@ -188,7 +181,7 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     await expect(row).toContainText('Interviewer')
     await expect(row).toContainText(job)
     expect(
-      db
+      await db
         .prepare('SELECT permission,job_id FROM recruitment_access WHERE member_id=?')
         .get(`${a}-second`)
     ).toEqual({ permission: 'interviewer', job_id: `${a}-job` })
@@ -204,7 +197,7 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await expect(confirm).toBeHidden()
     expect(
-      db
+      await db
         .prepare('SELECT permission FROM recruitment_access WHERE member_id=?')
         .get(`${a}-second`)
     ).toEqual({ permission: 'interviewer' })
@@ -239,7 +232,9 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     // Both languages and themes at every supported width: no sideways scroll.
     // oxlint-disable no-await-in-loop -- Widths and tabs are inspected one at a time.
     for (const lang of ['ar', 'en'] as const) {
-      db.prepare('UPDATE user SET locale=? WHERE email=?').run(lang, `${a}@example.com`)
+      await db
+        .prepare('UPDATE user SET locale=? WHERE email=?')
+        .run(lang, `${a}@example.com`)
       for (const theme of ['light', 'dark']) {
         await ownerContext.addCookies([
           { name: 'hireflow_theme', value: theme, url: baseURL }
@@ -275,7 +270,6 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
   } finally {
     await ownerContext.close()
     await memberContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 })
