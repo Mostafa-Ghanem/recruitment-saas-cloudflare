@@ -1,17 +1,14 @@
 import { type SsoConnection } from '@b2b-saas-starter/capabilities/governance/workspace-sso-connections'
 import { type WorkspaceViewer } from '@/lib/permissions'
-import { createServerFn } from '@tanstack/react-start'
-import { Schema } from 'effect'
 
 import { type WorkspaceExportsSegment } from './workspace-exports'
 
 /**
- * The workspace settings loader, in a **client-safe** module — the
+ * The workspace settings payload types, in a **client-safe** module — the
  * client-safe half of the `workspace-settings.effects.ts` split; see
  * apps/web/AGENTS.md for the rule and `scripts/assert-client-boundary.mjs`
- * for the enforcement. Each input is written once, as its Effect Schema: the
- * validator is the single strict decode, and the derived type types both
- * the client stub and the effects handler.
+ * for the enforcement. The route loads them through the settings hub
+ * (`settings-hub.ts`, Phase 2D.7), whose server function holds the decode.
  *
  * The behaviour is tested as the plain loader function in the effects file
  * (`workspace-settings.test.ts`), driven directly with fixture actors.
@@ -52,21 +49,5 @@ export type WorkspaceSettingsPayload = {
   readonly exports: WorkspaceExportsSegment | null
 }
 
-const WorkspaceSettingsInput = Schema.Struct({
-  workspaceSlug: Schema.NonEmptyString
-})
-
-export type WorkspaceSettingsInput = typeof WorkspaceSettingsInput.Type
-
-/**
- * The settings route's loader. `notification:read` is the page's own read
- * permission and a hard gate: an actor who cannot read notifications has no
- * settings page to render, so that is a 403 rather than an empty shell.
- */
-export const loadWorkspaceSettingsServerFn = createServerFn({ method: 'GET' })
-  .validator(Schema.decodeUnknownSync(WorkspaceSettingsInput))
-  .handler(async ({ data }): Promise<WorkspaceSettingsPayload> => {
-    const { loadWorkspaceSettingsHandler } =
-      await import('./workspace-settings.effects')
-    return loadWorkspaceSettingsHandler(data)
-  })
+/** Decoded once by `loadSettingsHubServerFn`, which calls this page's handler. */
+export type WorkspaceSettingsInput = { readonly workspaceSlug: string }

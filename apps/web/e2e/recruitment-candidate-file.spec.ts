@@ -59,6 +59,19 @@ async function fits(page: Page, sheet: Locator) {
   return { pageOverflow, spill }
 }
 
+/**
+ * Open a candidate's profile from a freshly loaded list. The rows are drawn
+ * on the server, so on a busy runner a click can land before the page is
+ * interactive and open nothing: click again until the profile is open.
+ */
+async function openProfile(page: Page, opener: Locator, name: string) {
+  const heading = page.getByRole('dialog').getByRole('heading', { name, exact: true })
+  await expect(async () => {
+    await opener.click()
+    await expect(heading).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
+}
+
 type Setup = {
   readonly a: string
   readonly app: (name: string) => string
@@ -67,7 +80,7 @@ type Setup = {
   readonly mobile: Page
   readonly ownerContext: BrowserContext
   readonly page: Page
-  readonly stageOf: (id: string) => string
+  readonly stageOf: (id: string) => Promise<string>
 }
 
 /**
@@ -98,29 +111,33 @@ async function withFile(
   function app(name: string) {
     return `${a}-${name}`
   }
-  function stageOf(id: string) {
-    return String(
-      db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get(app(id))
-        ?.stage
-    )
+  async function stageOf(id: string) {
+    const row = await db
+      .prepare('SELECT stage FROM recruitment_applications WHERE id=?')
+      .get(app(id))
+    return String(row?.stage)
   }
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic accounts and companies.
   try {
     const ownerId = await registerOwner(db, page, a, testInfo, baseURL)
     const memberId = await registerOwner(db, mobile, b, testInfo, baseURL)
-    db.prepare("UPDATE user SET locale='en' WHERE email=?").run(`${a}@example.com`)
-    db.prepare("UPDATE user SET locale='ar' WHERE email=?").run(`${b}@example.com`)
+    await db
+      .prepare("UPDATE user SET locale='en' WHERE email=?")
+      .run(`${a}@example.com`)
+    await db
+      .prepare("UPDATE user SET locale='ar' WHERE email=?")
+      .run(`${b}@example.com`)
     await ownerContext.clearCookies({ name: 'starter_locale' })
     await memberContext.clearCookies({ name: 'starter_locale' })
-    seedInTransaction(db, () => {
-      db.prepare(
+    await seedInTransaction(db, (tx) => {
+      tx.prepare(
         "INSERT INTO workspace_members(id,workspaceId,userId,role) VALUES(?,?,?,'admin')"
       ).run(`${a}-member`, a, memberId)
       for (const [job, title] of [
         [app('design'), 'Product designer'],
         [app('support'), 'مسؤول دعم (CRM)']
-      ]) {
-        db.prepare(
+      ] as const) {
+        tx.prepare(
           "INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at) VALUES(?,?,?,'2026-01-01','2026-01-01')"
         ).run(job, a, title)
       }
@@ -131,7 +148,7 @@ async function withFile(
         ['lina', 'Lina Fares', 'lina@example.org', '+201000000004', 'design', 2]
       ]
       for (const [id, name, email, phone] of people) {
-        db.prepare(
+        tx.prepare(
           "INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,phone,created_at) VALUES(?,?,?,?,?,'2026-01-01')"
         ).run(app(id), a, name, email, phone)
       }
@@ -143,14 +160,14 @@ async function withFile(
         ['lina-design', 'lina', 'design', 'screening', 2]
       ]
       for (const [id, person, job, stage, minute] of applications) {
-        db.prepare(
+        tx.prepare(
           'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
         ).run(app(id), a, app(job), app(person), stage, at(minute), at(minute))
-        db.prepare(
+        tx.prepare(
           'INSERT INTO recruitment_stage_history VALUES(?,?,?,NULL,?,NULL,?)'
         ).run(`${app(id)}-h`, a, app(id), stage, at(minute))
       }
-      const activity = db.prepare(`INSERT INTO recruitment_hiring_activities
+      const activity = tx.prepare(`INSERT INTO recruitment_hiring_activities
         (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,score,created_at)
         VALUES(?,?,?,?,?,?,?,?,?)`)
       activity.run(
@@ -191,8 +208,7 @@ async function withFile(
   } finally {
     await ownerContext.close()
     await memberContext.close()
-    removeSyntheticCompanies(db, [a, b])
-    db.close()
+    await removeSyntheticCompanies(db, [a, b])
   }
 }
 
@@ -215,11 +231,11 @@ test('candidate file: one contact block, next step first, previous and next in t
     await expect(newFilter).toHaveAttribute('aria-pressed', 'true')
     const rows = page.locator('#ats-list article')
     await expect(rows).toHaveCount(3)
-    await rows
-      .first()
-      .getByRole('button', { name: "Open Noor Profile's profile" })
-      .click()
-    await expect(heading('Noor Profile')).toBeVisible()
+    await openProfile(
+      page,
+      rows.first().getByRole('button', { name: "Open Noor Profile's profile" }),
+      'Noor Profile'
+    )
     // The application opened is the one shown, with its mixed-direction title.
     const description = sheet.locator('[data-slot=sheet-description] bdi')
     await expect(description).toHaveText('مسؤول دعم (CRM)')
@@ -275,7 +291,7 @@ test('candidate file: one contact block, next step first, previous and next in t
     // Advancing Ahmed drops him from the New filter; the order stays as seen.
     await next.getByRole('button', { name: 'Move to Screening' }).click()
     await expect(next.getByRole('status')).toHaveText('Moved to Screening.')
-    expect(stageOf('ahmed-design')).toBe('screening')
+    expect(await stageOf('ahmed-design')).toBe('screening')
     await expect(rows).toHaveCount(2)
     await toSara.click()
     await expect(heading('سارة يوسف')).toBeVisible()
@@ -301,11 +317,11 @@ test('candidate file: one contact block, next step first, previous and next in t
     await page.keyboard.press('Escape')
     await expect(confirm).toBeHidden()
     await expect(heading('سارة يوسف')).toBeVisible()
-    expect(stageOf('sara-support')).toBe('new')
+    expect(await stageOf('sara-support')).toBe('new')
     await next.getByRole('button', { name: 'Reject' }).click()
     await confirm.getByRole('button', { name: 'Reject سارة يوسف' }).click()
     await expect(next.getByRole('status')).toHaveText('Application rejected.')
-    expect(stageOf('sara-support')).toBe('rejected')
+    expect(await stageOf('sara-support')).toBe('rejected')
     expect(nativeDialog).toBe(false)
 
     // 3. The wide view sets the contact block beside the record.
@@ -355,7 +371,7 @@ test('candidate file: one contact block, next step first, previous and next in t
     await expect(lina.locator('select[name=application-stage]')).toHaveValue(
       'screening'
     )
-    expect(stageOf('lina-design')).toBe('screening')
+    expect(await stageOf('lina-design')).toBe('screening')
   })
 })
 
@@ -372,10 +388,9 @@ async function fitsEveryWidth(
     testInfo,
     async ({ a, baseURL: origin, db, ownerContext, page }) => {
       const sheet = page.getByRole('dialog')
-      function heading(name: string) {
-        return sheet.getByRole('heading', { name, exact: true })
-      }
-      db.prepare('UPDATE user SET locale=? WHERE email=?').run(lang, `${a}@example.com`)
+      await db
+        .prepare('UPDATE user SET locale=? WHERE email=?')
+        .run(lang, `${a}@example.com`)
       await ownerContext.clearCookies({ name: 'starter_locale' })
       // oxlint-disable no-await-in-loop -- One page walks every theme and width in turn.
       for (const theme of ['light', 'dark']) {
@@ -386,14 +401,18 @@ async function fitsEveryWidth(
           await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
           await page.goto(`${recruitmentRoute(a)}?tab=candidates`)
           await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-          await page
-            .getByRole('button', {
-              name:
-                lang === 'ar' ? 'افتح ملف Noor Profile' : "Open Noor Profile's profile"
-            })
-            .first()
-            .click()
-          await expect(heading('Noor Profile')).toBeVisible()
+          await openProfile(
+            page,
+            page
+              .getByRole('button', {
+                name:
+                  lang === 'ar'
+                    ? 'افتح ملف Noor Profile'
+                    : "Open Noor Profile's profile"
+              })
+              .first(),
+            'Noor Profile'
+          )
           await expect(sheet).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr')
           await expect(
             sheet.getByRole('region', {
@@ -462,10 +481,11 @@ test('candidate file: each role receives only what its access allows', async ({
     ]
     async function openNoor() {
       await mobile.goto(recruitmentRoute(a))
-      await mobile
-        .getByRole('button', { name: 'افتح ملف Noor Profile' })
-        .first()
-        .click()
+      await openProfile(
+        mobile,
+        mobile.getByRole('button', { name: 'افتح ملف Noor Profile' }).first(),
+        'Noor Profile'
+      )
       await expect(
         mobileSheet.getByRole('heading', { name: 'Noor Profile', exact: true })
       ).toBeVisible()
@@ -475,19 +495,19 @@ test('candidate file: each role receives only what its access allows', async ({
     // Workspace administrator, then recruiter: the full record and actions.
     for (const role of ['admin', 'recruiter'] as const) {
       if (role === 'recruiter') {
-        db.prepare("UPDATE workspace_members SET role='member' WHERE id=?").run(
-          `${a}-member`
-        )
-        db.prepare("INSERT INTO recruitment_access VALUES(?,?,'recruiter',NULL)").run(
-          `${a}-member`,
-          a
-        )
+        await db
+          .prepare("UPDATE workspace_members SET role='member' WHERE id=?")
+          .run(`${a}-member`)
+        await db
+          .prepare("INSERT INTO recruitment_access VALUES(?,?,'recruiter',NULL)")
+          .run(`${a}-member`, a)
       }
       await mobile.goto(`${recruitmentRoute(a)}?tab=candidates`)
-      await mobile
-        .getByRole('button', { name: 'افتح ملف Noor Profile' })
-        .first()
-        .click()
+      await openProfile(
+        mobile,
+        mobile.getByRole('button', { name: 'افتح ملف Noor Profile' }).first(),
+        'Noor Profile'
+      )
       await expect(mobileSheet).toContainText('noor@example.org')
       await expect(mobileSheet.getByRole('button', { name: 'رفض' })).toBeVisible()
       await expect(
@@ -503,9 +523,11 @@ test('candidate file: each role receives only what its access allows', async ({
     // Hiring manager, then interviewer, of the design job: no contact, CV,
     // stage history or other application, and no stage actions.
     for (const role of ['manager', 'interviewer'] as const) {
-      db.prepare(
-        'UPDATE recruitment_access SET permission=?, job_id=? WHERE member_id=?'
-      ).run(role, app('design'), `${a}-member`)
+      await db
+        .prepare(
+          'UPDATE recruitment_access SET permission=?, job_id=? WHERE member_id=?'
+        )
+        .run(role, app('design'), `${a}-member`)
       received.length = 0
       await openNoor()
       await expect(mobileSheet).toContainText('Product designer')

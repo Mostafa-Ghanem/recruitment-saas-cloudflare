@@ -4,13 +4,22 @@ import {
   type PublicCareersInput,
   type PublicRecruitmentJob
 } from './public-careers'
-
-const pageSize = 60
+import {
+  careersCacheSlot,
+  publicCareersPageSize as pageSize,
+  readCachedCareers,
+  writeCachedCareers
+} from './public-careers-cache'
 
 /**
  * Anonymous read: only public workspace name and published job fields,
  * never an HR user, candidate, application, or other tenant-private data.
  * Draft and closed roles are never disclosed.
+ *
+ * Anonymous GETs are served from the edge cache (`public-careers-cache.ts`)
+ * when an entry exists; only a found, active workspace's in-range page is
+ * stored, so unknown slugs, suspended workspaces and clamped page numbers
+ * always read D1 and never fill the cache.
  */
 export async function loadPublicCareersHandler(
   input: PublicCareersInput
@@ -33,6 +42,11 @@ export async function loadPublicCareersHandler(
   }
   if (!slug || slug.length > 120 || !env.DB) {
     return empty
+  }
+  const slot = careersCacheSlot(slug, input.page)
+  const cached = slot && (await readCachedCareers(slot))
+  if (cached) {
+    return cached
   }
   const workspace = await env.DB.prepare(
     "SELECT id,name FROM workspaces WHERE slug=? AND suspensionStatus='active' LIMIT 1"
@@ -73,7 +87,7 @@ export async function loadPublicCareersHandler(
     Boolean(env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY) &&
     settings?.accept_applications === 1 &&
     validPrivacy
-  return {
+  const data: PublicCareersData = {
     company: workspace.name,
     slug,
     jobs: result.results,
@@ -93,4 +107,8 @@ export async function loadPublicCareersHandler(
         }
       : disabled
   }
+  if (slot && page === input.page) {
+    await writeCachedCareers(slot, data)
+  }
+  return data
 }

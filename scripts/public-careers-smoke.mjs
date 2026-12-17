@@ -25,6 +25,16 @@ const hooks = registerHooks({
     if (specifier === './public-careers') {
       return { shortCircuit: true, url: 'data:text/javascript,export {}' }
     }
+    if (specifier === './public-careers-cache') {
+      // Pagination only: no Cache API here, so every read reaches the database.
+      // The cache itself is covered by public-careers-cache.live.test.ts.
+      return {
+        shortCircuit: true,
+        url: `data:text/javascript,${encodeURIComponent(
+          'export const publicCareersPageSize = 60; export const careersCacheSlot = () => undefined; export const readCachedCareers = async () => undefined; export const writeCachedCareers = async () => {}'
+        )}`
+      }
+    }
     if (specifier === 'cloudflare:workers') {
       return { shortCircuit: true, url: 'data:text/javascript,export const env = {}' }
     }

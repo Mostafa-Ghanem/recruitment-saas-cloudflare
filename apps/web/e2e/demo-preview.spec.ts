@@ -18,12 +18,11 @@ test('visitors browse every workspace section without authentication', async ({
     .waitFor({ state: 'attached' })
   const navigation = page.locator('aside').getByRole('navigation')
   for (const name of [
-    'Team & permissions',
     'Billing',
     'API tokens',
     'Webhook endpoints',
     'Audit trail',
-    'Company settings',
+    'Settings & team',
     'Assistant'
   ]) {
     const link = navigation.getByRole('link', { name, exact: true })
