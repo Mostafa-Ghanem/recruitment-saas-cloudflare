@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { RoutePending } from '@/components/route-pending'
 import { WorkspaceMembersPage } from '@/components/workspace-members-page'
@@ -17,10 +17,10 @@ function membersQuery(actorId: string, workspaceSlug: string) {
 
 export const Route = createFileRoute('/workspaces/$workspaceSlug/members')({
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...membersQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      membersQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: WorkspaceMembersRoute,
   head: ({ params }) => ({

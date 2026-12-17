@@ -1,7 +1,7 @@
 import { type NotificationKind } from '@b2b-saas-starter/capabilities/notifications/notification-kinds'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { NotificationPreferencesPanel } from '@/components/notification-preferences-panel'
 import { EmailDeliveryPanel } from '@/components/email-delivery-panel'
 import { OwnEmailResend } from '@/components/own-email-resend'
@@ -46,10 +46,7 @@ export const Route = createFileRoute('/account_/notifications')({
     return { session }
   },
   loader: ({ context }) =>
-    context.queryClient.query({
-      ...notificationsQuery(context.session.user.id),
-      staleTime: 0
-    }),
+    loadPageQuery(context.queryClient, notificationsQuery(context.session.user.id)),
   component: AccountNotificationsRoute,
   head: () => ({ meta: [{ title: pageTitle(m.notification_preferences()) }] })
 })

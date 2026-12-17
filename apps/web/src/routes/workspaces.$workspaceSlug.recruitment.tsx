@@ -2,7 +2,7 @@ import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { accessForViewer } from '@/lib/server/recruitment-team'
 import { ReviewQueue } from '@/components/recruitment/recruitment-team'
 import { createFileRoute } from '@tanstack/react-router'
-import { pageQueryOptions } from '@/lib/page-query'
+import { loadPageQuery, pageQueryOptions } from '@/lib/page-query'
 import { RoutePending } from '@/components/route-pending'
 import { RecruitmentDashboard } from '@/components/recruitment/recruitment-dashboard'
 import { loadRecruitmentServerFn } from '@/lib/server/recruitment'
@@ -23,10 +23,10 @@ function recruitmentQuery(actorId: string, workspaceSlug: string) {
 
 export const Route = createFileRoute('/workspaces/$workspaceSlug/recruitment')({
   loader: ({ params, context }) =>
-    context.queryClient.query({
-      ...recruitmentQuery(context.session.user.id, params.workspaceSlug),
-      staleTime: 0
-    }),
+    loadPageQuery(
+      context.queryClient,
+      recruitmentQuery(context.session.user.id, params.workspaceSlug)
+    ),
   pendingComponent: RoutePending,
   component: RecruitmentRoute,
   head: () => ({

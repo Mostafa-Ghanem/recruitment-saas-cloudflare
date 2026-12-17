@@ -6,7 +6,8 @@ import {
   registerOwner,
   removeSyntheticCompanies,
   seedInTransaction,
-  type Transaction
+  type Transaction,
+  waitForHydration
 } from './recruitment-fixture'
 
 // Reproduce: pnpm -C apps/web exec playwright test e2e/recruitment-board.spec.ts --project=chromium --no-deps --workers=1
@@ -96,6 +97,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     })
 
     await page.goto(recruitmentRoute(a))
+    await waitForHydration(page)
     await page.getByRole('tab', { name: 'Candidates' }).click()
     await page.getByRole('button', { name: 'Board' }).click()
 
@@ -197,6 +199,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     // A recruiter on a phone in Arabic rejects Cy first, from their own board.
     await expect(column(page, 'screening')).toContainText('Cy Conflict')
     await mobile.goto(recruitmentRoute(a))
+    await waitForHydration(mobile)
     await mobile.getByRole('tab', { name: 'المرشحون' }).click()
     await mobile.getByRole('button', { name: 'لوحة' }).click()
     await expect(mobile.locator('section[dir=rtl]').first()).toBeVisible()
