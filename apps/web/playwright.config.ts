@@ -75,14 +75,14 @@ export default defineConfig({
       // Finish each browser before the next reuses its credentials/counters.
       dependencies: ['authentication', 'chromium'],
       testMatch:
-        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility)\.spec\.ts/,
+        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility|recruitment-dialog-focus)\.spec\.ts/,
       use: { ...devices['Desktop Firefox'] }
     },
     {
       name: 'webkit',
       dependencies: ['authentication', 'firefox'],
       testMatch:
-        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility)\.spec\.ts/,
+        /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility|recruitment-dialog-focus)\.spec\.ts/,
       use: { ...devices['Desktop Safari'] }
     }
   ]
