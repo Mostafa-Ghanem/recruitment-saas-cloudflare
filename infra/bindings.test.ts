@@ -10,6 +10,7 @@ import {
   stageResourceNames,
   webhookDeadLetterQueueName,
   webhookQueueName,
+  workerObservability,
   workersDevUrl
 } from './bindings.ts'
 
@@ -110,5 +111,40 @@ describe('workersDevUrl', () => {
     expect(workersDevUrl('b2b-saas-starter-pr-42-web', 'acme')).toBe(
       'https://b2b-saas-starter-pr-42-web.acme.workers.dev'
     )
+  })
+})
+
+describe('workerObservability', () => {
+  it('samples production at 10% without persisted traces, keeping issues on', () => {
+    const settings = workerObservability(productionStage, false)
+    expect(settings.logs).toEqual({
+      enabled: true,
+      invocationLogs: true,
+      headSamplingRate: 0.1
+    })
+    expect(settings.traces).toEqual({
+      enabled: true,
+      headSamplingRate: 0.1,
+      persist: false
+    })
+    expect(settings.issues).toEqual({ enabled: true })
+    expect(settings.redactQueryString).toBe(true)
+  })
+
+  it('keeps full visibility on previews, developer stages, and local dev', () => {
+    for (const [stage, dev] of [
+      ['pr-42', false],
+      ['dev_alice', false],
+      [productionStage, true]
+    ] as const) {
+      const settings = workerObservability(stage, dev)
+      expect(settings.logs.headSamplingRate).toBe(1)
+      expect(settings.traces).toEqual({
+        enabled: true,
+        headSamplingRate: 1,
+        persist: true
+      })
+      expect(settings.issues).toEqual({ enabled: true })
+    }
   })
 })
