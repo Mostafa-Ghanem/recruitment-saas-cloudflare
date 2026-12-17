@@ -22,12 +22,6 @@ export const accessForViewer = createServerFn({ method: 'GET' })
     const handlers = await import('./recruitment-team.effects')
     return handlers.access(data.workspaceSlug)
   })
-export const roster = createServerFn({ method: 'GET' })
-  .validator(Schema.decodeUnknownSync(workspace))
-  .handler(async ({ data }) => {
-    const handlers = await import('./recruitment-team.effects')
-    return handlers.team(data.workspaceSlug)
-  })
 export const assign = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(assignment))
   .handler(async ({ data }) => {

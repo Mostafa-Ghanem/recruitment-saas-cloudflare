@@ -101,7 +101,7 @@ describe('WorkspaceShell', () => {
       </PreviewProvider>,
       {
         path: '/demo',
-        destinations: ['/demo/members', '/sign-in'],
+        destinations: ['/demo/settings', '/sign-in'],
         routerContext: { lastWorkspace: remembered },
         routeContext: sessionContext('usr_admin')
       }
@@ -109,10 +109,12 @@ describe('WorkspaceShell', () => {
     expect(screen.queryByRole('button', { name: 'Open user menu' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Stop impersonating' })).toBeNull()
     expect(router.options.context.lastWorkspace).toEqual(remembered)
-    const members = sidebar().getByRole('link', { name: 'Team & permissions' })
-    expect(members.getAttribute('href')).toBe('/demo/members')
-    fireEvent.click(members)
-    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/members'))
+    // An owner manages the team from Settings & team; the roster row steps aside.
+    expect(sidebar().queryByRole('link', { name: 'Team & permissions' })).toBeNull()
+    const settings = sidebar().getByRole('link', { name: 'Settings & team' })
+    expect(settings.getAttribute('href')).toBe('/demo/settings')
+    fireEvent.click(settings)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/demo/settings'))
   })
 
   it('shows no impersonation banner for an ordinary session or a public page', async () => {
@@ -192,13 +194,13 @@ describe('WorkspaceShell', () => {
         developer.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy()
     }
-    nav.getByRole('link', { name: 'Company settings' })
+    nav.getByRole('link', { name: 'Settings & team' })
   })
 
   it('keeps the sidebar column but not its workspace rows when no workspace is in play', async () => {
     await renderShell({ workspaceSlug: null, systemRole: 'admin' })
     expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Company settings' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Settings & team' })).toBeNull()
     // The degenerate column stays honest: the picker's doorway stands in for
     // the switcher, the user rows still close the column.
     screen.getByRole('link', { name: 'Choose a workspace…' })
@@ -220,7 +222,7 @@ describe('WorkspaceShell', () => {
     })
     const overview = sidebar().getByRole('link', { name: 'Overview' })
     expect(overview.getAttribute('href')).toBe('/workspaces/starter-lab')
-    sidebar().getByRole('link', { name: 'Company settings' })
+    sidebar().getByRole('link', { name: 'Settings & team' })
     // The switcher names the remembered workspace even with no directory in
     // context to look it up in.
     screen.getByText('Starter Lab')
@@ -236,7 +238,7 @@ describe('WorkspaceShell', () => {
       'API tokens',
       'Webhook endpoints',
       'Audit trail',
-      'Company settings',
+      'Settings & team',
       'Billing'
     ]) {
       expect(screen.queryByRole('link', { name })).toBeNull()
@@ -250,11 +252,12 @@ describe('WorkspaceShell', () => {
       'API tokens',
       'Webhook endpoints',
       'Audit trail',
-      'Company settings',
+      'Settings & team',
       'Billing'
     ]) {
       sidebar().getByRole('link', { name })
     }
+    expect(sidebar().queryByRole('link', { name: 'Team & permissions' })).toBeNull()
     unmount()
   })
 

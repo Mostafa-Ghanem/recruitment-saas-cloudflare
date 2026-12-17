@@ -1,5 +1,4 @@
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
-import { TeamAssignments } from './recruitment-team'
 import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentSources } from './recruitment-sources'
@@ -19,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { causeMessage } from '@/lib/cause-message'
 import { cn } from '@/lib/utils'
+import { buttonVariants } from '@/lib/button-variants'
 import {
   BriefcaseBusinessIcon,
   CirclePlusIcon,
@@ -37,7 +37,6 @@ import {
   editRecruitmentJobServerFn,
   moveRecruitmentApplicationServerFn,
   updateRecruitmentJobStatusServerFn,
-  saveRecruitmentApplicationSettingsServerFn,
   loadRecruitmentApplicationHistoryServerFn,
   loadRecruitmentServerFn,
   type RecruitmentStageEvent,
@@ -161,6 +160,10 @@ const words = {
     publishRequirements:
       'قبل نشر الوظيفة، أضف المدينة ووصفًا وظيفيًا واضحًا لا يقل عن 80 حرفًا. يمكنك حفظها كمسودة الآن.',
     privacyTitle: 'إعدادات استقبال التقديمات',
+    rolesTitle: 'أدوار فريق التوظيف',
+    settingsMoved: 'الإعدادات وأدوار الفريق',
+    settingsMovedBody:
+      'استقبال الطلبات العام وأدوار التوظيف في صفحة «الإعدادات والفريق».',
     privacyBody:
       'لن يظهر نموذج التقديم حتى تضيف سياسة الخصوصية وتفعّل الاستقبال وتكتمل حماية الموقع.',
     privacyUrlLabel: 'رابط سياسة الخصوصية للشركة (HTTPS)',
@@ -252,6 +255,9 @@ const words = {
     publishRequirements:
       'Add a location and a clear job description (at least 80 characters) before publishing. You can save a draft now.',
     privacyTitle: 'Application settings',
+    rolesTitle: 'Recruitment roles',
+    settingsMoved: 'Settings and team roles',
+    settingsMovedBody: 'Public intake and recruitment roles live in Settings & team.',
     privacyBody:
       'Public application forms stay hidden until your privacy policy, company opt-in and security keys are configured.',
     privacyUrlLabel: 'Company privacy policy URL (HTTPS)',
@@ -359,10 +365,6 @@ export function RecruitmentDashboard({
   const [editingJobId, setEditingJobId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<FormCandidate>(initialCandidate)
   const [busy, setBusy] = useState(false)
-  const [privacyDraft, setPrivacyDraft] = useState<string | null>(null)
-  const [acceptDraft, setAcceptDraft] = useState<boolean | null>(null)
-  const privacyUrl = privacyDraft ?? data.settings.privacyPolicyUrl
-  const acceptApplications = acceptDraft ?? data.settings.acceptApplications
   const modalRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const modal = modalRef.current
@@ -1429,76 +1431,37 @@ export function RecruitmentDashboard({
             )}
             {jobsTab && !jobId && !today && !approvalsRequested && (
               <>
-                <TeamAssignments
-                  workspaceSlug={workspaceSlug}
-                  ar={lang === 'ar'}
-                  jobs={filteredJobs}
-                />
+                {/* Intake settings and recruitment roles live in Settings & team (2D.7). */}
                 <section
-                  className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5"
                   aria-labelledby="apply-settings-title"
                 >
-                  <h2 id="apply-settings-title" className="text-lg font-semibold">
-                    {t.privacyTitle}
-                  </h2>
-                  <p className="mt-2 text-sm text-muted-foreground">{t.privacyBody}</p>
-                  <form
-                    className="mt-5 space-y-4"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void act(() =>
-                        saveRecruitmentApplicationSettingsServerFn({
-                          data: {
-                            workspaceSlug,
-                            privacyPolicyUrl: privacyUrl,
-                            acceptApplications
-                          }
-                        })
-                      )
-                    }}
-                  >
-                    <Label className="block">
-                      <span className={fieldLabel}>{t.privacyUrlLabel}</span>
-                      <Input
-                        name="privacy-policy-url"
-                        className={field}
-                        type="url"
-                        required={acceptApplications}
-                        pattern="https://.*"
-                        autoComplete="url"
-                        maxLength={1000}
-                        placeholder="https://company.example/privacy"
-                        value={privacyUrl}
-                        onChange={(e) => setPrivacyDraft(e.target.value)}
-                      />
-                    </Label>
-                    <Label className="flex items-start gap-3 text-sm">
-                      <Input
-                        name="accept-applications"
-                        type="checkbox"
-                        className="mt-1 size-4 accent-primary"
-                        checked={acceptApplications}
-                        onChange={(e) => setAcceptDraft(e.target.checked)}
-                      />
-                      <span>{t.privacyEnable}</span>
-                    </Label>
-                    <output className="block text-xs text-muted-foreground">
-                      {data.settings.runtimeConfigured
-                        ? t.privacyConfigured
-                        : t.privacyNotConfigured}
-                    </output>
-                    <Button
-                      type="submit"
-                      className={primary}
-                      disabled={
-                        busy ||
-                        (acceptApplications && !privacyUrl.startsWith('https://'))
-                      }
+                  <div className="grid min-w-0 gap-1">
+                    <h2 id="apply-settings-title" className="text-base font-semibold">
+                      {t.settingsMoved}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {t.settingsMovedBody}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      to="/workspaces/$workspaceSlug/settings"
+                      params={{ workspaceSlug }}
+                      search={{ tab: 'recruitment' }}
+                      className={buttonVariants({ variant: 'outline' })}
                     >
-                      {t.privacySave}
-                    </Button>
-                  </form>
-                  <p className="mt-4 text-xs text-muted-foreground">{t.previewOnly}</p>
+                      {t.privacyTitle}
+                    </Link>
+                    <Link
+                      to="/workspaces/$workspaceSlug/settings"
+                      params={{ workspaceSlug }}
+                      search={{ tab: 'roles' }}
+                      className={buttonVariants({ variant: 'outline' })}
+                    >
+                      {t.rolesTitle}
+                    </Link>
+                  </div>
                 </section>
               </>
             )}

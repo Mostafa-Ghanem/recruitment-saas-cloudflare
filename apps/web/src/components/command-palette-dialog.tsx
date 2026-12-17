@@ -96,6 +96,9 @@ export default function CommandPaletteDialog() {
       if (row.permission !== undefined && !viewerCan(viewer, row.permission)) {
         continue
       }
+      if (row.hiddenWhen !== undefined && viewerCan(viewer, row.hiddenWhen)) {
+        continue
+      }
       // The same recruitment gate as the sidebar; the demo has no
       // recruitment section, so its rows are absent there too.
       if (!recruitmentAllows(row, preview ? null : recruitmentAccess)) {
