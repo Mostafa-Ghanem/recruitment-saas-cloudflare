@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { type ProfileSibling } from './candidate-profile'
 import { cn } from '@/lib/utils'
 import { JobShare } from './job-share'
+import { JobWorkflow } from './job-workflow'
 import {
   loadRecruitmentJobServerFn,
   type RecruitmentJob,
@@ -302,6 +303,13 @@ export function RecruitmentJobDetailView({
       </header>
 
       <JobShare workspaceSlug={workspaceSlug} actorId={actorId} job={job} ar={ar} />
+      <JobWorkflow
+        workspaceSlug={workspaceSlug}
+        actorId={actorId}
+        jobId={job.id}
+        ar={ar}
+        stageLabel={stageLabel}
+      />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
@@ -391,27 +399,37 @@ export function RecruitmentJobDetailView({
             )}
           </section>
         </div>
-        <section aria-labelledby="job-details-title" className="min-w-0">
-          <h3 id="job-details-title" className="mb-2 text-lg font-semibold">
-            {t.details}
-          </h3>
-          <dl className="divide-y divide-border rounded-xl border border-border text-sm">
-            {meta
-              .filter(([, value]) => value)
-              .map(([label, value, user]) => (
-                <div
-                  key={label}
-                  className="flex min-w-0 justify-between gap-3 px-3 py-2"
-                >
-                  <dt className="shrink-0 text-muted-foreground">{label}</dt>
-                  <dd className="min-w-0 text-end wrap-anywhere">
-                    {user ? <bdi>{value}</bdi> : value}
-                  </dd>
-                </div>
-              ))}
-          </dl>
-        </section>
+        <JobDetails title={t.details} meta={meta} />
       </div>
     </div>
+  )
+}
+
+/** Label, value and whether the value is user text that needs isolation. */
+function JobDetails({
+  title,
+  meta
+}: {
+  title: string
+  meta: Array<[string, string, boolean]>
+}) {
+  return (
+    <section aria-labelledby="job-details-title" className="min-w-0">
+      <h3 id="job-details-title" className="mb-2 text-lg font-semibold">
+        {title}
+      </h3>
+      <dl className="divide-y divide-border rounded-xl border border-border text-sm">
+        {meta.map(([label, value, user]) =>
+          value ? (
+            <div key={label} className="flex min-w-0 justify-between gap-3 px-3 py-2">
+              <dt className="shrink-0 text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 text-end wrap-anywhere">
+                {user ? <bdi>{value}</bdi> : value}
+              </dd>
+            </div>
+          ) : null
+        )}
+      </dl>
+    </section>
   )
 }

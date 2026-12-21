@@ -37,6 +37,7 @@ import {
   type CandidateProfileEmployee
 } from '@/lib/server/recruitment-profile'
 import { FollowUpPanel } from './follow-up-panel'
+import { ApplicationSteps } from './application-steps'
 import { RecruitmentCv } from './recruitment-cv'
 import { useRejectConfirm } from './use-reject-confirm'
 
@@ -590,6 +591,17 @@ export function CandidateProfile({
                     onReject={() => rejection.ask(selected)}
                   />
                 )}
+                {selected &&
+                  (data.access === 'admin' || data.access === 'recruiter') && (
+                    <ApplicationSteps
+                      key={selected.id}
+                      workspaceSlug={workspaceSlug}
+                      actorId={actorId}
+                      applicationId={selected.id}
+                      stage={selected.stage}
+                      ar={ar}
+                    />
+                  )}
                 {data.applications.length === 0 && (
                   <p className="text-muted-foreground">{t.noApplications}</p>
                 )}

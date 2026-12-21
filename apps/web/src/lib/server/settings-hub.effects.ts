@@ -66,7 +66,7 @@ async function recruitmentSegment(
       id: row.id,
       name: row.name,
       email: row.email,
-      title: row.title,
+      jobs: row.jobs,
       permission: rolePermission(row.permission)
     })),
     jobs: jobRows.results
