@@ -2,6 +2,8 @@ import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentSources } from './recruitment-sources'
+import { Requisitions } from './requisitions'
+import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
 import { HiringPanel } from './hiring-panel'
 import { RecruitmentToday, type TodayMetric } from './recruitment-today'
 import { RecruitmentBoard, type BoardPosition } from './recruitment-board'
@@ -365,6 +367,12 @@ export function RecruitmentDashboard({
   const [editingJobId, setEditingJobId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<FormCandidate>(initialCandidate)
   const [busy, setBusy] = useState(false)
+  const templates = useQuery({
+    queryKey: ['requisitions', actorId, workspaceSlug, 0],
+    enabled: dialog === 'job' && !editingJobId,
+    retry: false,
+    queryFn: () => loadRequisitionsServerFn({ data: { workspaceSlug, page: 0 } })
+  })
   const modalRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const modal = modalRef.current
@@ -1406,6 +1414,18 @@ export function RecruitmentDashboard({
           </div>
         )}
         {jobsTab && !jobId && !today && !approvalsRequested && (
+          <Requisitions
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            ar={lang === 'ar'}
+            onJobCreated={async (id) => {
+              await refreshOverview()
+              showJob(id)
+            }}
+            onOpenJob={showJob}
+          />
+        )}
+        {jobsTab && !jobId && !today && !approvalsRequested && (
           <RecruitmentSources workspaceSlug={workspaceSlug} ar={lang === 'ar'} />
         )}
         <CandidateProfile
@@ -1532,6 +1552,41 @@ export function RecruitmentDashboard({
                 }, true)
               }}
             >
+              {!editingJobId && (templates.data?.templates.length ?? 0) > 0 && (
+                <Label className="block">
+                  <span className={fieldLabel}>
+                    {lang === 'ar' ? 'ابدأ من قالب' : 'Start from a template'}
+                  </span>
+                  <select
+                    name="job-template"
+                    className={field}
+                    defaultValue=""
+                    onChange={(e) => {
+                      const template = templates.data?.templates.find(
+                        (item) => item.id === e.target.value
+                      )
+                      if (template) {
+                        setJob({
+                          title: template.title,
+                          department: template.department,
+                          location: template.location,
+                          employmentType: template.employment_type,
+                          description: template.description
+                        })
+                      }
+                    }}
+                  >
+                    <option value="">
+                      {lang === 'ar' ? 'بدون قالب' : 'No template'}
+                    </option>
+                    {templates.data?.templates.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </select>
+                </Label>
+              )}
               <Label className="block">
                 <span className={fieldLabel}>{t.jobTitle} *</span>
                 <Input

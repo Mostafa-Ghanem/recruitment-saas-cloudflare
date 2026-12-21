@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { type ProfileSibling } from './candidate-profile'
 import { cn } from '@/lib/utils'
+import { JobShare } from './job-share'
 import {
   loadRecruitmentJobServerFn,
   type RecruitmentJob,
@@ -299,6 +300,8 @@ export function RecruitmentJobDetailView({
           )}
         </div>
       </header>
+
+      <JobShare workspaceSlug={workspaceSlug} actorId={actorId} job={job} ar={ar} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">

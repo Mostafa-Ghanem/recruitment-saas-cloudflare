@@ -1356,10 +1356,16 @@ export const recruitmentJobs = sqliteTable(
     employmentType: text('employment_type').notNull().default('full_time'),
     description: text('description').notNull().default(''),
     status: text('status').notNull().default('draft'),
+    requisitionId: text('requisition_id').references(() => recruitmentRequisitions.id, {
+      onDelete: 'set null'
+    }),
     createdAt: isoCreatedAt(),
     updatedAt: text('updated_at').notNull()
   },
   (table) => [
+    uniqueIndex('recruitment_jobs_requisition_uidx')
+      .on(table.requisitionId)
+      .where(sql`requisition_id IS NOT NULL`),
     uniqueIndex('recruitment_jobs_workspace_id_id_uidx').on(
       table.workspaceId,
       table.id
@@ -1369,6 +1375,62 @@ export const recruitmentJobs = sqliteTable(
       table.createdAt
     ),
     index('recruitment_jobs_workspace_status_idx').on(table.workspaceId, table.status)
+  ]
+)
+
+export const recruitmentRequisitions = sqliteTable(
+  'recruitment_requisitions',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    title: text('title').notNull(),
+    department: text('department').notNull().default(''),
+    branch: text('branch').notNull().default(''),
+    employmentType: text('employment_type').notNull().default('full_time'),
+    headcount: integer('headcount').notNull(),
+    budget: integer('budget'),
+    currency: text('currency', { enum: ['EGP', 'SAR'] })
+      .notNull()
+      .default('EGP'),
+    ownerMemberId: text('owner_member_id').references(() => workspaceMembers.id, {
+      onDelete: 'set null'
+    }),
+    needsApproval: integer('needs_approval', { mode: 'boolean' })
+      .notNull()
+      .default(true),
+    status: text('status', { enum: ['pending', 'approved', 'returned'] }).notNull(),
+    reviewNote: text('review_note').notNull().default(''),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    index('recruitment_requisitions_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    ),
+    index('recruitment_requisitions_owner_idx').on(table.ownerMemberId)
+  ]
+)
+
+export const recruitmentJobTemplates = sqliteTable(
+  'recruitment_job_templates',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    name: text('name').notNull(),
+    title: text('title').notNull(),
+    department: text('department').notNull().default(''),
+    location: text('location').notNull().default(''),
+    employmentType: text('employment_type').notNull().default('full_time'),
+    description: text('description').notNull().default(''),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    uniqueIndex('recruitment_job_templates_workspace_name_uidx').on(
+      table.workspaceId,
+      table.name
+    )
   ]
 )
 
