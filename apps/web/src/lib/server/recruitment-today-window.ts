@@ -28,6 +28,21 @@ export const pendingApprovalSql = `a.stage='hired' AND EXISTS (
   AND NOT EXISTS (SELECT 1 FROM hr_employees e
     WHERE e.workspace_id=a.workspace_id AND e.candidate_id=a.candidate_id)`
 
+/**
+ * An open follow-up due on a calendar day compared with the viewer's own. It is
+ * derived from the task, so completing or postponing it clears the alert. An
+ * assignee passes their user id and sees only the tasks they own.
+ */
+function followUpSql(comparison: '<' | '=') {
+  return `a.stage NOT IN ('rejected','withdrawn') AND EXISTS (
+  SELECT 1 FROM recruitment_follow_ups p
+  LEFT JOIN workspace_members o ON o.id=p.owner_member_id AND o.workspaceId=p.workspace_id
+  WHERE p.workspace_id=a.workspace_id AND p.application_id=a.id
+  AND p.completed_at IS NULL AND p.due_on${comparison}? AND (? IS NULL OR o.userId=?))`
+}
+export const overdueFollowUpSql = followUpSql('<')
+export const dueFollowUpSql = followUpSql('=')
+
 /** Interviewers and managers only see their job; interviewers only at interview. */
 export const assignedSql = `EXISTS (
   SELECT 1 FROM recruitment_access r

@@ -36,6 +36,7 @@ import {
   type CandidateProfileApplication,
   type CandidateProfileEmployee
 } from '@/lib/server/recruitment-profile'
+import { FollowUpPanel } from './follow-up-panel'
 import { RecruitmentCv } from './recruitment-cv'
 import { useRejectConfirm } from './use-reject-confirm'
 
@@ -601,6 +602,16 @@ export function CandidateProfile({
                     setPicked(id)
                   }}
                 />
+                {selected && (
+                  <FollowUpPanel
+                    key={`follow-up-${selected.id}`}
+                    workspaceSlug={workspaceSlug}
+                    actorId={actorId}
+                    applicationId={selected.id}
+                    stage={selected.stage}
+                    ar={ar}
+                  />
+                )}
                 {selected && (
                   <ApplicationSection
                     key={selected.id}

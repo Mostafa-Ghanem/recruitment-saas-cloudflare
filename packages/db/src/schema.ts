@@ -1592,6 +1592,46 @@ export const recruitmentHiringActivities = sqliteTable(
   ]
 )
 
+/** The next action owed on an application. One open task each; history stays. */
+export const recruitmentFollowUps = sqliteTable(
+  'recruitment_follow_ups',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    ownerMemberId: text('owner_member_id').references(() => workspaceMembers.id, {
+      onDelete: 'set null'
+    }),
+    nextAction: text('next_action').notNull(),
+    /** A calendar day; it becomes overdue in the viewer's own time zone. */
+    dueOn: text('due_on').notNull(),
+    outcome: text('outcome', {
+      enum: ['done', 'reached', 'no_answer', 'wrong_number']
+    }),
+    completedAt: text('completed_at'),
+    completedByUserId: text('completed_by_user_id'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_follow_ups_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_follow_ups_application_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    ),
+    index('recruitment_follow_ups_owner_idx').on(table.ownerMemberId),
+    uniqueIndex('recruitment_follow_ups_open_uidx')
+      .on(table.workspaceId, table.applicationId)
+      .where(sql`completed_at IS NULL`)
+  ]
+)
+
 export const recruitmentAccess = sqliteTable(
   'recruitment_access',
   {

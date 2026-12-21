@@ -47,6 +47,10 @@ export type RecruitmentApplication = {
   job_title: string
   stage: string
   created_at: string
+  /** The open follow-up, in the list view. */
+  follow_up_action?: string | null
+  follow_up_due?: string | null
+  follow_up_owner?: string | null
 }
 
 export type RecruitmentOverview = {

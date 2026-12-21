@@ -10,11 +10,21 @@ export type RecruitmentToday = {
     interviewsToday: number | null
     pendingEvaluations: number | null
     pendingApprovals: number | null
+    overdueFollowUps: number | null
+    dueFollowUps: number | null
   }
 }
 
 /** List filters opened from the Today metrics. */
-export type TodayFilter = 'today' | 'evaluation'
+export type TodayFilter = 'today' | 'evaluation' | 'overdue' | 'due'
+
+/** The list each Today metric opens; approvals open the hires panel instead. */
+export const todayFilters = {
+  interviews: 'today',
+  evaluations: 'evaluation',
+  overdue: 'overdue',
+  due: 'due'
+} as const satisfies Record<string, TodayFilter>
 
 const TodayInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,

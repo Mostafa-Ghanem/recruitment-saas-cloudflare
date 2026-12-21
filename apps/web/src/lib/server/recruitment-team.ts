@@ -31,7 +31,7 @@ export const assign = createServerFn({ method: 'POST' })
 const reviewPage = Schema.Struct({
   ...scope,
   page: Schema.Number,
-  filter: Schema.optional(Schema.Literals(['today', 'evaluation'])),
+  filter: Schema.optional(Schema.Literals(['today', 'evaluation', 'overdue', 'due'])),
   timeZone: Schema.optional(Schema.String)
 })
 export const reviews = createServerFn({ method: 'GET' })

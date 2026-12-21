@@ -1,8 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClockIcon, ClipboardCheckIcon, UserRoundCheckIcon } from 'lucide-react'
+import {
+  AlarmClockIcon,
+  CalendarClockIcon,
+  ClipboardCheckIcon,
+  ListTodoIcon,
+  UserRoundCheckIcon
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loadRecruitmentTodayServerFn } from '@/lib/server/recruitment-today'
+import { cn } from '@/lib/utils'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 
 // The calendar day is already in the viewer's zone; format it as a plain date.
@@ -14,7 +21,7 @@ const dayFormats = {
   en: new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: 'UTC' })
 }
 
-export type TodayMetric = 'interviews' | 'evaluations' | 'approvals'
+export type TodayMetric = 'interviews' | 'evaluations' | 'approvals' | 'overdue' | 'due'
 
 const copy = {
   ar: {
@@ -23,6 +30,8 @@ const copy = {
     interviews: 'مقابلات اليوم',
     evaluations: 'تقييمات مطلوبة',
     approvals: 'تعيينات بانتظار الاعتماد',
+    overdue: 'متابعات متأخرة',
+    due: 'متابعات اليوم',
     loading: 'جارٍ تحميل أعمال اليوم…',
     failed: 'تعذر تحميل أعمال اليوم.',
     retry: 'إعادة المحاولة',
@@ -35,6 +44,8 @@ const copy = {
     interviews: "Today's interviews",
     evaluations: 'Pending evaluations',
     approvals: 'Hires awaiting approval',
+    overdue: 'Overdue follow-ups',
+    due: 'Follow-ups due today',
     loading: "Loading today's work…",
     failed: "Could not load today's work.",
     retry: 'Retry',
@@ -46,7 +57,9 @@ const copy = {
 const icons = {
   interviews: CalendarClockIcon,
   evaluations: ClipboardCheckIcon,
-  approvals: UserRoundCheckIcon
+  approvals: UserRoundCheckIcon,
+  overdue: AlarmClockIcon,
+  due: ListTodoIcon
 }
 
 export function RecruitmentToday({
@@ -72,6 +85,8 @@ export function RecruitmentToday({
   const metrics = today.data
     ? (
         [
+          ['overdue', today.data.metrics.overdueFollowUps],
+          ['due', today.data.metrics.dueFollowUps],
           ['interviews', today.data.metrics.interviewsToday],
           ['evaluations', today.data.metrics.pendingEvaluations],
           ['approvals', today.data.metrics.pendingApprovals]
@@ -136,11 +151,11 @@ export function RecruitmentToday({
                   <span className="grid gap-1">
                     <span className="text-sm text-muted-foreground">{t[metric]}</span>
                     <span
-                      className={
-                        count > 0
-                          ? 'text-2xl font-bold tabular-nums text-primary-ink'
-                          : 'text-2xl font-bold tabular-nums'
-                      }
+                      className={cn(
+                        'text-2xl font-bold tabular-nums',
+                        count > 0 && 'text-primary-ink',
+                        count > 0 && metric === 'overdue' && 'text-destructive'
+                      )}
                     >
                       {count}
                     </span>

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { RecruitmentToday } from './recruitment-today'
 import { CandidateProfile } from './candidate-profile'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
-import { type TodayFilter } from '@/lib/server/recruitment-today'
+import { todayFilters, type TodayFilter } from '@/lib/server/recruitment-today'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -100,7 +100,9 @@ export function ReviewQueue({
             actorId={actorId}
             ar={ar}
             onOpen={(metric) => {
-              setFilter(metric === 'interviews' ? 'today' : 'evaluation')
+              if (metric !== 'approvals') {
+                setFilter(todayFilters[metric])
+              }
               setPage(0)
             }}
           />
@@ -111,6 +113,10 @@ export function ReviewQueue({
               {filter === 'today' && (ar ? 'مقابلات اليوم' : "Today's interviews")}
               {filter === 'evaluation' &&
                 (ar ? 'بانتظار تقييمك' : 'Awaiting your evaluation')}
+              {filter === 'overdue' &&
+                (ar ? 'متابعاتك المتأخرة' : 'Your overdue follow-ups')}
+              {filter === 'due' &&
+                (ar ? 'متابعاتك اليوم' : 'Your follow-ups due today')}
             </span>
             <Button
               type="button"

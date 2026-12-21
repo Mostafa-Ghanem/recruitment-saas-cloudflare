@@ -1,7 +1,9 @@
 import { type RecruitmentToday } from './recruitment-today'
 import {
   assignedSql,
+  dueFollowUpSql,
   interviewTodaySql,
+  overdueFollowUpSql,
   pendingApprovalSql,
   pendingEvaluationSql,
   todayWindow
@@ -25,14 +27,16 @@ export async function loadRecruitmentTodayHandler(input: {
       metrics: {
         interviewsToday: null,
         pendingEvaluations: null,
-        pendingApprovals: null
+        pendingApprovals: null,
+        overdueFollowUps: null,
+        dueFollowUps: null
       }
     }
   }
   const assigned = permission === 'manager' || permission === 'interviewer'
   const scope = assigned ? `AND ${assignedSql}` : ''
   const scopeArgs = assigned ? [actorUserId] : []
-  // Workspace roles see any evaluation; an assignee owes their own.
+  // Workspace roles see any evaluation or follow-up; an assignee owes their own.
   const evaluator = assigned ? actorUserId : null
   const now = new Date().toISOString()
   const row = await db
@@ -46,7 +50,11 @@ export async function loadRecruitmentTodayHandler(input: {
       (SELECT count(*) FROM recruitment_applications a
         WHERE a.workspace_id=? AND ${pendingEvaluationSql} ${scope}) AS evaluations,
       (SELECT count(*) FROM recruitment_applications a
-        WHERE a.workspace_id=? AND ${pendingApprovalSql}) AS approvals`)
+        WHERE a.workspace_id=? AND ${pendingApprovalSql}) AS approvals,
+      (SELECT count(*) FROM recruitment_applications a
+        WHERE a.workspace_id=? AND ${overdueFollowUpSql} ${scope}) AS overdue,
+      (SELECT count(*) FROM recruitment_applications a
+        WHERE a.workspace_id=? AND ${dueFollowUpSql} ${scope}) AS due`)
     .bind(
       workspaceId,
       now,
@@ -61,13 +69,25 @@ export async function loadRecruitmentTodayHandler(input: {
       evaluator,
       evaluator,
       ...scopeArgs,
-      workspaceId
+      workspaceId,
+      workspaceId,
+      window.day,
+      evaluator,
+      evaluator,
+      ...scopeArgs,
+      workspaceId,
+      window.day,
+      evaluator,
+      evaluator,
+      ...scopeArgs
     )
     .first<{
       upcoming: string | null
       interviews: number
       evaluations: number
       approvals: number
+      overdue: number
+      due: number
     }>()
   return {
     ...base,
@@ -76,7 +96,9 @@ export async function loadRecruitmentTodayHandler(input: {
       interviewsToday: row?.interviews ?? 0,
       pendingEvaluations: row?.evaluations ?? 0,
       // HR approval requires a workspace owner or administrator.
-      pendingApprovals: permission === 'admin' ? (row?.approvals ?? 0) : null
+      pendingApprovals: permission === 'admin' ? (row?.approvals ?? 0) : null,
+      overdueFollowUps: row?.overdue ?? 0,
+      dueFollowUps: row?.due ?? 0
     }
   }
 }

@@ -1,7 +1,9 @@
 /* oxlint-disable effect/noNewError, effect/noThrowStatement -- validated server function boundary */
 import { authorizedWorkspace } from './recruitment.effects'
 import {
+  dueFollowUpSql,
   interviewTodaySql,
+  overdueFollowUpSql,
   pendingEvaluationSql,
   todayWindow
 } from './recruitment-today-window'
@@ -81,6 +83,10 @@ export async function list(
   } else if (options.filter === 'evaluation') {
     filterSql = `AND ${pendingEvaluationSql}`
     filterArgs = [new Date().toISOString(), actorUserId, actorUserId]
+  } else if (options.filter) {
+    const window = await todayWindow(options.timeZone ?? '')
+    filterSql = `AND ${options.filter === 'due' ? dueFollowUpSql : overdueFollowUpSql}`
+    filterArgs = [window.day, actorUserId, actorUserId]
   }
   const rows = await db
     .prepare(

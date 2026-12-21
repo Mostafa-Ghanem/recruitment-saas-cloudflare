@@ -14,7 +14,9 @@ import {
   type StageMoveResult
 } from './recruitment'
 import {
+  dueFollowUpSql,
   interviewTodaySql,
+  overdueFollowUpSql,
   pendingEvaluationSql,
   todayWindow
 } from './recruitment-today-window'
@@ -117,11 +119,16 @@ export async function loadRecruitmentHandler(input: {
   )
   const staleBefore = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
   // Today filters reuse the Today metric predicates, so counts match the list.
-  const todayFilter = stage === 'today' || stage === 'evaluation'
-  const window = stage === 'today' ? await todayWindow(input.timeZone ?? '') : null
+  const followUps = stage === 'overdue' || stage === 'due'
+  const todayFilter = stage === 'today' || stage === 'evaluation' || followUps
+  const window =
+    stage === 'today' || followUps ? await todayWindow(input.timeZone ?? '') : null
   let filterSql = ''
   let filterArgs: Array<string | null> = []
-  if (window) {
+  if (window && followUps) {
+    filterSql = `AND ${stage === 'due' ? dueFollowUpSql : overdueFollowUpSql}`
+    filterArgs = [window.day, null, null]
+  } else if (window) {
     filterSql = `AND ${interviewTodaySql}`
     filterArgs = [window.start, window.end]
   } else if (stage === 'evaluation') {
@@ -156,10 +163,15 @@ export async function loadRecruitmentHandler(input: {
       .all<RecruitmentJob>(),
     db
       .prepare(`SELECT a.id,a.candidate_id,c.full_name,c.email,c.phone,
-      a.job_id,j.title AS job_title,a.stage,a.created_at
+      a.job_id,j.title AS job_title,a.stage,a.created_at,
+      n.next_action AS follow_up_action,n.due_on AS follow_up_due,u.name AS follow_up_owner
       FROM recruitment_applications a
       JOIN recruitment_candidates c ON c.id=a.candidate_id AND c.workspace_id=a.workspace_id
       JOIN recruitment_jobs j ON j.id=a.job_id AND j.workspace_id=a.workspace_id
+      LEFT JOIN recruitment_follow_ups n ON n.workspace_id=a.workspace_id
+        AND n.application_id=a.id AND n.completed_at IS NULL
+      LEFT JOIN workspace_members o ON o.id=n.owner_member_id AND o.workspaceId=n.workspace_id
+      LEFT JOIN user u ON u.id=o.userId
       WHERE a.workspace_id=?
       AND (?='all' OR ?=1 OR a.stage=? OR (?='stale' AND a.stage='new' AND a.created_at<?))
       ${filterSql}

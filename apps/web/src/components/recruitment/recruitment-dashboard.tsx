@@ -5,7 +5,9 @@ import { RecruitmentSources } from './recruitment-sources'
 import { Requisitions } from './requisitions'
 import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
 import { HiringPanel } from './hiring-panel'
+import { FollowUpLine } from './follow-up-line'
 import { RecruitmentToday, type TodayMetric } from './recruitment-today'
+import { todayFilters } from '@/lib/server/recruitment-today'
 import { RecruitmentBoard, type BoardPosition } from './recruitment-board'
 import { CandidateProfile, type ProfileSibling } from './candidate-profile'
 import { useRejectConfirm } from './use-reject-confirm'
@@ -154,6 +156,8 @@ const words = {
     candidateFilterAll: 'كل المراحل',
     filterToday: 'مقابلات اليوم',
     filterEvaluation: 'بانتظار التقييم',
+    filterOverdue: 'متابعات متأخرة',
+    filterDue: 'متابعات اليوم',
     viewLabel: 'طريقة العرض',
     viewList: 'قائمة',
     viewBoard: 'لوحة',
@@ -248,6 +252,8 @@ const words = {
     candidateFilterAll: 'All stages',
     filterToday: "Today's interviews",
     filterEvaluation: 'Pending evaluation',
+    filterOverdue: 'Overdue follow-ups',
+    filterDue: 'Follow-ups due today',
     viewLabel: 'View',
     viewList: 'List',
     viewBoard: 'Board',
@@ -591,7 +597,7 @@ export function RecruitmentDashboard({
       return
     }
     showView('candidates', 'list')
-    setCandidateStage(metric === 'interviews' ? 'today' : 'evaluation')
+    setCandidateStage(todayFilters[metric])
     setPage(0)
     clearSearch()
     document.querySelector('#ats-list')?.scrollIntoView({ block: 'start' })
@@ -673,6 +679,8 @@ export function RecruitmentDashboard({
     all: t.candidateFilterAll,
     today: t.filterToday,
     evaluation: t.filterEvaluation,
+    overdue: t.filterOverdue,
+    due: t.filterDue,
     stale: t.attentionStale,
     new: t.new,
     screening: t.screening,
@@ -733,7 +741,9 @@ export function RecruitmentDashboard({
   ) : null
   const showMetrics =
     today ||
-    (view === 'list' && !jobsTab && ['today', 'evaluation'].includes(candidateStage))
+    (view === 'list' &&
+      !jobsTab &&
+      Object.values<string>(todayFilters).includes(candidateStage))
   return (
     <WorkspaceShell
       workspaceSlug={workspaceSlug}
@@ -1192,6 +1202,8 @@ export function RecruitmentDashboard({
                                   'all',
                                   'today',
                                   'evaluation',
+                                  'overdue',
+                                  'due',
                                   'new',
                                   'stale',
                                   'screening',
@@ -1258,6 +1270,7 @@ export function RecruitmentDashboard({
                                         >
                                           {app.phone || app.email}
                                         </p>
+                                        <FollowUpLine app={app} ar={lang === 'ar'} />
                                       </div>
                                     </div>
                                     <div className="grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:items-center">
