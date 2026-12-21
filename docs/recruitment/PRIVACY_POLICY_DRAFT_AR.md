@@ -25,7 +25,7 @@
 
 **القرار بيد إنسان.** لا نرفض طلبًا ولا نقبله بقرار آلي.
 
-**من يطلع عليها.** مسؤولو التوظيف والإدارة لدينا، ومدير الوظيفة والمحاورون بالقدر اللازم لدورهم. ومن مقدمي الخدمة: HireFlow، وCloudflare للاستضافة والتخزين، و[AWS لفحص الملفات من البرمجيات الضارة]، و[Brevo لإرسال البريد]. وقد نفصح لجهة رسمية إذا ألزمنا القانون.
+**من يطلع عليها.** مسؤولو التوظيف والإدارة لدينا، ومدير الوظيفة والمحاورون بالقدر اللازم لدورهم. ومن مقدمي الخدمة: HireFlow، وCloudflare للاستضافة والتخزين، و[مزوّد فحص الملفات من البرمجيات الضارة، إن وُجد غير Cloudflare]، و[Brevo لإرسال البريد]. وقد نفصح لجهة رسمية إذا ألزمنا القانون.
 
 **أين تُحفظ.** قد تُعالج بياناتك خارج بلدك، في [الدول أو المناطق بعد تأكيدها]. ننقلها وفق [آلية النقل المعتمدة: ترخيص أو ضمانات تعاقدية، يحددها المحامي].
 
@@ -65,7 +65,7 @@ Do not enter or attach sensitive data, such as health, religion, criminal record
 
 **People decide.** No application is accepted or rejected by an automated decision.
 
-**Who sees it.** Our recruiters and administrators, and the job's manager and interviewers as far as their role needs. Service providers: HireFlow, Cloudflare for hosting and storage, [AWS for malware scanning], and [Brevo for email]. We may disclose data to an authority when the law requires it.
+**Who sees it.** Our recruiters and administrators, and the job's manager and interviewers as far as their role needs. Service providers: HireFlow, Cloudflare for hosting and storage, [malware scanning provider, if other than Cloudflare], and [Brevo for email]. We may disclose data to an authority when the law requires it.
 
 **Where it is kept.** Your data may be processed outside your country, in [countries or regions, once confirmed]. We transfer it under [approved mechanism: licence or contractual safeguards, set by counsel].
 
