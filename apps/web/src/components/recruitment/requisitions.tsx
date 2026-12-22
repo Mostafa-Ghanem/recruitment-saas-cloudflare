@@ -10,6 +10,7 @@ import {
   type RequisitionBoard,
   type RequisitionResult
 } from '@/lib/server/requisitions'
+import { causeMessage } from '@/lib/cause-message'
 import { RequisitionForm, type RequisitionDraft } from './requisition-form'
 import { RequisitionRow } from './requisition-row'
 import { requisitionWords } from './requisition-words'
@@ -95,7 +96,7 @@ export function Requisitions({
     },
     retry: false,
     onMutate: () => setMessage(''),
-    onError: () => setMessage(t.failed),
+    onError: (error) => setMessage(causeMessage(error, t.failed)),
     onSuccess: async (job) => {
       await client.invalidateQueries({ queryKey: key })
       await onJobCreated(job.id)

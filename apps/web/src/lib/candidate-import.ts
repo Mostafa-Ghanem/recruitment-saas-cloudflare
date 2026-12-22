@@ -15,6 +15,8 @@ export type RowProblem =
   | 'email'
   | 'phone'
   | 'phone-rounded'
+  /** Only the server decides this: the plan has no room for another candidate. */
+  | 'limit'
 
 export type RowFields = { fullName: string; email: string; phone: string }
 

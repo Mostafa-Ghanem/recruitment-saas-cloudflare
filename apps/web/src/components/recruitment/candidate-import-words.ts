@@ -74,7 +74,8 @@ export const importWords = {
       contact: 'لا يوجد هاتف ولا بريد',
       email: 'البريد الإلكتروني غير صحيح',
       phone: 'رقم الهاتف غير صحيح',
-      'phone-rounded': 'اختصر Excel رقم الهاتف وضاعت أرقام منه. نسّق العمود كنص'
+      'phone-rounded': 'اختصر Excel رقم الهاتف وضاعت أرقام منه. نسّق العمود كنص',
+      limit: 'وصلت الشركة إلى حد المرشحين في خطتها'
     } satisfies Record<RowProblem, string>,
     duplicate: (row: number) => `مكرر للصف ${row} في الملف`,
     noDecision: 'تشابه لم تتخذ فيه قرارًا',
@@ -156,7 +157,8 @@ export const importWords = {
       email: 'The email is not valid',
       phone: 'The phone number is not valid',
       'phone-rounded':
-        'Excel shortened the phone number and digits were lost. Format the column as text'
+        'Excel shortened the phone number and digits were lost. Format the column as text',
+      limit: 'The plan has reached its candidate limit'
     } satisfies Record<RowProblem, string>,
     duplicate: (row: number) => `Repeats row ${row} in the file`,
     noDecision: 'A possible match without a decision',

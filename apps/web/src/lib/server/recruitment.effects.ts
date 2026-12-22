@@ -1,4 +1,7 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError, effect/noTryCatch -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
+import { CANDIDATE_ROOM, JOB_ROOM, roomArgs } from './recruitment-limits'
+import { recruitmentLimits } from './recruitment-plan-limits'
+import { PlanLimitError } from '../capability-error'
 import { env } from 'cloudflare:workers'
 import { Effect } from 'effect'
 import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
@@ -273,10 +276,11 @@ export async function createRecruitmentJobHandler(input: {
   }
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
-  await db
+  const { planId, openJobs } = await recruitmentLimits(workspaceId)
+  const insert = await db
     .prepare(`INSERT INTO recruitment_jobs
     (id,workspace_id,title,department,location,employment_type,description,status,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,'draft',?,?)`)
+    SELECT ?,?,?,?,?,?,?,'draft',?,? WHERE ${JOB_ROOM}`)
     .bind(
       id,
       workspaceId,
@@ -286,9 +290,13 @@ export async function createRecruitmentJobHandler(input: {
       input.employmentType,
       description,
       now,
-      now
+      now,
+      ...roomArgs(openJobs, workspaceId)
     )
     .run()
+  if (insert.meta.changes === 0) {
+    throw new PlanLimitError(planId, openJobs ?? 0)
+  }
   return { id }
 }
 
@@ -350,12 +358,28 @@ export async function updateRecruitmentJobStatusHandler(input: {
       throw new Error('PUBLISH_DETAILS_REQUIRED')
     }
   }
+  // Reopening a closed job takes an open slot, like creating one.
+  const { planId, openJobs } = await recruitmentLimits(workspaceId)
   const update = await db
     .prepare(`UPDATE recruitment_jobs SET status=?,updated_at=?
-    WHERE workspace_id=? AND id=?`)
-    .bind(input.status, new Date().toISOString(), workspaceId, input.jobId)
+    WHERE workspace_id=? AND id=? AND (status<>'closed' OR ?='closed' OR ${JOB_ROOM})`)
+    .bind(
+      input.status,
+      new Date().toISOString(),
+      workspaceId,
+      input.jobId,
+      input.status,
+      ...roomArgs(openJobs, workspaceId)
+    )
     .run()
   if (update.meta.changes === 0) {
+    const exists = await db
+      .prepare('SELECT 1 FROM recruitment_jobs WHERE workspace_id=? AND id=?')
+      .bind(workspaceId, input.jobId)
+      .first()
+    if (exists) {
+      throw new PlanLimitError(planId, openJobs ?? 0)
+    }
     throw new Error('Job not found in this workspace')
   }
   await purgePublicCareers(db, workspaceId, input.workspaceSlug)
@@ -429,22 +453,37 @@ export async function addRecruitmentCandidateHandler(input: {
   const applicationId = crypto.randomUUID()
   const actorSession = await requireRequestSession()
   const actorUserId = actorSession.user.id
-  await db.batch([
+  const limits = await recruitmentLimits(workspaceId)
+  // The application and its history exist only if the candidate row does.
+  const [created] = await db.batch([
     db
       .prepare(`INSERT INTO recruitment_candidates (id,workspace_id,full_name,email,phone,created_at)
-      VALUES (?,?,?,?,?,?)`)
-      .bind(candidateId, workspaceId, fullName, email, phone, now),
+      SELECT ?,?,?,?,?,? WHERE ${CANDIDATE_ROOM}`)
+      .bind(
+        candidateId,
+        workspaceId,
+        fullName,
+        email,
+        phone,
+        now,
+        ...roomArgs(limits.candidates, workspaceId)
+      ),
     db
       .prepare(`INSERT INTO recruitment_applications
       (id,workspace_id,job_id,candidate_id,stage,created_at,updated_at)
-      VALUES (?,?,?,?,'new',?,?)`)
-      .bind(applicationId, workspaceId, input.jobId, candidateId, now, now),
+      SELECT ?,workspace_id,?,id,'new',?,? FROM recruitment_candidates
+      WHERE workspace_id=? AND id=?`)
+      .bind(applicationId, input.jobId, now, now, workspaceId, candidateId),
     db
       .prepare(`INSERT INTO recruitment_stage_history
       (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at)
-      VALUES (?,?,?,NULL,'new',?,?)`)
-      .bind(crypto.randomUUID(), workspaceId, applicationId, actorUserId, now)
+      SELECT ?,workspace_id,id,NULL,'new',?,? FROM recruitment_applications
+      WHERE workspace_id=? AND id=?`)
+      .bind(crypto.randomUUID(), actorUserId, now, workspaceId, applicationId)
   ])
+  if (created?.meta.changes === 0) {
+    throw new PlanLimitError(limits.planId, limits.candidates ?? 0)
+  }
   return { alreadyExists: false }
 }
 

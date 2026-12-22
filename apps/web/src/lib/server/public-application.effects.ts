@@ -1,4 +1,6 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError, effect/noTryCatch -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
+import { CANDIDATE_ROOM, roomArgs } from './recruitment-limits'
+import { recruitmentLimits } from './recruitment-plan-limits'
 import { env } from 'cloudflare:workers'
 import { Schema } from 'effect'
 import { prepareCv, scanCv, storeCv } from './recruitment-cv.effects'
@@ -234,14 +236,26 @@ export async function submitPublicApplicationHandler(
     input.utmCampaign,
     input.utmContent
   ].map((value) => trim(value, 120, 'campaign source'))
+  const limits = await recruitmentLimits(job.workspace_id)
+  // At the plan ceiling no candidate row is written, so the application's
+  // foreign key fails the whole batch.
   const statements: Array<ReturnType<typeof db.prepare>> = [
     ...(existing
       ? []
       : [
           db
             .prepare(`INSERT INTO recruitment_candidates
-        (id,workspace_id,full_name,email,phone,created_at) VALUES (?,?,?,?,?,?)`)
-            .bind(candidateId, job.workspace_id, fullName, email, phone, now)
+        (id,workspace_id,full_name,email,phone,created_at)
+        SELECT ?,?,?,?,?,? WHERE ${CANDIDATE_ROOM}`)
+            .bind(
+              candidateId,
+              job.workspace_id,
+              fullName,
+              email,
+              phone,
+              now,
+              ...roomArgs(limits.candidates, job.workspace_id)
+            )
         ]),
     db
       .prepare(`INSERT INTO recruitment_applications
@@ -299,6 +313,16 @@ export async function submitPublicApplicationHandler(
     }
     // Our own id means the batch committed after all: carry on with the file.
     if (!retry) {
+      const full =
+        !existing &&
+        !(await db
+          .prepare(`SELECT 1 WHERE ${CANDIDATE_ROOM}`)
+          .bind(...roomArgs(limits.candidates, job.workspace_id))
+          .first())
+      // The public learns nothing about the company's plan.
+      if (full) {
+        throw new Error('Applications for this job are unavailable')
+      }
       throw new Error(
         'Could not save your request. Refresh the security check and retry'
       )

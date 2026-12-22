@@ -1,4 +1,6 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
+import { CANDIDATE_ROOM, roomArgs } from './recruitment-limits'
+import { recruitmentLimits } from './recruitment-plan-limits'
 import {
   findPerson,
   IMPORT_BATCH,
@@ -105,7 +107,8 @@ function planRow(row: Row, fields: RowFields, people: ReadonlyArray<Known>): Pla
 async function writeRows(
   db: D1Database,
   scope: { workspaceId: string; jobId: string; actorUserId: string },
-  writes: ReadonlyArray<Write>
+  writes: ReadonlyArray<Write>,
+  limit: number | null
 ): Promise<Set<string>> {
   const { workspaceId, jobId, actorUserId } = scope
   const now = new Date().toISOString()
@@ -118,9 +121,12 @@ async function writeRows(
         (id,workspace_id,full_name,email,phone,created_at)
         SELECT json_extract(value,'$.candidateId'),?,json_extract(value,'$.fullName'),
           json_extract(value,'$.email'),json_extract(value,'$.phone'),?
-        FROM json_each(?) WHERE json_extract(value,'$.create')=1
+        FROM (SELECT value,row_number() OVER (ORDER BY key) AS slot FROM json_each(?)
+          WHERE json_extract(value,'$.create')=1)
+        WHERE ? IS NULL OR slot<=?-(SELECT count(*) FROM recruitment_candidates
+          WHERE workspace_id=?)
         ON CONFLICT DO NOTHING`)
-      .bind(workspaceId, now, payload),
+      .bind(workspaceId, now, payload, limit, limit, workspaceId),
     db
       .prepare(`INSERT INTO recruitment_applications
         (id,workspace_id,job_id,candidate_id,stage,created_at,updated_at)
@@ -178,6 +184,8 @@ export async function importCandidatesHandler(
     }
   }
 
+  const { candidates: candidateLimit } = await recruitmentLimits(workspaceId)
+
   async function run(rows: typeof valid, attempt: number): Promise<void> {
     if (rows.length === 0) {
       return
@@ -220,13 +228,32 @@ export async function importCandidatesHandler(
     const added = await writeRows(
       db,
       { workspaceId, jobId: input.jobId, actorUserId },
-      writes.map(({ source: _source, ...write }) => write)
+      writes.map(({ source: _source, ...write }) => write),
+      candidateLimit
     )
-    const missed = writes.filter((write) => !added.has(write.applicationId))
+    let missed = writes.filter((write) => !added.has(write.applicationId))
     for (const write of writes) {
       if (added.has(write.applicationId)) {
         results.push({ row: write.row, status: 'added', matches: [] })
       }
+    }
+    const room = await db
+      .prepare(`SELECT 1 WHERE ${CANDIDATE_ROOM}`)
+      .bind(...roomArgs(candidateLimit, workspaceId))
+      .first()
+    if (!room) {
+      const refused = missed.filter((write) => write.create === 1)
+      const ids = new Set(refused.map((write) => write.candidateId))
+      // A repeat of a refused row was planned as already in the job.
+      for (const [index, result] of results.entries()) {
+        if (result.status === 'applied' && ids.has(result.matches[0]?.id ?? '')) {
+          results[index] = { row: result.row, status: 'invalid', problem: 'limit' }
+        }
+      }
+      for (const write of refused) {
+        results.push({ row: write.row, status: 'invalid', problem: 'limit' })
+      }
+      missed = missed.filter((write) => write.create !== 1)
     }
     // Someone else added the same person meanwhile: match those rows again.
     if (missed.length > 0 && attempt > 1) {

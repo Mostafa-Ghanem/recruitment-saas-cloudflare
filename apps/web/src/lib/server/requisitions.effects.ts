@@ -1,4 +1,7 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack server-function boundary serializes failures as thrown errors; the permission gate runs before D1 access. */
+import { JOB_ROOM, roomArgs } from './recruitment-limits'
+import { recruitmentLimits } from './recruitment-plan-limits'
+import { PlanLimitError } from '../capability-error'
 import { authorizedWorkspace, clean } from './recruitment.effects'
 import {
   type JobTemplate,
@@ -187,6 +190,7 @@ export async function createJobFromRequisitionHandler(input: {
   const now = new Date().toISOString()
   // One statement, so the approval check and the insert cannot be split by a
   // concurrent edit, and the unique index settles two simultaneous creators.
+  const { planId, openJobs } = await recruitmentLimits(workspaceId)
   await db
     .prepare(`INSERT OR IGNORE INTO recruitment_jobs
       (id,workspace_id,title,department,location,employment_type,description,status,
@@ -195,8 +199,16 @@ export async function createJobFromRequisitionHandler(input: {
       COALESCE((SELECT t.description FROM recruitment_job_templates t
         WHERE t.id=? AND t.workspace_id=r.workspace_id),''),'draft',r.id,?,?
       FROM recruitment_requisitions r
-      WHERE r.workspace_id=? AND r.id=? AND r.status='approved'`)
-    .bind(id, input.templateId ?? '', now, now, workspaceId, input.requisitionId)
+      WHERE r.workspace_id=? AND r.id=? AND r.status='approved' AND ${JOB_ROOM}`)
+    .bind(
+      id,
+      input.templateId ?? '',
+      now,
+      now,
+      workspaceId,
+      input.requisitionId,
+      ...roomArgs(openJobs, workspaceId)
+    )
     .run()
   const job = await db
     .prepare(
@@ -205,6 +217,15 @@ export async function createJobFromRequisitionHandler(input: {
     .bind(workspaceId, input.requisitionId)
     .first<{ id: string }>()
   if (!job) {
+    const approved = await db
+      .prepare(
+        "SELECT 1 FROM recruitment_requisitions WHERE workspace_id=? AND id=? AND status='approved'"
+      )
+      .bind(workspaceId, input.requisitionId)
+      .first()
+    if (approved) {
+      throw new PlanLimitError(planId, openJobs ?? 0)
+    }
     throw new Error('Validation: the request is not approved')
   }
   return job

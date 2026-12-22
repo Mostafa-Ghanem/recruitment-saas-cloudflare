@@ -1,5 +1,7 @@
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
+import { causeMessage } from '@/lib/cause-message'
 import { PendingHires } from './pending-hires'
+import { RecruitmentPlan } from './recruitment-plan'
 import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentReport } from './recruitment-report'
 import { Requisitions } from './requisitions'
@@ -25,7 +27,6 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
-import { causeMessage } from '@/lib/cause-message'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/lib/button-variants'
 import {
@@ -493,6 +494,7 @@ export function RecruitmentDashboard({
       await queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
       await queryClient.invalidateQueries({ queryKey: ['candidate-profile'] })
       await queryClient.invalidateQueries({ queryKey: ['recruitment-job'] })
+      await queryClient.invalidateQueries({ queryKey: ['recruitment-plan'] })
       if (browsing && listing) {
         await results.refetch()
       }
@@ -505,10 +507,9 @@ export function RecruitmentDashboard({
         setCandidate(initialCandidate)
       }
     } catch (error_) {
+      const message = causeMessage(error_, t.failed)
       setError(
-        causeMessage(error_, t.failed).includes('PUBLISH_DETAILS_REQUIRED')
-          ? t.publishRequirements
-          : t.failed
+        message.includes('PUBLISH_DETAILS_REQUIRED') ? t.publishRequirements : message
       )
     } finally {
       setBusy(false)
@@ -1537,6 +1538,11 @@ export function RecruitmentDashboard({
             )}
             {jobsTab && !jobId && !today && !approvalsRequested && (
               <>
+                <RecruitmentPlan
+                  workspaceSlug={workspaceSlug}
+                  actorId={actorId}
+                  ar={lang === 'ar'}
+                />
                 {/* Intake settings and recruitment roles live in Settings & team (2D.7). */}
                 <section
                   className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5"

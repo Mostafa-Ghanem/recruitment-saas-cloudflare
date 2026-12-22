@@ -70,6 +70,22 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '../capability-error') {
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export class PlanLimitError extends Error {}'
+      }
+    }
+    if (specifier === './recruitment-limits') {
+      return next(`${specifier}.ts`, context)
+    }
+    if (specifier === './recruitment-plan-limits') {
+      // Plan ceilings are covered by e2e/recruitment-plans.spec.ts.
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export const recruitmentLimits = async () => ({ openJobs: null, candidates: null })'
+      }
+    }
     if (
       [
         './interviews',
