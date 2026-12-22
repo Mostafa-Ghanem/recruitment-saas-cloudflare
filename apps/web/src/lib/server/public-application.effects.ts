@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers'
 import { Schema } from 'effect'
 import { stageCv } from './recruitment-cv.effects'
+import { PRIVACY_NOTICE_VERSION, PROCESSING_TERMS_VERSION } from '../privacy-versions'
 import { phoneSpellings } from '../recruitment-phone'
 import { currentRequest } from '../request-context'
 import { type PublicApplyInput, type PublicApplyResult } from './public-application'
@@ -96,6 +97,11 @@ async function applyThrottle(
   const key = [...new Uint8Array(keyBytes)]
     .map((x) => x.toString(16).padStart(2, '0'))
     .join('')
+  // An expired code of an address is not kept.
+  await db
+    .prepare('DELETE FROM recruitment_apply_rate_limits WHERE expires_at <= ?')
+    .bind(now)
+    .run()
   const row = await db
     .prepare(`INSERT INTO recruitment_apply_rate_limits (key,hits,expires_at)
     VALUES (?,1,?)
@@ -152,15 +158,19 @@ export async function submitPublicApplicationHandler(
   ) {
     throw new Error('Please enter your name and a valid phone number or email')
   }
+  if (input.consentVersion !== PRIVACY_NOTICE_VERSION) {
+    throw new Error('Please agree to the current privacy notice')
+  }
   const db = env.DB
   const job = await db
     .prepare(`SELECT j.id,j.workspace_id,s.privacy_policy_url
     FROM recruitment_jobs j JOIN workspaces w ON w.id=j.workspace_id
     JOIN recruitment_application_settings s ON s.workspace_id=w.id
+    JOIN recruitment_privacy_settings p ON p.workspace_id=w.id AND p.terms_version=?
     WHERE w.slug=? AND w.suspensionStatus='active' AND j.id=? AND j.status='published'
       AND s.accept_applications=1 AND s.privacy_policy_url <> ''
     LIMIT 1`)
-    .bind(workspaceSlug, jobId)
+    .bind(PROCESSING_TERMS_VERSION, workspaceSlug, jobId)
     .first<{ id: string; workspace_id: string; privacy_policy_url: string }>()
   if (!job || !validPrivacyUrl(job.privacy_policy_url)) {
     throw new Error('Applications for this job are unavailable')
@@ -252,7 +262,18 @@ export async function submitPublicApplicationHandler(
       .prepare(`INSERT INTO recruitment_stage_history
       (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at)
       VALUES (?,?,?,NULL,'new',NULL,?)`)
-      .bind(crypto.randomUUID(), job.workspace_id, applicationId, now)
+      .bind(crypto.randomUUID(), job.workspace_id, applicationId, now),
+    db
+      .prepare(`INSERT INTO recruitment_consents
+      (workspace_id,application_id,notice_version,policy_url,consented_at)
+      VALUES (?,?,?,?,?)`)
+      .bind(
+        job.workspace_id,
+        applicationId,
+        input.consentVersion,
+        job.privacy_policy_url,
+        now
+      )
   ]
   const attachment = input.cv
     ? await stageCv(db, job.workspace_id, applicationId, input.cv)

@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers'
+import { PROCESSING_TERMS_VERSION } from '../privacy-versions'
 import {
   type PublicCareersData,
   type PublicCareersInput,
@@ -29,7 +30,8 @@ export async function loadPublicCareersHandler(
     cvEnabled: false,
     enabled: false,
     siteKey: '',
-    privacyPolicyUrl: ''
+    privacyPolicyUrl: '',
+    retentionMonths: null
   }
   const empty: PublicCareersData = {
     company: '',
@@ -71,10 +73,19 @@ export async function loadPublicCareersHandler(
     ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`)
       .bind(workspace.id, pageSize, (page - 1) * pageSize)
       .all<PublicRecruitmentJob>()
-  const settings = await env.DB.prepare(`SELECT accept_applications,privacy_policy_url
-    FROM recruitment_application_settings WHERE workspace_id=? LIMIT 1`)
-    .bind(workspace.id)
-    .first<{ accept_applications: number; privacy_policy_url: string }>()
+  const settings =
+    await env.DB.prepare(`SELECT s.accept_applications,s.privacy_policy_url,
+      p.terms_version,p.unsuccessful_months
+    FROM recruitment_application_settings s
+    LEFT JOIN recruitment_privacy_settings p ON p.workspace_id=s.workspace_id
+    WHERE s.workspace_id=? LIMIT 1`)
+      .bind(workspace.id)
+      .first<{
+        accept_applications: number
+        privacy_policy_url: string
+        terms_version: string | null
+        unsuccessful_months: number | null
+      }>()
   const privacyUrl = URL.parse(settings?.privacy_policy_url ?? '')
   const validPrivacy =
     privacyUrl?.protocol === 'https:' &&
@@ -86,6 +97,7 @@ export async function loadPublicCareersHandler(
     env.RECRUITMENT_PUBLIC_APPLY_ENABLED === 'true' &&
     Boolean(env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY) &&
     settings?.accept_applications === 1 &&
+    settings.terms_version === PROCESSING_TERMS_VERSION &&
     validPrivacy
   const data: PublicCareersData = {
     company: workspace.name,
@@ -103,7 +115,8 @@ export async function loadPublicCareersHandler(
             env.RECRUITMENT_CV_SCAN_TOKEN?.trim()
           ),
           siteKey: env.TURNSTILE_SITE_KEY || '',
-          privacyPolicyUrl: privacyUrl.href
+          privacyPolicyUrl: privacyUrl.href,
+          retentionMonths: settings.unsuccessful_months
         }
       : disabled
   }

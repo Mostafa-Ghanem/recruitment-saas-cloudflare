@@ -23,6 +23,7 @@ for (const folder of [
   db.exec(readFileSync(url, 'utf8'))
 }
 db.exec(`
+  CREATE TABLE audit_events(id TEXT,workspace_id TEXT,actor_user_id TEXT,actor_type TEXT,event_type TEXT,target_type TEXT,target_id TEXT,metadata TEXT,created_at TEXT);
   INSERT INTO recruitment_jobs(id,workspace_id,title,created_at,updated_at)
     VALUES ('job','a','Engineer','now','now');
   INSERT INTO recruitment_candidates(id,workspace_id,full_name,created_at)
@@ -45,7 +46,13 @@ const hooks = registerHooks({
     if (specifier === './recruitment-cv') {
       return { shortCircuit: true, url: 'data:text/javascript,export {}' }
     }
-    if (['./recruitment-today-window', './zoned-day-boundary'].includes(specifier)) {
+    if (
+      [
+        './recruitment-today-window',
+        './zoned-day-boundary',
+        './audit-statement'
+      ].includes(specifier)
+    ) {
       return next(`${specifier}.ts`, context)
     }
     if (specifier === './recruitment-today') {
@@ -60,6 +67,7 @@ const hooks = registerHooks({
 const { context } = await import(auth)
 context.actorUserId = 'admin'
 context.db = {
+  batch: (statements) => statements.map((statement) => statement.run()),
   prepare(sql) {
     const statement = db.prepare(sql)
     return {

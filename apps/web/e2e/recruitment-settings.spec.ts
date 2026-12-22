@@ -91,7 +91,7 @@ test('settings and team: URL tabs, intake conditions, roles and member view', as
     const intake = owner.locator('[data-intake-state]')
     await expect(intake).toHaveAttribute('data-intake-state', 'closed')
     const conditions = owner.getByRole('list', { name: 'Conditions for the form' })
-    await expect(conditions.getByRole('listitem')).toHaveCount(5)
+    await expect(conditions.getByRole('listitem')).toHaveCount(6)
     await expect(
       conditions.getByRole('listitem').filter({ hasText: 'Privacy policy link' })
     ).toHaveAttribute('data-condition-state', 'missing')

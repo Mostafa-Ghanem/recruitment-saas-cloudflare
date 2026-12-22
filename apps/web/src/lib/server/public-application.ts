@@ -13,6 +13,8 @@ const SubmitApplicationInput = Schema.Struct({
   email: Schema.String,
   turnstileToken: Schema.String,
   submissionKey: Schema.String,
+  /** The notice version the applicant ticked; empty when they did not. */
+  consentVersion: Schema.String,
   utmSource: Schema.String,
   utmMedium: Schema.String,
   utmCampaign: Schema.String,

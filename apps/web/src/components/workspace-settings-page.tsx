@@ -13,6 +13,8 @@ import {
   WorkspaceExportPanel,
   type RequestWorkspaceExport
 } from '@/components/workspace-export-panel'
+import { DataRequests } from '@/components/recruitment/data-requests'
+import { PrivacySettings } from '@/components/recruitment/privacy-settings'
 import { MarketSettings } from '@/components/recruitment/market-settings'
 import { OfferTemplates } from '@/components/recruitment/offer-templates'
 import { SettingsRecruitment } from '@/components/settings/settings-recruitment'
@@ -143,6 +145,16 @@ export function WorkspaceSettingsPage({
                       />
                       <OfferTemplates workspaceSlug={workspaceSlug} ar={ar} />
                       <MarketSettings workspaceSlug={workspaceSlug} ar={ar} />
+                      <PrivacySettings
+                        workspaceSlug={workspaceSlug}
+                        actorId={actorUserId}
+                        ar={ar}
+                      />
+                      <DataRequests
+                        workspaceSlug={workspaceSlug}
+                        actorId={actorUserId}
+                        ar={ar}
+                      />
                     </div>
                   )
                 }

@@ -1,3 +1,4 @@
+import { PROCESSING_TERMS_VERSION } from '../privacy-versions'
 import { env } from 'cloudflare:workers'
 
 import { viewerCan } from '@/lib/permissions'
@@ -43,6 +44,12 @@ async function recruitmentSegment(
       FROM recruitment_application_settings WHERE workspace_id=?`)
     .bind(workspaceId)
     .first<{ accept_applications: number; privacy_policy_url: string }>()
+  const terms = await db
+    .prepare(
+      'SELECT 1 AS ok FROM recruitment_privacy_settings WHERE workspace_id=? AND terms_version=?'
+    )
+    .bind(workspaceId, PROCESSING_TERMS_VERSION)
+    .first()
   const jobRows = await db
     .prepare(`SELECT id,title,status FROM recruitment_jobs
       WHERE workspace_id=? AND status IN ('draft','published')
@@ -55,6 +62,7 @@ async function recruitmentSegment(
     privacyPolicyUrl: settingsRow?.privacy_policy_url ?? '',
     conditions: {
       serverEnabled: env.RECRUITMENT_PUBLIC_APPLY_ENABLED === 'true',
+      termsAccepted: terms !== null,
       turnstileConfigured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY),
       cvUploadsConfigured: Boolean(
         env.RECRUITMENT_CV_BUCKET &&

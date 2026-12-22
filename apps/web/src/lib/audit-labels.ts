@@ -72,7 +72,18 @@ const EVENT_LABELS: Readonly<Record<string, () => string>> = Object.freeze({
   'system_admin.impersonation_stop_failed': () => m.audit_impersonation_stop_failed(),
   'system_admin.user_session_revoked': () => m.audit_user_session_revoked(),
   'system_admin.user_session_revocation_failed': () =>
-    m.audit_user_session_revocation_failed()
+    m.audit_user_session_revocation_failed(),
+  'recruitment.terms_accepted': () => m.audit_event_recruitment_terms_accepted(),
+  'recruitment.retention_changed': () => m.audit_event_recruitment_retention_changed(),
+  'recruitment.data_request_opened': () =>
+    m.audit_event_recruitment_data_request_opened(),
+  'recruitment.data_request_closed': () =>
+    m.audit_event_recruitment_data_request_closed(),
+  'recruitment.person_exported': () => m.audit_event_recruitment_person_exported(),
+  'recruitment.person_deleted': () => m.audit_event_recruitment_person_deleted(),
+  'recruitment.candidates_exported': () =>
+    m.audit_event_recruitment_candidates_exported(),
+  'recruitment.cv_deleted': () => m.audit_event_recruitment_cv_deleted()
 })
 
 function prettify(value: string): string {

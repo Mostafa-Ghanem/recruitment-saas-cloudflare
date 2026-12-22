@@ -21,6 +21,10 @@ export const env = {
   CLOUDFLARE_EMAIL_FROM: process.env.CLOUDFLARE_EMAIL_FROM,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+  // Public job applications and their CV scanner: inactive when unset.
+  RECRUITMENT_PUBLIC_APPLY_ENABLED: process.env.RECRUITMENT_PUBLIC_APPLY_ENABLED,
+  RECRUITMENT_CV_SCAN_URL: process.env.RECRUITMENT_CV_SCAN_URL,
+  RECRUITMENT_CV_SCAN_TOKEN: process.env.RECRUITMENT_CV_SCAN_TOKEN,
   // Social sign-in provider env: passed through so local dev matches what a
   // deployed worker receives. Unset/absent keeps the provider out of the
   // Better Auth config and its button off the auth screens.

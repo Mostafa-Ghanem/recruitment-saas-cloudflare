@@ -20,6 +20,7 @@ import {
   moveRecruitmentApplicationHandler
 } from './recruitment.effects'
 import { csvDocument } from '../csv-export'
+import { auditStatement } from './audit-statement'
 
 /** Records listed, and so the most one bulk action can touch. */
 const BULK_LIMIT = 50
@@ -330,7 +331,7 @@ export async function exportCsv(
   if (input.ids.length > BULK_LIMIT) {
     throw new Error('Validation: choose between 1 and 50 records')
   }
-  const { db, workspaceId } = await talentScope(input.workspaceSlug)
+  const { db, workspaceId, actorUserId } = await talentScope(input.workspaceSlug)
   const { results } = await listStatement(
     db,
     workspaceId,
@@ -341,6 +342,15 @@ export async function exportCsv(
   if (results.length > EXPORT_LIMIT) {
     throw new Error('Validation: narrow the filter before exporting')
   }
+  // Recorded before the file leaves: no audit entry, no export.
+  await auditStatement(db, {
+    workspaceId,
+    actorUserId,
+    type: 'recruitment.candidates_exported',
+    targetType: 'workspace',
+    targetId: workspaceId,
+    metadata: { records: results.length, list: input.list }
+  }).run()
   return {
     count: results.length,
     csv: csvDocument([

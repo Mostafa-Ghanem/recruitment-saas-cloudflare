@@ -1,6 +1,7 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError, effect/noTryCatch -- Worker server function boundaries */
 import { Schema } from 'effect'
 import { env } from 'cloudflare:workers'
+import { auditStatement } from './audit-statement'
 import { authorizedWorkspace } from './recruitment.effects'
 import { type CvInput } from './recruitment-cv'
 
@@ -58,7 +59,10 @@ export async function stageCv(
 }
 
 export async function handleCv(input: CvInput) {
-  const { db, workspaceId } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
+  const { db, workspaceId, actorUserId } = await authorizedWorkspace(
+    input.workspaceSlug,
+    'recruit'
+  )
   const bucket = env.RECRUITMENT_CV_BUCKET
   const ready = Boolean(
     bucket &&
@@ -111,12 +115,24 @@ export async function handleCv(input: CvInput) {
   }
   if (input.action === 'delete') {
     await bucket.delete(row.object_key)
-    await db
-      .prepare(
-        'DELETE FROM recruitment_cvs WHERE workspace_id=? AND application_id=? AND object_key=?'
+    await db.batch([
+      db
+        .prepare(
+          'DELETE FROM recruitment_cvs WHERE workspace_id=? AND application_id=? AND object_key=?'
+        )
+        .bind(workspaceId, id, row.object_key),
+      auditStatement(
+        db,
+        {
+          workspaceId,
+          actorUserId,
+          type: 'recruitment.cv_deleted',
+          targetType: 'recruitment_application',
+          targetId: id
+        },
+        { sql: 'changes()=1', params: [] }
       )
-      .bind(workspaceId, id, row.object_key)
-      .run()
+    ])
     return { ...result, bytes: 0 }
   }
   const file = await bucket.get(row.object_key)

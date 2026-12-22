@@ -36,6 +36,8 @@ export type RecruitmentIntakeConditions = {
   readonly turnstileConfigured: boolean
   /** CV uploads have a bucket and a malware scanner configured. */
   readonly cvUploadsConfigured: boolean
+  /** An administrator accepted the current processing terms. */
+  readonly termsAccepted: boolean
 }
 
 export type RecruitmentSettingsSegment = {

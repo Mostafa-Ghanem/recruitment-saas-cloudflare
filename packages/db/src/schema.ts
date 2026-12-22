@@ -24,6 +24,7 @@ import { sql } from 'drizzle-orm'
 import { Schema } from 'effect'
 import {
   customType,
+  check,
   foreignKey,
   primaryKey,
   index,
@@ -2177,3 +2178,84 @@ export const recruitmentMarketSettings = sqliteTable('recruitment_market_setting
   revision: integer('revision').notNull().default(1),
   updatedAt: text('updated_at').notNull()
 })
+
+/** Terms acceptance and retention periods; nothing expires while a period is null. */
+export const recruitmentPrivacySettings = sqliteTable(
+  'recruitment_privacy_settings',
+  {
+    workspaceId: workspaceRef().primaryKey(),
+    termsVersion: text('terms_version'),
+    termsAcceptedAt: text('terms_accepted_at'),
+    termsAcceptedByUserId: text('terms_accepted_by_user_id'),
+    unsuccessfulMonths: integer('unsuccessful_months'),
+    poolMonths: integer('pool_months'),
+    responseDays: integer('response_days'),
+    revision: integer('revision').notNull().default(1),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    check(
+      'recruitment_privacy_settings_unsuccessful_check',
+      sql`${table.unsuccessfulMonths} BETWEEN 1 AND 120`
+    ),
+    check(
+      'recruitment_privacy_settings_pool_check',
+      sql`${table.poolMonths} BETWEEN 1 AND 120`
+    ),
+    check(
+      'recruitment_privacy_settings_response_check',
+      sql`${table.responseDays} BETWEEN 1 AND 365`
+    )
+  ]
+)
+
+/** The notice version and company policy an applicant agreed to, and when. */
+export const recruitmentConsents = sqliteTable(
+  'recruitment_consents',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    applicationId: text('application_id').notNull(),
+    noticeVersion: text('notice_version').notNull(),
+    policyUrl: text('policy_url').notNull(),
+    consentedAt: text('consented_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.applicationId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/** A person's access or deletion request; holds no free text about them. */
+export const recruitmentDataRequests = sqliteTable(
+  'recruitment_data_requests',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    kind: text('kind', { enum: ['access', 'deletion'] }).notNull(),
+    candidateId: text('candidate_id').notNull(),
+    receivedOn: text('received_on').notNull(),
+    dueOn: text('due_on'),
+    status: text('status', { enum: ['open', 'completed', 'declined'] })
+      .notNull()
+      .default('open'),
+    declineReason: text('decline_reason', {
+      enum: ['unverified', 'withdrawn', 'hired', 'erased']
+    }),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt(),
+    closedByUserId: text('closed_by_user_id'),
+    closedAt: text('closed_at')
+  },
+  (table) => [
+    index('recruitment_data_requests_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    ),
+    uniqueIndex('recruitment_data_requests_open_uidx')
+      .on(table.workspaceId, table.candidateId, table.kind)
+      .where(sql`status = 'open'`)
+  ]
+)

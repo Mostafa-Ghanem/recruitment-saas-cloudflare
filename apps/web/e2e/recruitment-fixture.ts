@@ -87,7 +87,9 @@ export async function registerOwner(
   const email = `${slug}@example.com`
   const headers = {
     origin,
-    'cf-connecting-ip': isolatedClientIp(testInfo.testId + slug)
+    'cf-connecting-ip': isolatedClientIp(testInfo.testId + slug),
+    // Only read by a run that configures Turnstile (recruitment-privacy.spec.ts).
+    'x-turnstile-token': 'ok-fixture'
   }
   const signup = await client.request.post('/api/auth/sign-up/email', {
     headers,

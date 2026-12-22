@@ -23,6 +23,8 @@ export type PublicCareersData = {
     enabled: boolean
     siteKey: string
     privacyPolicyUrl: string
+    /** The company's retention period; `null` while none is set. */
+    retentionMonths: number | null
   }
 }
 

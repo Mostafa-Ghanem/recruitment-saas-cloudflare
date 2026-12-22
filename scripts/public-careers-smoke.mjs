@@ -8,6 +8,7 @@ db.exec(`
   CREATE TABLE workspaces(id TEXT, name TEXT, slug TEXT, suspensionStatus TEXT);
   INSERT INTO workspaces VALUES ('a','Alpha','alpha','active'), ('b','Beta','beta','suspended');
   CREATE TABLE recruitment_application_settings(workspace_id TEXT, accept_applications INTEGER, privacy_policy_url TEXT);
+  CREATE TABLE recruitment_privacy_settings(workspace_id TEXT, terms_version TEXT, unsuccessful_months INTEGER);
   CREATE TABLE recruitment_jobs(id TEXT, title TEXT, department TEXT, location TEXT, employment_type TEXT, description TEXT, created_at TEXT, workspace_id TEXT, status TEXT);
   INSERT INTO recruitment_jobs(id,workspace_id,status,created_at) VALUES
     ('draft','a','draft','2026'), ('closed','a','closed','2026'), ('other','b','published','2026');
@@ -33,6 +34,12 @@ const hooks = registerHooks({
         url: `data:text/javascript,${encodeURIComponent(
           'export const publicCareersPageSize = 60; export const careersCacheSlot = () => undefined; export const readCachedCareers = async () => undefined; export const writeCachedCareers = async () => {}'
         )}`
+      }
+    }
+    if (specifier === '../privacy-versions') {
+      return {
+        shortCircuit: true,
+        url: new URL('../apps/web/src/lib/privacy-versions.ts', import.meta.url).href
       }
     }
     if (specifier === 'cloudflare:workers') {
