@@ -30,6 +30,9 @@ var client = &http.Client{
 
 var leaseFormat = regexp.MustCompile("^[a-f0-9-]{36}$")
 
+// MpCmdRun pads the label with a varying run of spaces.
+var threatLine = regexp.MustCompile(`(?m)^Threat\s+:`)
+
 func hash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
 func request(base, token, path string, headers http.Header) (*http.Response, error) {
@@ -81,6 +84,10 @@ func defender(path string) (string, error) {
 	if err := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", health).Run(); err != nil {
 		return "", fmt.Errorf("Defender unavailable or signatures stale")
 	}
+	return mpScan(ctx, path)
+}
+
+func mpScan(ctx context.Context, path string) (string, error) {
 	exe := filepath.Join(os.Getenv("ProgramFiles"), "Windows Defender", "MpCmdRun.exe")
 	out, err := exec.CommandContext(ctx, exe, "-Scan", "-ScanType", "3", "-File", path, "-DisableRemediation").CombinedOutput()
 	if ctx.Err() != nil {
@@ -88,7 +95,7 @@ func defender(path string) (string, error) {
 	}
 	// Code 2 can also mean a scan error. Never release an uncertain result.
 	if err != nil {
-		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 2 && bytes.Contains(out, []byte("Threat  :")) {
+		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 2 && threatLine.Match(out) {
 			return "blocked", nil
 		}
 		return "", fmt.Errorf("inconclusive scan")

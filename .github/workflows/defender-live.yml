@@ -28,18 +28,12 @@ jobs:
         working-directory: tools/defender
         shell: powershell
         run: |
-          go test -tags live -run RealDefender -v ./...
+          go test -tags live -run RealDefenderReleases -v ./...
           exit $LASTEXITCODE
-      - name: Defender reports the EICAR test file the way the agent reads it
+      - name: Agent reports the EICAR test file as blocked
+        working-directory: tools/defender
         shell: powershell
         run: |
           Set-MpPreference -DisableRealtimeMonitoring $true
-          $file = "$env:RUNNER_TEMP\eicar.com"
-          $text = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
-          [IO.File]::WriteAllText($file, $text)
-          $out = & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $file -DisableRemediation | Out-String
-          $code = $LASTEXITCODE
-          Write-Host "exit=$code"
-          Write-Host $out
-          if ($code -ne 2 -or $out -notmatch 'Threat  :') { exit 1 }
-          exit 0
+          go test -tags live -run RealDefenderBlocks -v ./...
+          exit $LASTEXITCODE
