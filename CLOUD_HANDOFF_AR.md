@@ -331,3 +331,8 @@ LD_LIBRARY_PATH=~/chromelibs/usr/lib/x86_64-linux-gnu CI= E2E_PORT=3266 pnpm exe
 - الاستخدام داخلي للشركة؛ يستمر العمل بمسودة الخصوصية، ومراجعة المحامي قبل الإطلاق الرسمي.
 - حدود الخطط والأسعار مؤجلة للبحث.
 - ربط Microsoft Defender موجود على `codex/hireflow-defender-local`، مبني على أساس أقدم من 7B ويتعارض معه في 4 ملفات. لم يُدمج، ولم يُختبر Defender فعليًا على Windows.
+
+## ربط Microsoft Defender
+
+- `RECRUITMENT_CV_SCAN_URL=defender://local` والدليل في `tools/defender/README.md`. جُرِّب فحص Defender الحقيقي على Windows Server في GitHub Actions، لا على Windows 11 ولا `start.ps1` ولا بيئة منشورة.
+- طابور الفحص يشمل كل الشركات، فتُنزَّل سِيَرها جميعًا على جهاز واحد. تُراجع قبل فتح الخدمة لشركات أخرى.
