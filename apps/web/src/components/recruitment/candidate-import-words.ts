@@ -1,0 +1,170 @@
+import { type RowProblem } from '@/lib/candidate-import'
+
+export const importWords = {
+  ar: {
+    title: 'استيراد مرشحين',
+    open: 'استيراد من Excel أو CSV',
+    close: 'إغلاق الاستيراد',
+    hint: 'ارفع ملفًا، راجع الأعمدة والصفوف، ثم أضف المرشحين إلى وظيفة واحدة في مرحلة «جديد». لن تُرسل أي رسالة للمرشحين.',
+    job: 'الوظيفة',
+    chooseJob: 'اختر الوظيفة',
+    noJobs: 'أنشئ وظيفة أولًا ثم استورد المرشحين إليها.',
+    jobsFailed: 'تعذر تحميل الوظائف.',
+    retry: 'إعادة المحاولة',
+    draft: 'مسودة',
+    closed: 'مغلقة',
+    file: 'الملف',
+    fileHint: (megabytes: number, rows: number) =>
+      `ملف ‎.xlsx أو CSV حتى ${megabytes} ميجابايت و${rows} صف. تُقرأ أول ورقة ظاهرة فقط.`,
+    reading: 'جارٍ قراءة الملف…',
+    sheet: 'الورقة',
+    rowCount: 'عدد الصفوف',
+    problems: {
+      'old-xls':
+        'هذا ملف ‎.xls قديم أو ملف محمي بكلمة مرور. افتحه في Excel واحفظه بصيغة ‎.xlsx بدون كلمة مرور ثم ارفعه.',
+      'too-big': 'الملف كبير جدًا. قسّمه إلى ملفات أصغر.',
+      'too-many-rows': 'عدد الصفوف أكبر من الحد. قسّم الملف إلى ملفات أصغر.',
+      unreadable: 'تعذرت قراءة الملف. احفظه من جديد بصيغة ‎.xlsx أو CSV وأعد المحاولة.',
+      empty: 'الملف لا يحتوي على بيانات.'
+    },
+    columns: 'ربط الأعمدة',
+    header: 'الصف الأول عناوين أعمدة',
+    fullName: 'الاسم',
+    phone: 'الهاتف',
+    email: 'البريد الإلكتروني',
+    none: 'غير موجود في الملف',
+    column: 'عمود',
+    mapHint: 'اختر عمود الاسم، وعمود الهاتف أو البريد على الأقل.',
+    check: 'فحص الصفوف',
+    checking: 'جارٍ الفحص',
+    checkFailed: 'تعذر فحص الصفوف. لم يُضف أحد. أعد المحاولة.',
+    summary: 'نتيجة الفحص',
+    ready: 'جاهز للإضافة',
+    review: 'يحتاج قرارك',
+    problem: 'لن يُضاف',
+    added: 'تمت إضافته',
+    reviewTitle: 'تشابه يحتاج مراجعة',
+    reviewHint:
+      'اشتراك رقم الهاتف وحده لا يعني أنه نفس الشخص. الصفوف التي لا تختار لها قرارًا لن تُضاف.',
+    row: 'صف',
+    decision: 'القرار للصف',
+    undecided: 'اختر قرارًا',
+    newPerson: 'شخص مختلف، أضفه كمرشح جديد',
+    same: (name: string) => `نفس الشخص: ${name}`,
+    sameRow: (row: number, name: string) => `مكرر للصف ${row}: ${name}`,
+    skip: 'لا تضفه',
+    alreadyApplied: 'متقدم للوظيفة بالفعل',
+    otherName: 'نفس البريد باسم مختلف',
+    sharedPhone: 'نفس رقم الهاتف',
+    readyTitle: 'أمثلة من الصفوف الجاهزة',
+    problemsTitle: 'صفوف لن تُضاف',
+    more: 'عرض المزيد',
+    report: 'تنزيل تقرير الأخطاء CSV',
+    reportFile: 'تقرير-استيراد-المرشحين.csv',
+    reason: 'السبب',
+    import: 'إضافة المرشحين',
+    importing: 'جارٍ الإضافة',
+    importFailed:
+      'توقفت الإضافة قبل اكتمالها. ما أُضيف محفوظ، ويمكنك المتابعة بأمان دون تكرار.',
+    done: 'انتهى الاستيراد.',
+    changed: 'ظهر تشابه جديد أثناء الإضافة. راجع الصفوف التي تحتاج قرارك.',
+    reasons: {
+      name: 'الاسم ناقص',
+      'name-long': 'الاسم أطول من ١٥٠ حرفًا',
+      contact: 'لا يوجد هاتف ولا بريد',
+      email: 'البريد الإلكتروني غير صحيح',
+      phone: 'رقم الهاتف غير صحيح',
+      'phone-rounded': 'اختصر Excel رقم الهاتف وضاعت أرقام منه. نسّق العمود كنص'
+    } satisfies Record<RowProblem, string>,
+    duplicate: (row: number) => `مكرر للصف ${row} في الملف`,
+    noDecision: 'تشابه لم تتخذ فيه قرارًا',
+    skipped: 'اخترت عدم إضافته'
+  },
+  en: {
+    title: 'Import candidates',
+    open: 'Import from Excel or CSV',
+    close: 'Close import',
+    hint: 'Upload a file, check its columns and rows, then add the candidates to one job in the New stage. No message is sent to candidates.',
+    job: 'Job',
+    chooseJob: 'Choose a job',
+    noJobs: 'Create a job first, then import candidates into it.',
+    jobsFailed: 'The jobs could not be loaded.',
+    retry: 'Try again',
+    draft: 'Draft',
+    closed: 'Closed',
+    file: 'File',
+    fileHint: (megabytes: number, rows: number) =>
+      `An .xlsx or CSV file up to ${megabytes} MB and ${rows} rows. Only the first visible sheet is read.`,
+    reading: 'Reading the file…',
+    sheet: 'Sheet',
+    rowCount: 'Rows',
+    problems: {
+      'old-xls':
+        'This is an old .xls file or a password-protected file. Open it in Excel, save it as .xlsx without a password, then upload it.',
+      'too-big': 'This file is too big. Split it into smaller files.',
+      'too-many-rows': 'This file has too many rows. Split it into smaller files.',
+      unreadable:
+        'This file could not be read. Save it again as .xlsx or CSV and try again.',
+      empty: 'This file has no data.'
+    },
+    columns: 'Match the columns',
+    header: 'The first row has column titles',
+    fullName: 'Name',
+    phone: 'Phone',
+    email: 'Email',
+    none: 'Not in the file',
+    column: 'Column',
+    mapHint: 'Choose the name column, and at least a phone or email column.',
+    check: 'Check rows',
+    checking: 'Checking',
+    checkFailed: 'The rows could not be checked. Nobody was added. Try again.',
+    summary: 'Check result',
+    ready: 'Ready to add',
+    review: 'Needs your decision',
+    problem: 'Will not be added',
+    added: 'Added',
+    reviewTitle: 'Possible matches to review',
+    reviewHint:
+      'A shared phone number alone does not mean the same person. Rows without a decision are not added.',
+    row: 'Row',
+    decision: 'Decision for row',
+    undecided: 'Choose',
+    newPerson: 'A different person, add as a new candidate',
+    same: (name: string) => `The same person: ${name}`,
+    sameRow: (row: number, name: string) => `Repeats row ${row}: ${name}`,
+    skip: 'Do not add',
+    alreadyApplied: 'already in this job',
+    otherName: 'Same email with a different name',
+    sharedPhone: 'Same phone number',
+    readyTitle: 'Examples of rows ready to add',
+    problemsTitle: 'Rows that will not be added',
+    more: 'Show more',
+    report: 'Download error report CSV',
+    reportFile: 'candidate-import-report.csv',
+    reason: 'Reason',
+    import: 'Add candidates',
+    importing: 'Adding',
+    importFailed:
+      'Adding stopped before the end. What was added is saved, and you can safely continue without duplicates.',
+    done: 'Import finished.',
+    changed:
+      'New possible matches appeared while adding. Review the rows that need your decision.',
+    reasons: {
+      name: 'The name is missing',
+      'name-long': 'The name is longer than 150 characters',
+      contact: 'There is no phone or email',
+      email: 'The email is not valid',
+      phone: 'The phone number is not valid',
+      'phone-rounded':
+        'Excel shortened the phone number and digits were lost. Format the column as text'
+    } satisfies Record<RowProblem, string>,
+    duplicate: (row: number) => `Repeats row ${row} in the file`,
+    noDecision: 'A possible match without a decision',
+    skipped: 'You chose not to add it'
+  }
+}
+
+export type ImportWords = (typeof importWords)['en']
+
+export const importField =
+  'h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm text-foreground'

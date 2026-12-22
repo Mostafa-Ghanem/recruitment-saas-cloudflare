@@ -83,7 +83,8 @@ const hooks = registerHooks({
         './recruitment-today-window',
         './interview-booking',
         './evaluation-record',
-        './zoned-day-boundary'
+        './zoned-day-boundary',
+        '../recruitment-phone'
       ].includes(specifier)
     ) {
       return next(`${specifier}.ts`, context)

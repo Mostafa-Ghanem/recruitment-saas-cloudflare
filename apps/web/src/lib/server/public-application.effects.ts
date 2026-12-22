@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers'
 import { Schema } from 'effect'
 import { stageCv } from './recruitment-cv.effects'
+import { phoneSpellings } from '../recruitment-phone'
 import { currentRequest } from '../request-context'
 import { type PublicApplyInput, type PublicApplyResult } from './public-application'
 
@@ -185,9 +186,15 @@ export async function submitPublicApplicationHandler(
   const existing = await db
     .prepare(`SELECT id,full_name FROM recruitment_candidates
     WHERE workspace_id=? AND
-      ((? <> '' AND email=?) OR (? <> '' AND phone=? AND full_name=?))
+      ((? <> '' AND email=?) OR (phone IN (SELECT value FROM json_each(?)) AND full_name=?))
     LIMIT 1`)
-    .bind(job.workspace_id, email, email, phone, phone, fullName)
+    .bind(
+      job.workspace_id,
+      email,
+      email,
+      JSON.stringify(phoneSpellings(phone)),
+      fullName
+    )
     .first<{ id: string; full_name: string }>()
   // Email accounts can be shared by families: do not silently expose or merge
   // another person's record if the name does not match.

@@ -13,6 +13,7 @@ import {
   type CheckedPlan
 } from './interview-booking'
 import { purgePublicCareers } from './public-careers-cache'
+import { phoneSpellings } from '../recruitment-phone'
 import {
   type MoveApplicationInput,
   type RecruitmentApplication,
@@ -390,9 +391,9 @@ export async function addRecruitmentCandidateHandler(input: {
   const existingCandidate = await db
     .prepare(`SELECT id FROM recruitment_candidates
     WHERE workspace_id=? AND
-    ((? <> '' AND email=?) OR (? <> '' AND phone=? AND full_name=?))
+    ((? <> '' AND email=?) OR (phone IN (SELECT value FROM json_each(?)) AND full_name=?))
     LIMIT 1`)
-    .bind(workspaceId, email, email, phone, phone, fullName)
+    .bind(workspaceId, email, email, JSON.stringify(phoneSpellings(phone)), fullName)
     .first<{ id: string }>()
   if (existingCandidate) {
     const previous = await db

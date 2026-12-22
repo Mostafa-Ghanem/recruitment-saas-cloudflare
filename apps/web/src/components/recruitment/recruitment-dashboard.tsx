@@ -3,6 +3,7 @@ import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentReport } from './recruitment-report'
 import { Requisitions } from './requisitions'
+import { CandidateImport } from './candidate-import'
 import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
 import { HiringPanel } from './hiring-panel'
 import { FollowUpLine } from './follow-up-line'
@@ -895,6 +896,13 @@ export function RecruitmentDashboard({
               <XIcon className="size-4" />
             </Button>
           </div>
+        )}
+        {!jobsTab && view === 'list' && !today && !approvalsRequested && (
+          <CandidateImport
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            ar={lang === 'ar'}
+          />
         )}
         {!approvalsRequested && (
           <div
