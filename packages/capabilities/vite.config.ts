@@ -42,7 +42,9 @@ export default defineConfig({
       // Billing and email-delivery retain their Live integration tests here.
       // `src/testing/**` is the live suites' D1 fixture and fake plugin
       // bindings — test infrastructure, like the `*.test.ts` files it serves.
-      exclude: ['**/*.test.ts', '**/src/testing/**'],
+      // `recruitment-mail.ts` runs only against real D1 and a provider, and is
+      // covered end to end by apps/web/e2e/recruitment-email.spec.ts.
+      exclude: ['**/*.test.ts', '**/src/testing/**', '**/src/recruitment-mail.ts'],
       // Ratchet, not target: set just below current coverage so CI fails on
       // decay. Raise alongside new tests; never lower to make a build pass.
       thresholds: {

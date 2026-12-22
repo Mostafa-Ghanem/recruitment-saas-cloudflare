@@ -18,7 +18,8 @@
     "./workspace-projections": "./src/workspace-projections.ts",
     "./billing-adapters": "./src/billing-adapters.ts",
     "./assistant/*": "./src/assistant/*.ts",
-    "./internal/ids": "./src/internal/ids.ts"
+    "./internal/ids": "./src/internal/ids.ts",
+    "./recruitment-mail": "./src/recruitment-mail.ts"
   },
   "scripts": {
     "build": "tsrs --noEmit",

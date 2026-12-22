@@ -4,7 +4,7 @@ import { render, toPlainText } from 'react-email'
 import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { type ReactElement } from 'react'
 
-const EmailDeliveryMode = Schema.Literals(['cloudflare-email', 'log'])
+const EmailDeliveryMode = Schema.Literals(['cloudflare-email', 'brevo', 'log'])
 type EmailDeliveryMode = typeof EmailDeliveryMode.Type
 
 export type EmailMessage = {
@@ -14,6 +14,8 @@ export type EmailMessage = {
    */
   readonly from?: string | undefined
   readonly to: string
+  /** Honoured by Brevo only. */
+  readonly replyTo?: string | undefined
   readonly subject: string
   readonly element: ReactElement
 }
@@ -89,7 +91,7 @@ export class EmailDispatcher extends Context.Service<
   EmailDispatcherInterface
 >()('@b2b-saas-starter/email/EmailDispatcher') {}
 
-function renderMessage(
+export function renderMessage(
   message: EmailMessage
 ): Effect.Effect<{ readonly html: string; readonly text: string }, EmailRenderError> {
   return Effect.gen(function* () {

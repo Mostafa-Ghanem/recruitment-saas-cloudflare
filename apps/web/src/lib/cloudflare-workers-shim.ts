@@ -19,6 +19,8 @@ export const env = {
   PRIVACY_CONTROLLER_NAME: process.env.PRIVACY_CONTROLLER_NAME,
   PRIVACY_CONTACT_EMAIL: process.env.PRIVACY_CONTACT_EMAIL,
   CLOUDFLARE_EMAIL_FROM: process.env.CLOUDFLARE_EMAIL_FROM,
+  BREVO_API_KEY: process.env.BREVO_API_KEY,
+  BREVO_SENDER_EMAIL: process.env.BREVO_SENDER_EMAIL,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
   // Public job applications and their CV scanner: inactive when unset.

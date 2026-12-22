@@ -8,6 +8,7 @@ Owns send claims and sanitized delivery evidence across auth, invitations and no
 
 ## Pitfalls
 
+- `recruitment` is sent through Brevo from the `recruitment_messages` outbox (`capabilities/recruitment-mail`). Unlike notifications, an ambiguous or unanswered attempt is never retried: the outbox marks it unconfirmed. Acceptance is the last evidence; no Brevo delivery events are read.
 - Keep transport calls outside persistence. Claim tokens fence failed outcomes. A late accepted receipt survives lease renewal; the persisted accepted marker forbids future submission even when no delivery event arrives.
 - `trackedAttempt` owns claim, send-outcome persistence and metrics; transport adapters supply an effect producing sanitized outcomes and classify their own failures.
 - An interrupted attempt can be retried after its lease only for notifications/digests within the original creation window. Consumers must recheck relevance, permissions and preferences before claiming.

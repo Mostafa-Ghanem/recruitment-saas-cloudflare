@@ -33,6 +33,7 @@ Read [delivery guidance](../../docs/agents/background-delivery.md) before changi
 
 ## Patterns & Pitfalls
 
+- The minute tick also sends due recruitment email (`recruitment-mail.ts`). Without `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` it does nothing.
 - One decode per delivery: `readDelivery(schema, envelope)` folds the platform fields and the message-schema decode into one `QueueDelivery`, so malformed is a named `kind` rather than an absent value, and terminal (no trusted `endpointId` to attach a row to). Report it with `annotateMalformed(outcome)` beside it; no consumer spells that arm itself.
 - Cloudflare counts `attempts` from 1, so the platform's last delivery is
   `maxRetries + 1`. `finalQueueAttempt(attempts, settings)` in `monitoring.ts`

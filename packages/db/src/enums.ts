@@ -196,7 +196,8 @@ export const emailPurposes = [
   'security',
   'invitation',
   'notification',
-  'digest'
+  'digest',
+  'recruitment'
 ] as const
 export const emailDeliveryStatuses = [
   'queued',

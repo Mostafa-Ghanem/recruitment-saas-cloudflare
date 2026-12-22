@@ -2156,6 +2156,52 @@ export const recruitmentJobInvitations = sqliteTable(
   ]
 )
 
+/**
+ * One email per person, job and template. The row is the schedule and the
+ * result; attempts and claims live in `email_deliveries` as `id:generation`.
+ */
+export const recruitmentMessages = sqliteTable(
+  'recruitment_messages',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceRef(),
+    candidateId: text('candidate_id').notNull(),
+    jobId: text('job_id').notNull(),
+    template: text('template', { enum: ['job_invitation'] }).notNull(),
+    locale: text('locale', { enum: ['ar', 'en'] }).notNull(),
+    status: text('status', {
+      enum: ['pending', 'sent', 'failed', 'cancelled', 'unconfirmed']
+    }).notNull(),
+    reason: text('reason'),
+    generation: integer('generation').notNull().default(1),
+    sendAt: text('send_at').notNull(),
+    sentAt: text('sent_at'),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    uniqueIndex('recruitment_messages_once_uidx').on(
+      table.workspaceId,
+      table.jobId,
+      table.candidateId,
+      table.template
+    ),
+    index('recruitment_messages_due_idx').on(table.status, table.sendAt),
+    index('recruitment_messages_candidate_idx').on(
+      table.workspaceId,
+      table.candidateId
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.candidateId],
+      foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
+    }).onDelete('cascade')
+  ]
+)
+
 export const recruitmentSavedFilters = sqliteTable(
   'recruitment_saved_filters',
   {

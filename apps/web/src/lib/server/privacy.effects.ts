@@ -192,7 +192,9 @@ const counting: Record<ErasureKind, string> = {
   pool: 'SELECT COUNT(*) FROM recruitment_talent_pool WHERE workspace_id=?1 AND candidate_id=?2',
   invitations:
     'SELECT COUNT(*) FROM recruitment_job_invitations WHERE workspace_id=?1 AND candidate_id=?2',
-  filters: `SELECT COUNT(*) FROM recruitment_saved_filters WHERE ${FILTERS}`
+  filters: `SELECT COUNT(*) FROM recruitment_saved_filters WHERE ${FILTERS}`,
+  messages:
+    'SELECT COUNT(*) FROM recruitment_messages WHERE workspace_id=?1 AND candidate_id=?2'
 }
 
 async function inventory(
@@ -229,7 +231,8 @@ async function inventory(
     consents: row.consents,
     pool: row.pool,
     invitations: row.invitations,
-    filters: row.filters
+    filters: row.filters,
+    messages: row.messages
   }
   const digest = await crypto.subtle.digest(
     'SHA-256',
@@ -335,6 +338,10 @@ async function erase(
         actorUserId,
         new Date().toISOString()
       ),
+      // Send evidence carries the address; the messages themselves cascade.
+      run(`DELETE FROM email_deliveries WHERE workspace_id=?1 AND purpose='recruitment'
+        AND reference_id IN (SELECT id FROM recruitment_messages
+          WHERE workspace_id=?1 AND candidate_id=?2) AND ${guard}`),
       // Everything else about the person cascades from this row.
       run(`DELETE FROM recruitment_candidates
         WHERE workspace_id=?1 AND id=?2 AND NOT ${HIRED}`)
@@ -694,6 +701,12 @@ export async function exportPerson(input: VerifiedInput): Promise<{ json: string
       `SELECT j.title AS job,i.created_at FROM recruitment_job_invitations i
         JOIN recruitment_jobs j ON j.id=i.job_id AND j.workspace_id=i.workspace_id
         WHERE i.workspace_id=? AND i.candidate_id=?`,
+      id
+    ),
+    messages: await all(
+      `SELECT j.title AS job,m.template,m.status,m.send_at,m.sent_at FROM recruitment_messages m
+        JOIN recruitment_jobs j ON j.id=m.job_id AND j.workspace_id=m.workspace_id
+        WHERE m.workspace_id=? AND m.candidate_id=?`,
       id
     ),
     employeeFile: await all(

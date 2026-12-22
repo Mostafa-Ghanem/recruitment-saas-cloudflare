@@ -14,6 +14,7 @@ const counts: Record<'ar' | 'en', Record<ErasureKind, string>> = {
     consents: 'سجلات الموافقة',
     pool: 'عضوية قاعدة المواهب',
     invitations: 'دعوات الوظائف',
+    messages: 'رسائل البريد وحالة تسليمها',
     filters: 'عمليات بحث محفوظة تذكره'
   },
   en: {
@@ -28,6 +29,7 @@ const counts: Record<'ar' | 'en', Record<ErasureKind, string>> = {
     consents: 'Consent records',
     pool: 'Talent pool membership',
     invitations: 'Job invitations',
+    messages: 'Emails and their delivery status',
     filters: 'Saved searches naming them'
   }
 }

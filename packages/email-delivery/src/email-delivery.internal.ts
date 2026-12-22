@@ -57,7 +57,7 @@ function evidence({
   return row
 }
 function retryDuration(purpose: ClaimEmail['purpose']) {
-  if (purpose === 'notification') {
+  if (purpose === 'notification' || purpose === 'recruitment') {
     return 24 * hour
   }
   if (purpose === 'digest') {

@@ -41,6 +41,9 @@ export type ServerEnv = {
   readonly PRIVACY_CONTROLLER_NAME?: string | undefined
   readonly PRIVACY_CONTACT_EMAIL?: string | undefined
   readonly CLOUDFLARE_EMAIL_FROM?: string | undefined
+  /** Recruitment email is inactive unless both are set. */
+  readonly BREVO_API_KEY?: string | undefined
+  readonly BREVO_SENDER_EMAIL?: string | undefined
   readonly TURNSTILE_SITE_KEY?: string | undefined
   /** Explicit opt-in after privacy and rollout review. */
   readonly RECRUITMENT_PUBLIC_APPLY_ENABLED?: string | undefined
@@ -131,6 +134,7 @@ export type ProviderEnvOf<K extends keyof ServerEnv> = {
 // `satisfies` pins both lists to the `ServerEnv` type's keys, so a typo or a
 // var that was removed from the type is a compile error.
 export const optionalModuleEnvSecretKeys = [
+  'BREVO_API_KEY',
   'STRIPE_SECRET_KEY',
   'STRIPE_WEBHOOK_SECRET',
   'TURNSTILE_SECRET_KEY',
@@ -152,6 +156,7 @@ export const optionalModuleEnvPlainKeys = [
   'TURNSTILE_SITE_KEY',
   'RECRUITMENT_PUBLIC_APPLY_ENABLED',
   'CLOUDFLARE_EMAIL_FROM',
+  'BREVO_SENDER_EMAIL',
   'WORKERS_AI_ENABLED',
   'OPENAI_BASE_URL',
   'OPENAI_MODEL_ID',

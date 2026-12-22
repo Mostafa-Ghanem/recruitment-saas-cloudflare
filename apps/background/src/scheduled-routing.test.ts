@@ -41,7 +41,7 @@ const EXPECTED: ReadonlyArray<ScheduledRow> = [
     cron: billingReconciliationCron,
     monitorSlug: 'b2b-saas-starter-background-billing-reconciliation',
     // Billing, operational health and explicit assistant deletion cleanup.
-    effects: 3
+    effects: 4
   }
 ]
 

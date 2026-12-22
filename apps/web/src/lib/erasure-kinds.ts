@@ -11,6 +11,7 @@ export const erasureKinds = [
   'consents',
   'pool',
   'invitations',
+  'messages',
   'filters'
 ] as const
 export type ErasureKind = (typeof erasureKinds)[number]

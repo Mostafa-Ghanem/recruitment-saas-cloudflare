@@ -5,6 +5,7 @@ import { RecruitmentReport } from './recruitment-report'
 import { Requisitions } from './requisitions'
 import { CandidateImport } from './candidate-import'
 import { TalentPool } from './talent-pool'
+import { RecruitmentMail } from './recruitment-mail'
 import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
 import { HiringPanel } from './hiring-panel'
 import { FollowUpLine } from './follow-up-line'
@@ -906,6 +907,11 @@ export function RecruitmentDashboard({
               ar={lang === 'ar'}
             />
             <TalentPool
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={lang === 'ar'}
+            />
+            <RecruitmentMail
               workspaceSlug={workspaceSlug}
               actorId={actorId}
               ar={lang === 'ar'}

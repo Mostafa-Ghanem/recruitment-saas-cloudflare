@@ -15,6 +15,7 @@ import { reconcileBillingEffect } from './billing-reconciliation.ts'
 import { monitorOperationalHealth } from './monitoring.ts'
 import { sendDailyDigest } from './notification-digest.ts'
 import { runInvocation, type Env } from './queue-consumer.ts'
+import { sendRecruitmentMail } from './recruitment-mail.ts'
 import { cleanRetention } from './retention.ts'
 
 /** One cron trigger's work and the monitor slug it reports under. */
@@ -57,7 +58,8 @@ export function scheduledRun(
       effects: [
         reconcileBillingEffect(env, scheduledTime),
         monitorOperationalHealth(env, scheduledTime),
-        cleanupAssistant(env, scheduledTime)
+        cleanupAssistant(env, scheduledTime),
+        sendRecruitmentMail(env)
       ]
     }
   }
