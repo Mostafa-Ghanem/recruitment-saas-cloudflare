@@ -69,6 +69,8 @@ for (const variant of variants) {
     browser,
     baseURL
   }, testInfo) => {
+    // The whole hiring path is one test; a loaded machine needs more than 90 seconds.
+    test.slow()
     assert(baseURL && new URL(baseURL).hostname === 'localhost')
     const t = copy[variant.lang]
     const db = openLocalD1()
