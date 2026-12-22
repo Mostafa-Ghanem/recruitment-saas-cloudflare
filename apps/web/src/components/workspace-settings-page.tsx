@@ -13,6 +13,7 @@ import {
   WorkspaceExportPanel,
   type RequestWorkspaceExport
 } from '@/components/workspace-export-panel'
+import { MarketSettings } from '@/components/recruitment/market-settings'
 import { OfferTemplates } from '@/components/recruitment/offer-templates'
 import { SettingsRecruitment } from '@/components/settings/settings-recruitment'
 import { SettingsRoles } from '@/components/settings/settings-roles'
@@ -141,6 +142,7 @@ export function WorkspaceSettingsPage({
                         ar={ar}
                       />
                       <OfferTemplates workspaceSlug={workspaceSlug} ar={ar} />
+                      <MarketSettings workspaceSlug={workspaceSlug} ar={ar} />
                     </div>
                   )
                 }

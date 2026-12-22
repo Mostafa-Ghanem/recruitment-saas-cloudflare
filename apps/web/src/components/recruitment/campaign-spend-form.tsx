@@ -12,6 +12,7 @@ import {
 import { isReportPeriod } from '@/lib/report-period'
 import { requisitionField } from './requisition-words'
 import { type SpendWords } from './spend-words'
+import { useMarketSettings } from './use-market'
 
 function text(fields: FormData, key: string) {
   const value = fields.get(key)
@@ -43,6 +44,9 @@ export function CampaignSpendForm({
     },
     onSettled: () => client.invalidateQueries({ queryKey: ['recruitment-report'] })
   })
+
+  const market = useMarketSettings(workspaceSlug).data
+  const homeCurrency = market?.markets[market.home].currency ?? 'EGP'
 
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -126,9 +130,10 @@ export function CampaignSpendForm({
           <Label htmlFor={`${id}-currency`}>{t.currency}</Label>
           <select
             id={`${id}-currency`}
+            key={homeCurrency}
             name="spend-currency"
             className={requisitionField}
-            defaultValue={entry?.currency ?? 'EGP'}
+            defaultValue={entry?.currency ?? homeCurrency}
           >
             {spendCurrencies.map((currency) => (
               <option key={currency}>{currency}</option>

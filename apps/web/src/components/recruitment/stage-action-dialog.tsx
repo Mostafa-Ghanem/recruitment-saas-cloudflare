@@ -370,7 +370,12 @@ function NewOfferFields({ workspaceSlug, ar }: { workspaceSlug: string; ar: bool
   const templates = useOfferTemplates(workspaceSlug)
   return (
     <>
-      <OfferFields ar={ar} t={t} templates={templates.data} />
+      <OfferFields
+        workspaceSlug={workspaceSlug}
+        ar={ar}
+        t={t}
+        templates={templates.data}
+      />
       <p className="text-sm text-muted-foreground">{t.waitingAdmin}</p>
     </>
   )
@@ -391,7 +396,12 @@ function BookingFields({
   return (
     <>
       {options.isError && <p role="alert">{t.optionsFailed}</p>}
-      <InterviewFields ar={ar} t={t} interviewers={options.data?.interviewers ?? []} />
+      <InterviewFields
+        workspaceSlug={workspaceSlug}
+        ar={ar}
+        t={t}
+        interviewers={options.data?.interviewers ?? []}
+      />
     </>
   )
 }

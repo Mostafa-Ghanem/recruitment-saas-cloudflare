@@ -2168,3 +2168,12 @@ export const recruitmentSavedFilters = sqliteTable(
     )
   ]
 )
+
+/** Editable defaults for new records; stored records never read them again. */
+export const recruitmentMarketSettings = sqliteTable('recruitment_market_settings', {
+  workspaceId: workspaceRef().primaryKey(),
+  home: text('home', { enum: ['EG', 'SA'] }).notNull(),
+  markets: text('markets').notNull(),
+  revision: integer('revision').notNull().default(1),
+  updatedAt: text('updated_at').notNull()
+})

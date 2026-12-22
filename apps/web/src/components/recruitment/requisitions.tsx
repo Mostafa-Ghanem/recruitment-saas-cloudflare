@@ -13,6 +13,7 @@ import {
 import { RequisitionForm, type RequisitionDraft } from './requisition-form'
 import { RequisitionRow } from './requisition-row'
 import { requisitionWords } from './requisition-words'
+import { useMarketSettings } from './use-market'
 
 const blank: RequisitionDraft = {
   title: '',
@@ -62,6 +63,7 @@ export function Requisitions({
   const [draft, setDraft] = useState<RequisitionDraft | null>(null)
   const [message, setMessage] = useState('')
   const client = useQueryClient()
+  const market = useMarketSettings(workspaceSlug).data
   const key = ['requisitions', actorId, workspaceSlug]
   const board = useQuery<RequisitionBoard>({
     queryKey: [...key, page],
@@ -153,7 +155,15 @@ export function Requisitions({
         {board.isError && <p role="alert">{t.loadFailed}</p>}
         {board.isPending && <output>{t.loading}</output>}
         {data && !draft && (
-          <Button type="button" onClick={() => setDraft(blank)}>
+          <Button
+            type="button"
+            onClick={() =>
+              setDraft({
+                ...blank,
+                currency: market?.markets[market.home].currency ?? blank.currency
+              })
+            }
+          >
             {t.add}
           </Button>
         )}

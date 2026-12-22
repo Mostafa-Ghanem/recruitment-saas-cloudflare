@@ -179,6 +179,7 @@ export function OfferTemplates({
               />
             </Label>
             <OfferFields
+              workspaceSlug={workspaceSlug}
               ar={ar}
               t={offerWords[ar ? 'ar' : 'en']}
               offer={current?.offer}

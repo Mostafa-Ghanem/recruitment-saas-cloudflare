@@ -137,6 +137,7 @@ function VersionForm({ workspaceSlug, request, ar, onClose }: FormProps<'version
       </AlertDialogDescription>
       {current?.state === 'accepted' && <p className="text-sm">{t.overAccepted}</p>}
       <OfferFields
+        workspaceSlug={workspaceSlug}
         ar={ar}
         t={t}
         templates={templates.data}

@@ -4,10 +4,13 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { type OfferTemplate } from '@/lib/server/offer-templates'
 import { type OfferTerms } from '@/lib/server/offer-terms'
+import { countries, type Country } from '@/lib/server/market-settings'
 import { amountKeys, currencies } from '@/lib/server/offers'
+import { marketTerms, marketWords } from './market-words'
 import { draftOf } from './offer-form'
 import { formatMoney, toMinor } from './offer-money'
 import { type OfferWords } from './offer-words'
+import { useMarketSettings } from './use-market'
 
 const control =
   'h-11 w-full min-w-0 rounded-md border border-input bg-field px-3 text-base sm:text-sm'
@@ -18,12 +21,14 @@ const control =
  * and stays editable.
  */
 export function OfferFields({
+  workspaceSlug,
   ar,
   t,
   offer,
   templates,
   forTemplate = false
 }: {
+  workspaceSlug: string
   ar: boolean
   t: OfferWords
   /** What the fields start from. */
@@ -32,13 +37,32 @@ export function OfferFields({
   /** A template has no start date. */
   forTemplate?: boolean
 }) {
-  const [draft, setDraft] = useState(() => draftOf(offer))
+  const market = useMarketSettings(workspaceSlug).data
+  const [picked, setPicked] = useState<Country>()
+  const country = picked ?? market?.home
+  // A new offer starts from the country's defaults; one that exists keeps its own.
+  function fromMarket(code: Country) {
+    const chosen = market?.markets[code]
+    return (
+      chosen && {
+        currency: chosen.currency,
+        terms: marketTerms(chosen, ar),
+        conditions: chosen.documents.join('\n')
+      }
+    )
+  }
+  function startingDraft() {
+    const base = draftOf(offer)
+    return !offer && country ? Object.assign(base, fromMarket(country)) : base
+  }
+  const [edited, setEdited] = useState<ReturnType<typeof draftOf>>()
+  const draft = edited ?? startingDraft()
   const amounts = amountKeys.map((key) => toMinor(draft[key]))
   const total = amounts.includes(null)
     ? null
     : amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
   function set(change: Partial<typeof draft>) {
-    setDraft({ ...draft, ...change })
+    setEdited({ ...draft, ...change })
   }
   return (
     <>
@@ -51,7 +75,7 @@ export function OfferFields({
             onChange={(event) => {
               const chosen = templates.find((item) => item.id === event.target.value)
               if (chosen) {
-                setDraft({ ...draftOf(chosen.offer), startOn: draft.startOn })
+                setEdited({ ...draftOf(chosen.offer), startOn: draft.startOn })
               }
             }}
           >
@@ -59,6 +83,29 @@ export function OfferFields({
             {templates.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
+              </option>
+            ))}
+          </select>
+        </Label>
+      )}
+      {!offer && country && (
+        <Label className="grid gap-1.5">
+          <span>{marketWords[ar ? 'ar' : 'en'].country}</span>
+          <select
+            name="offer-country"
+            className={control}
+            value={country}
+            onChange={(event) => {
+              const chosen = countries.find((item) => item === event.target.value)
+              if (chosen) {
+                setPicked(chosen)
+                set(fromMarket(chosen) ?? {})
+              }
+            }}
+          >
+            {countries.map((item) => (
+              <option key={item} value={item}>
+                {marketWords[ar ? 'ar' : 'en'].countries[item]}
               </option>
             ))}
           </select>

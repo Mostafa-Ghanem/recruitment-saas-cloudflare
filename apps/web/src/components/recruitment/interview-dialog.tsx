@@ -234,7 +234,13 @@ function InterviewBody({
   )
   return (
     <>
-      <InterviewFields ar={ar} t={t} interviewers={interviewers} current={current} />
+      <InterviewFields
+        workspaceSlug={workspaceSlug}
+        ar={ar}
+        t={t}
+        interviewers={interviewers}
+        current={current}
+      />
       {people.length ? (
         <PeopleChoice
           legend={t.candidates}

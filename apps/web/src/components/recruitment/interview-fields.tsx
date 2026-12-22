@@ -7,6 +7,7 @@ import { interviewModes, type Interview } from '@/lib/server/interviews'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { wallTime, zonedInterviewTime } from './interview-time'
 import { type InterviewWords } from './interview-words'
+import { useMarketSettings } from './use-market'
 
 const MARKETS = ['Africa/Cairo', 'Asia/Riyadh']
 const control =
@@ -55,11 +56,13 @@ export function PeopleChoice({
  * the chosen zone, with the viewer's own time beside it when they differ.
  */
 export function InterviewFields({
+  workspaceSlug,
   ar,
   t,
   interviewers,
   current
 }: {
+  workspaceSlug: string
   ar: boolean
   t: InterviewWords
   interviewers: ReadonlyArray<{ id: string; name: string }>
@@ -68,7 +71,11 @@ export function InterviewFields({
 }) {
   const id = useId()
   const viewerZone = viewerTimeZone()
-  const [zone, setZone] = useState(current?.timeZone ?? viewerZone)
+  const market = useMarketSettings(workspaceSlug).data
+  const [picked, setPicked] = useState<string>()
+  // A new interview starts in the company's default country.
+  const companyZone = market?.markets[market.home].timeZone
+  const zone = picked ?? current?.timeZone ?? companyZone ?? viewerZone
   const [time, setTime] = useState(
     current ? wallTime(current.startsAt, current.timeZone) : ''
   )
@@ -124,7 +131,7 @@ export function InterviewFields({
           name="stage-zone"
           className={control}
           value={zone}
-          onChange={(event) => setZone(event.target.value)}
+          onChange={(event) => setPicked(event.target.value)}
         >
           {zones.map((item) => (
             <option key={item} value={item}>
