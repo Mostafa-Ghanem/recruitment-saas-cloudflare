@@ -229,8 +229,11 @@ test('candidate file: one contact block, next step first, previous and next in t
     // Owner, English, 1440: filter the list to New, open the first row.
     await page.goto(`${recruitmentRoute(a)}?tab=candidates`)
     const newFilter = page.getByRole('button', { name: 'New', exact: true })
-    await newFilter.click()
-    await expect(newFilter).toHaveAttribute('aria-pressed', 'true')
+    // The button is in the server-rendered page before it listens for clicks.
+    await expect(async () => {
+      await newFilter.click()
+      await expect(newFilter).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 })
+    }).toPass()
     const rows = page.locator('#ats-list article')
     await expect(rows).toHaveCount(3)
     await openProfile(
