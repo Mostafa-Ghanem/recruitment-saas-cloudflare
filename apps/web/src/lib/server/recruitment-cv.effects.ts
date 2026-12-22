@@ -3,6 +3,7 @@ import { Schema } from 'effect'
 import { env } from 'cloudflare:workers'
 import { auditStatement } from './audit-statement'
 import { authorizedWorkspace } from './recruitment.effects'
+import { cvScanConfigured, PULL_SCAN_URL } from './cv-scan-config'
 import { type CvInput, type CvStatus } from './recruitment-cv'
 
 const maxBytes = 2_097_152
@@ -23,10 +24,10 @@ const isCallback = Schema.is(
 /** The provider-neutral scanner settings, or null: without them nothing is accepted. */
 function scanner() {
   const bucket = env.RECRUITMENT_CV_BUCKET
-  const url = URL.parse(env.RECRUITMENT_CV_SCAN_URL ?? '')
-  const token = env.RECRUITMENT_CV_SCAN_TOKEN?.trim()
-  return bucket && url?.protocol === 'https:' && !url.username && !url.password && token
-    ? { bucket, url: url.href, token }
+  const url = env.RECRUITMENT_CV_SCAN_URL ?? ''
+  const token = env.RECRUITMENT_CV_SCAN_TOKEN?.trim() ?? ''
+  return bucket && cvScanConfigured(url, token)
+    ? { bucket, url, token, pull: url === PULL_SCAN_URL }
     : null
 }
 
@@ -183,6 +184,10 @@ export async function scanCv(
       }
       return
     }
+    // The local agent claims it; nothing leaves the application.
+    if (config.pull) {
+      return
+    }
     await db
       .prepare(
         "UPDATE recruitment_cvs SET submitted_at=? WHERE scan_id=? AND status='pending'"
@@ -210,6 +215,66 @@ export async function scanCv(
   }
 }
 
+async function authorized(request: Request, token: string) {
+  const encode = new TextEncoder()
+  // Comparing digests keeps the comparison independent of the secret's content.
+  return (
+    (await sha256(encode.encode(request.headers.get('Authorization') ?? ''))) ===
+    (await sha256(encode.encode(`Bearer ${token}`)))
+  )
+}
+
+/**
+ * Pull mode: hands the local agent one pending file of any workspace. A claim
+ * counts as a submission, so the verdict deadline starts now and a file that
+ * keeps failing goes to the back of the queue.
+ */
+export async function claimCv(request: Request): Promise<Response> {
+  const config = scanner()
+  const db = env.DB
+  if (!config?.pull || !db) {
+    return new Response(null, { status: 503 })
+  }
+  if (!(await authorized(request, config.token))) {
+    return new Response(null, { status: 401 })
+  }
+  const row = await db
+    .prepare(`UPDATE recruitment_cvs SET submitted_at=?
+      WHERE status='pending' AND scan_id=(SELECT scan_id FROM recruitment_cvs
+        WHERE status='pending' AND scan_id<>'' ORDER BY submitted_at,created_at LIMIT 1)
+      RETURNING workspace_id,object_key,sha256,scan_id,created_at`)
+    .bind(new Date().toISOString())
+    .first<{
+      workspace_id: string
+      object_key: string
+      sha256: string
+      scan_id: string
+      created_at: string
+    }>()
+  if (!row?.object_key.startsWith(`${encodeURIComponent(row.workspace_id)}/`)) {
+    return new Response(null, { status: 204 })
+  }
+  const file = await config.bucket.get(row.object_key)
+  if (!file) {
+    if (Date.parse(row.created_at) < Date.now() - uploadGraceMs) {
+      await db
+        .prepare('DELETE FROM recruitment_cvs WHERE scan_id=?')
+        .bind(row.scan_id)
+        .run()
+    }
+    return new Response(null, { status: 204 })
+  }
+  return new Response(await file.arrayBuffer(), {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Scan-Id': row.scan_id,
+      'X-Content-SHA256': row.sha256
+    }
+  })
+}
+
 /** The scanner's later verdict, authenticated by the shared scanner token. */
 export async function receiveVerdict(request: Request): Promise<Response> {
   const config = scanner()
@@ -217,12 +282,7 @@ export async function receiveVerdict(request: Request): Promise<Response> {
   if (!config || !db) {
     return new Response(null, { status: 503 })
   }
-  const encode = new TextEncoder()
-  // Comparing digests keeps the comparison independent of the secret's content.
-  if (
-    (await sha256(encode.encode(request.headers.get('Authorization') ?? ''))) !==
-    (await sha256(encode.encode(`Bearer ${config.token}`)))
-  ) {
+  if (!(await authorized(request, config.token))) {
     return new Response(null, { status: 401 })
   }
   const body: unknown = await request.json().catch(() => null)

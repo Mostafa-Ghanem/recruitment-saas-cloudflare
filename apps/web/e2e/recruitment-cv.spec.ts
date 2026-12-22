@@ -1,6 +1,9 @@
 /* oxlint-disable effect/noNodeBuiltinImport, effect/noNewPromise, no-await-in-loop, unicorn/no-await-expression-member, func-style -- The spec reads downloaded files; its steps run one after another. */
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { expect, test, type Page, type Request } from '@playwright/test'
 import {
   horizontalOverflow,
@@ -20,6 +23,10 @@ import {
 //  5 a repeated or later clean verdict changes a settled file
 //  6 another company or a member without recruiting access reads the file
 //  7 a data copy carries an uncleared file, or deleting the person leaves it
+//  8 the local agent's claim hands a file to the wrong caller, or in push mode
+//  9 a file waiting for days is claimed but its clean verdict is ignored
+// 10 one file that keeps failing starves the ones behind it
+// 11 the agent and the app disagree on the protocol
 // Storage failures (orphans, dangling records, swapped or late files) are in
 // scripts/recruitment-cv-smoke.mjs.
 //
@@ -30,7 +37,17 @@ import {
 //   NODE_OPTIONS="--import $PWD/apps/web/e2e/provider-stub.mjs" \
 //   pnpm -C apps/web exec playwright test e2e/recruitment-cv.spec.ts --project=chromium --no-deps --workers=1
 
-const configured = Boolean(process.env.RECRUITMENT_CV_SCAN_URL)
+// Reproduce (local Defender agent, needs Go; Defender itself is simulated):
+//   RECRUITMENT_CV_SCAN_URL=defender://local \
+//   RECRUITMENT_CV_SCAN_TOKEN=synthetic-agent-token-0123456789abcdefghijklm \
+//   pnpm -C apps/web exec playwright test e2e/recruitment-cv.spec.ts --project=chromium --no-deps --workers=1
+
+const scanUrl = process.env.RECRUITMENT_CV_SCAN_URL ?? ''
+const agentToken = process.env.RECRUITMENT_CV_SCAN_TOKEN ?? ''
+const pull = scanUrl === 'defender://local'
+const push = Boolean(scanUrl) && !pull
+const CLAIMS = '/api/recruitment-cv-claim'
+const runFile = promisify(execFile)
 const held = 'The file is held until a scan finds it clean.'
 const VERDICTS = '/api/recruitment-cv-verdict'
 
@@ -60,7 +77,7 @@ test('a CV stays in quarantine until an authenticated clean verdict for that fil
   browser,
   baseURL
 }, testInfo) => {
-  test.skip(!configured, 'needs the simulated scanner; see the top of this file')
+  test.skip(!push, 'needs the simulated scanner; see the top of this file')
   test.setTimeout(240_000)
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   const db = openLocalD1()
@@ -168,6 +185,11 @@ test('a CV stays in quarantine until an authenticated clean verdict for that fil
     // A scanner that answers later, through the authenticated endpoint.
     await upload('scan:later')
     await expect(dialog.getByText(held)).toBeVisible()
+    // Only pull mode hands files out.
+    const claim = await page.request.post(CLAIMS, {
+      headers: { authorization: 'Bearer test' }
+    })
+    expect(claim.status()).toBe(503)
     const row = await record()
     const good = {
       scanId: String(row?.scan_id),
@@ -286,7 +308,7 @@ test('with no scanner configured nothing is accepted or released', async ({
   page,
   baseURL
 }, testInfo) => {
-  test.skip(configured, 'the configured run covers the scanner')
+  test.skip(Boolean(scanUrl), 'the configured runs cover the scanner')
   test.setTimeout(120_000)
   assert(baseURL && new URL(baseURL).hostname === 'localhost')
   const db = openLocalD1()
@@ -336,6 +358,137 @@ test('with no scanner configured nothing is accepted or released', async ({
       data: { scanId: 'x', sha256: 'x', verdict: 'clean' }
     })
     expect(answer.status()).toBe(503)
+    const claim = await page.request.post(CLAIMS, {
+      headers: { authorization: 'Bearer ' }
+    })
+    expect(claim.status()).toBe(503)
+  } finally {
+    await db.prepare('DELETE FROM recruitment_cvs WHERE workspace_id=?').run(a)
+    await removeSyntheticCompanies(db, [a])
+  }
+})
+
+test('the local Defender agent claims a held CV and only its verdict releases it', async ({
+  page,
+  baseURL
+}, testInfo) => {
+  test.skip(!pull, 'needs defender://local; see the top of this file')
+  test.setTimeout(240_000)
+  assert(baseURL && new URL(baseURL).hostname === 'localhost')
+  const db = openLocalD1()
+  const a = `hf-${crypto.randomUUID()}`
+  const record = (key: string) =>
+    db
+      .prepare(
+        'SELECT status,sha256,scan_id,submitted_at FROM recruitment_cvs WHERE workspace_id=? AND application_id=?'
+      )
+      .get(a, `${a}-app-${key}`)
+  const claim = (token = agentToken) =>
+    page.request.post(CLAIMS, { headers: { authorization: `Bearer ${token}` } })
+  /** The real agent: one claim and its verdict, with Defender simulated. */
+  const agent = (scan: 'clean' | 'infected' | 'error') =>
+    runFile('go', ['test', '-count=1', '-run', 'AgainstApp', '.'], {
+      cwd: resolve(testInfo.config.rootDir, '../../../tools/defender'),
+      env: {
+        ...process.env,
+        HIREFLOW_TEST_APP: baseURL,
+        HIREFLOW_TEST_TOKEN: agentToken,
+        HIREFLOW_TEST_SCAN: scan
+      }
+    })
+  const dialog = page.getByRole('dialog')
+  async function openCv(key: string) {
+    await page.goto(recruitmentRoute(a))
+    await waitForHydration(page)
+    await page.locator('#workspace-sidebar [data-nav-key=candidates]').click()
+    await page.getByRole('button', { name: `Open Person ${key}'s profile` }).click()
+    await dialog.getByRole('button', { name: /^CV/ }).click()
+  }
+  // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic account and company.
+  try {
+    await registerOwner(db, page, a, testInfo, baseURL)
+    await db
+      .prepare("UPDATE user SET locale='en' WHERE email=?")
+      .run(`${a}@example.com`)
+    await page.context().clearCookies({ name: 'starter_locale' })
+    const now = new Date().toISOString()
+    await seedInTransaction(db, (tx) => {
+      tx.prepare(
+        "INSERT INTO recruitment_jobs(id,workspace_id,title,status,created_at,updated_at) VALUES(?,?,'Sales agent','published',?,?)"
+      ).run(`${a}-job`, a, now, now)
+      for (const key of ['first', 'second']) {
+        tx.prepare(
+          'INSERT INTO recruitment_candidates(id,workspace_id,full_name,email,created_at) VALUES(?,?,?,?,?)'
+        ).run(`${a}-${key}`, a, `Person ${key}`, `${key}@example.com`, now)
+        tx.prepare(
+          "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,'new',?,?)"
+        ).run(`${a}-app-${key}`, a, `${a}-job`, `${a}-${key}`, now, now)
+      }
+    })
+    expect((await claim()).status()).toBe(204)
+    for (const key of ['first', 'second']) {
+      await openCv(key)
+      await dialog.locator('input[type=file]').setInputFiles({
+        name: 'cv.pdf',
+        mimeType: 'application/pdf',
+        buffer: pdf(key)
+      })
+      await expect(dialog.getByText(held)).toBeVisible()
+      expect((await record(key))?.status).toBe('pending')
+    }
+
+    expect((await claim('wrong')).status()).toBe(401)
+    // The PC was off for days.
+    const stale = '2000-01-01T00:00:00.000Z'
+    await db
+      .prepare(
+        'UPDATE recruitment_cvs SET submitted_at=? WHERE workspace_id=? AND application_id=?'
+      )
+      .run(stale, a, `${a}-app-first`)
+    const first = await claim()
+    expect(first.status()).toBe(200)
+    expect(await first.body()).toEqual(pdf('first'))
+    const row = await record('first')
+    expect(first.headers()['x-scan-id']).toBe(row?.scan_id)
+    expect(first.headers()['x-content-sha256']).toBe(row?.sha256)
+    expect(row?.submitted_at).not.toBe(stale)
+    // No verdict for it: the next claim moves on to the other file.
+    const second = await claim()
+    expect(await second.body()).toEqual(pdf('second'))
+    const wrong = await page.request.post(VERDICTS, {
+      headers: { authorization: `Bearer ${agentToken}` },
+      data: {
+        scanId: second.headers()['x-scan-id'],
+        sha256: String(row?.sha256),
+        verdict: 'clean'
+      }
+    })
+    expect(wrong.status()).toBe(404)
+
+    await agent('error')
+    expect((await record('first'))?.status).toBe('pending')
+    expect((await record('second'))?.status).toBe('pending')
+    // The failed one went to the back, so the agent now gets the second file.
+    await agent('infected')
+    expect((await record('second'))?.status).toBe('rejected')
+    await agent('clean')
+    expect((await record('first'))?.status).toBe('clean')
+    expect((await claim()).status()).toBe(204)
+
+    await openCv('second')
+    await expect(dialog.getByText('The scan rejected this file.')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /Download|Preview/ })).toHaveCount(
+      0
+    )
+    await page.goto(recruitmentRoute(a))
+    await waitForHydration(page)
+    await page.locator('#workspace-sidebar [data-nav-key=candidates]').click()
+    await page.getByRole('button', { name: "Open Person first's profile" }).click()
+    const [saved] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: /^CV/ }).click()
+    ])
+    expect(await readFile(await saved.path())).toEqual(pdf('first'))
   } finally {
     await db.prepare('DELETE FROM recruitment_cvs WHERE workspace_id=?').run(a)
     await removeSyntheticCompanies(db, [a])

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { PROCESSING_TERMS_VERSION } from '../privacy-versions'
+import { cvScanConfigured } from './cv-scan-config'
 import {
   type PublicCareersData,
   type PublicCareersInput,
@@ -111,8 +112,7 @@ export async function loadPublicCareersHandler(
           enabled: true,
           cvEnabled: Boolean(
             env.RECRUITMENT_CV_BUCKET &&
-            env.RECRUITMENT_CV_SCAN_URL?.startsWith('https://') &&
-            env.RECRUITMENT_CV_SCAN_TOKEN?.trim()
+            cvScanConfigured(env.RECRUITMENT_CV_SCAN_URL, env.RECRUITMENT_CV_SCAN_TOKEN)
           ),
           siteKey: env.TURNSTILE_SITE_KEY || '',
           privacyPolicyUrl: privacyUrl.href,

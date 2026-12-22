@@ -45,6 +45,9 @@ const hooks = registerHooks({
     if (specifier === 'cloudflare:workers') {
       return { shortCircuit: true, url: 'data:text/javascript,export const env = {}' }
     }
+    if (specifier === './cv-scan-config') {
+      return next(`${specifier}.ts`, context)
+    }
     return next(specifier, context)
   }
 })

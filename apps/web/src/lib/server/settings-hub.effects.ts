@@ -2,6 +2,7 @@ import { PROCESSING_TERMS_VERSION } from '../privacy-versions'
 import { env } from 'cloudflare:workers'
 
 import { viewerCan } from '@/lib/permissions'
+import { cvScanConfigured } from './cv-scan-config'
 import { authorizedWorkspace } from './recruitment.effects'
 import { team } from './recruitment-team.effects'
 import {
@@ -66,8 +67,7 @@ async function recruitmentSegment(
       turnstileConfigured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY),
       cvUploadsConfigured: Boolean(
         env.RECRUITMENT_CV_BUCKET &&
-        env.RECRUITMENT_CV_SCAN_URL?.startsWith('https://') &&
-        env.RECRUITMENT_CV_SCAN_TOKEN?.trim()
+        cvScanConfigured(env.RECRUITMENT_CV_SCAN_URL, env.RECRUITMENT_CV_SCAN_TOKEN)
       )
     },
     roles: roster.map((row) => ({

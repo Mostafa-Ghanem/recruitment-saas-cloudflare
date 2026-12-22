@@ -29,7 +29,7 @@ func TestRealDefenderBlocksTheTestFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, err := mpScan(context.Background(), path)
-	if err != nil || status != "blocked" {
+	if err != nil || status != "infected" {
 		t.Fatalf("status=%q err=%v", status, err)
 	}
 }

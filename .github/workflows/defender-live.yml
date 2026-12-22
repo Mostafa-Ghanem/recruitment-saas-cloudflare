@@ -30,7 +30,7 @@ jobs:
         run: |
           go test -tags live -run RealDefenderReleases -v ./...
           exit $LASTEXITCODE
-      - name: Agent reports the EICAR test file as blocked
+      - name: Agent reports the EICAR test file as infected
         working-directory: tools/defender
         shell: powershell
         run: |
