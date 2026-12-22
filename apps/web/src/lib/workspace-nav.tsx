@@ -55,6 +55,12 @@ const everyRecruitmentRole: ReadonlyArray<RecruitmentAccess> = [
   'interviewer'
 ]
 const recruitingRoles: ReadonlyArray<RecruitmentAccess> = ['admin', 'recruiter']
+/** Members given a hiring role: their navigation is their hiring work only. */
+const hiringMembers: ReadonlyArray<RecruitmentAccess> = [
+  'recruiter',
+  'manager',
+  'interviewer'
+]
 
 /** The URL-held recruitment views a row deep-links to. */
 type RecruitmentSearch = Pick<WorkspaceView, 'tab' | 'view' | 'action'>
@@ -98,6 +104,11 @@ export type WorkspaceNavRow = NavRow & {
    */
   readonly recruitment?: ReadonlyArray<RecruitmentAccess>
   /**
+   * Recruitment roles the row is left out for, to keep their navigation short.
+   * Presentation only: the route behind it stays open to them.
+   */
+  readonly notFor?: ReadonlyArray<RecruitmentAccess>
+  /**
    * The view the row opens. It is also the row's identity on the page: the
    * row is current only when every key here matches the URL (a missing key
    * must be missing), so "My day" and "Jobs" are never current together.
@@ -122,6 +133,9 @@ export function recruitmentAllows(
   row: WorkspaceNavRow,
   access: RecruitmentAccess | null
 ): boolean {
+  if (access !== null && row.notFor?.includes(access) === true) {
+    return false
+  }
   if (row.recruitment === undefined) {
     return true
   }
@@ -201,6 +215,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
       key: 'overview',
       to: '/workspaces/$workspaceSlug',
       label: m.nav_overview(),
+      notFor: hiringMembers,
       group: m.nav_workspace_group(),
       icon: <LayoutDashboardIcon className="size-4" />,
       exact: true
@@ -209,6 +224,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
       key: 'assistant',
       to: '/workspaces/$workspaceSlug/assistant',
       label: m.nav_assistant(),
+      notFor: hiringMembers,
       group: m.nav_workspace_group(),
       icon: <SparklesIcon className="size-4" />
     },
@@ -219,6 +235,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
       key: 'members',
       to: '/workspaces/$workspaceSlug/members',
       label: m.nav_team(),
+      notFor: hiringMembers,
       group: m.nav_group_company(),
       icon: <UsersIcon className="size-4" />,
       hiddenWhen: { organization: ['update'] }

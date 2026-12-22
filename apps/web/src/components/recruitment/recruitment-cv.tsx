@@ -31,16 +31,16 @@ export function RecruitmentCv({
         setMessage(ar ? 'اختر ملف PDF حتى ٢ ميجابايت' : 'Select a PDF up to 2 MB')
         return
       }
-      const result = await manageCv({
-        data: {
-          action,
-          applicationId,
-          workspaceSlug,
-          cv: file ? await readCv(file) : ''
-        }
+      const scope = { applicationId, workspaceSlug }
+      let result = await manageCv({
+        data: { ...scope, action, cv: file ? await readCv(file) : '' }
       })
       setStatus({ bytes: result.bytes, ready: result.ready })
-      if (action === 'download' && result.cv) {
+      // One click opens an attached CV: asking for it also fetches the file.
+      if (action === 'status' && result.bytes > 0) {
+        result = await manageCv({ data: { ...scope, action: 'download', cv: '' } })
+      }
+      if (result.cv) {
         const link = document.createElement('a')
         const url = URL.createObjectURL(
           new Blob([Uint8Array.from(atob(result.cv), (c) => c.charCodeAt(0))], {

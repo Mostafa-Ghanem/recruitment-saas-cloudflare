@@ -240,17 +240,9 @@ test('the workspace shell follows the role, the URL and the display preferences'
         'api-tokens',
         'webhooks'
       ],
-      recruiter: [
-        'my-day',
-        'jobs',
-        'candidates',
-        'pipeline',
-        'overview',
-        'assistant',
-        'members'
-      ],
-      interviewer: ['my-day', 'overview', 'assistant', 'members'],
-      manager: ['my-day', 'overview', 'assistant', 'members'],
+      recruiter: ['my-day', 'jobs', 'candidates', 'pipeline'],
+      interviewer: ['my-day'],
+      manager: ['my-day'],
       none: ['overview', 'assistant', 'members']
     }
     for (const [role, keys] of Object.entries(expected)) {
