@@ -8,12 +8,15 @@ export async function loadHiringActivitiesHandler(
 ): Promise<Array<HiringActivity>> {
   const { db, workspaceId } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const result = await db
-    .prepare(`SELECT id,kind,details,scheduled_at AS scheduledAt,
-      score,offer_status AS offerStatus,created_at AS createdAt
-      FROM recruitment_hiring_activities
-      WHERE workspace_id=? AND application_id=?
-      ORDER BY created_at DESC,rowid DESC LIMIT 100`)
-    .bind(workspaceId, input.applicationId)
+    .prepare(`SELECT h.id,h.kind,h.details,h.scheduled_at AS scheduledAt,
+      h.score,h.offer_status AS offerStatus,t.attended,h.scheduled_at>? AS upcoming,
+      h.created_at AS createdAt
+      FROM recruitment_hiring_activities h
+      LEFT JOIN recruitment_interview_attendance t
+        ON t.activity_id=h.id AND t.workspace_id=h.workspace_id
+      WHERE h.workspace_id=? AND h.application_id=?
+      ORDER BY h.created_at DESC,h.rowid DESC LIMIT 100`)
+    .bind(new Date().toISOString(), workspaceId, input.applicationId)
     .all<HiringActivity>()
   return result.results
 }

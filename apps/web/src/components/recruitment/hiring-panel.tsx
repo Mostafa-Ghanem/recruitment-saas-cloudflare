@@ -1,4 +1,5 @@
 import { ShareOffer, InterviewInvite } from './offer-sharing'
+import { InterviewAttendance } from './interview-attendance'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -295,6 +296,7 @@ export function HiringPanel({
                   applicationId={applicationId}
                   email={email}
                   canShare={stage === 'offer'}
+                  onAttendance={() => void refresh()}
                 />
               </>
             )}
@@ -312,12 +314,14 @@ function ActivityList({
   workspaceSlug,
   applicationId,
   email,
-  canShare
+  canShare,
+  onAttendance
 }: {
   workspaceSlug: string
   applicationId: string
   email: string
   canShare: boolean
+  onAttendance: () => void
   activities: Array<HiringActivity>
   labels: Record<Kind | (typeof statuses)[number], string>
   ar: boolean
@@ -375,6 +379,16 @@ function ActivityList({
                 scheduledAt={item.scheduledAt}
                 createdAt={item.createdAt}
                 email={email}
+              />
+            )}
+            {item.scheduledAt && (
+              <InterviewAttendance
+                key={`${item.id}-${item.attended}`}
+                workspaceSlug={workspaceSlug}
+                applicationId={applicationId}
+                interview={item}
+                ar={ar}
+                onSaved={onAttendance}
               />
             )}
             {latestOffer?.id === item.id &&

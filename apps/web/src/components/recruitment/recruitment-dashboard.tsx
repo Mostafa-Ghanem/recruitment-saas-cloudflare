@@ -1,7 +1,7 @@
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { PendingHires } from './pending-hires'
 import { RecruitmentCv } from './recruitment-cv'
-import { RecruitmentSources } from './recruitment-sources'
+import { RecruitmentReport } from './recruitment-report'
 import { Requisitions } from './requisitions'
 import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
 import { HiringPanel } from './hiring-panel'
@@ -1452,7 +1452,12 @@ export function RecruitmentDashboard({
           />
         )}
         {jobsTab && !jobId && !today && !approvalsRequested && (
-          <RecruitmentSources workspaceSlug={workspaceSlug} ar={lang === 'ar'} />
+          <RecruitmentReport
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            admin={data.viewer.role !== 'member'}
+            ar={lang === 'ar'}
+          />
         )}
         <CandidateProfile
           workspaceSlug={workspaceSlug}

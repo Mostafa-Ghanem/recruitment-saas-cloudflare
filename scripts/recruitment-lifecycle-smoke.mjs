@@ -16,6 +16,7 @@ for (const folder of [
   '20261102202000_recruitment_application_uniqueness',
   '20261102213000_recruitment_public_intake',
   '20261212180000_recruitment_hiring_activities',
+  '20261222400000_recruitment_interview_attendance',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
   '20261222110000_recruitment_stage_actions',

@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { ReportFilters } from './recruitment-report'
 
 export type RecruitmentSource = {
   source: string
@@ -10,14 +11,12 @@ export type RecruitmentSource = {
   rejected: number
 }
 
-const SourceInput = Schema.Struct({
-  workspaceSlug: Schema.NonEmptyString,
-  page: Schema.Number
-})
+const SourceInput = Schema.Struct({ ...ReportFilters.fields, page: Schema.Number })
+export type SourceInput = typeof SourceInput.Type
 
 export const loadRecruitmentSources = createServerFn({ method: 'GET' })
   .validator(Schema.decodeUnknownSync(SourceInput))
   .handler(async ({ data }) => {
     const { readRecruitmentSources } = await import('./recruitment-sources.effects')
-    return readRecruitmentSources(data.workspaceSlug, data.page)
+    return readRecruitmentSources(data)
   })

@@ -24,6 +24,10 @@ export type HiringActivity = {
   scheduledAt: string | null
   score: number | null
   offerStatus: string | null
+  /** Interviews only: 1 came, 0 did not, null not recorded. */
+  attended: 0 | 1 | null
+  /** 1 while the interview time is still ahead. */
+  upcoming: 0 | 1 | null
   createdAt: string
 }
 

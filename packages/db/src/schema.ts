@@ -1648,6 +1648,20 @@ export const recruitmentHiringActivities = sqliteTable(
   ]
 )
 
+/** Whether the candidate came. An interview without a row is "not recorded". */
+export const recruitmentInterviewAttendance = sqliteTable(
+  'recruitment_interview_attendance',
+  {
+    activityId: text('activity_id')
+      .primaryKey()
+      .references(() => recruitmentHiringActivities.id, { onDelete: 'cascade' }),
+    workspaceId: workspaceRef(),
+    attended: integer('attended', { mode: 'boolean' }).notNull(),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    recordedAt: text('recorded_at').notNull()
+  }
+)
+
 /** The next action owed on an application. One open task each; history stays. */
 export const recruitmentFollowUps = sqliteTable(
   'recruitment_follow_ups',

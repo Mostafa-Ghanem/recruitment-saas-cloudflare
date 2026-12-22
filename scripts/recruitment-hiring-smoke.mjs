@@ -14,7 +14,8 @@ for (const folder of [
   '20261102173000_recruitment_mvp',
   '20261102202000_recruitment_application_uniqueness',
   '20261102213000_recruitment_public_intake',
-  '20261212180000_recruitment_hiring_activities'
+  '20261212180000_recruitment_hiring_activities',
+  '20261222400000_recruitment_interview_attendance'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
