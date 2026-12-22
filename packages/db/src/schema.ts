@@ -2100,3 +2100,71 @@ export const hrOnboardingTasks = sqliteTable(
     )
   ]
 )
+
+export const recruitmentTalentPool = sqliteTable(
+  'recruitment_talent_pool',
+  {
+    workspaceId: workspaceRef(),
+    candidateId: text('candidate_id').notNull(),
+    addedByUserId: text('added_by_user_id').notNull(),
+    addedAt: text('added_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.candidateId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.candidateId],
+      foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/** An intention to invite; nothing is sent while no email provider is set. */
+export const recruitmentJobInvitations = sqliteTable(
+  'recruitment_job_invitations',
+  {
+    workspaceId: workspaceRef(),
+    jobId: text('job_id').notNull(),
+    candidateId: text('candidate_id').notNull(),
+    invitedByUserId: text('invited_by_user_id').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.jobId, table.candidateId] }),
+    index('recruitment_job_invitations_candidate_idx').on(
+      table.workspaceId,
+      table.candidateId
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.candidateId],
+      foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
+    }).onDelete('cascade')
+  ]
+)
+
+export const recruitmentSavedFilters = sqliteTable(
+  'recruitment_saved_filters',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceRef(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    list: text('list', { enum: ['applications', 'pool'] }).notNull(),
+    search: text('search').notNull().default(''),
+    stage: text('stage').notNull().default(''),
+    jobId: text('job_id').notNull().default(''),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    uniqueIndex('recruitment_saved_filters_owner_name_uidx').on(
+      table.workspaceId,
+      table.userId,
+      table.name
+    )
+  ]
+)

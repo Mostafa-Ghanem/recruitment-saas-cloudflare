@@ -4,6 +4,7 @@ import { RecruitmentCv } from './recruitment-cv'
 import { RecruitmentReport } from './recruitment-report'
 import { Requisitions } from './requisitions'
 import { CandidateImport } from './candidate-import'
+import { TalentPool } from './talent-pool'
 import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
 import { HiringPanel } from './hiring-panel'
 import { FollowUpLine } from './follow-up-line'
@@ -898,11 +899,18 @@ export function RecruitmentDashboard({
           </div>
         )}
         {!jobsTab && view === 'list' && !today && !approvalsRequested && (
-          <CandidateImport
-            workspaceSlug={workspaceSlug}
-            actorId={actorId}
-            ar={lang === 'ar'}
-          />
+          <>
+            <CandidateImport
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={lang === 'ar'}
+            />
+            <TalentPool
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={lang === 'ar'}
+            />
+          </>
         )}
         {!approvalsRequested && (
           <div
