@@ -159,6 +159,10 @@ test('interviews keep their instant across zones, one interviewer per slot, and 
     await dialog.getByRole('button', { name: 'Save and move' }).click()
     await expect(dialog).toBeHidden()
     await expect(sheet.locator('[data-interview]')).toContainText('Karim Colleague')
+    // WCAG 2.2 2.5.8: the calendar file link is a 24px target.
+    const calendarFile = sheet.locator('a[download="interview.ics"]')
+    const box = await calendarFile.boundingBox()
+    expect(box?.height).toBeGreaterThanOrEqual(24)
     expect(await stored('noor')).toEqual([
       {
         starts_at: '2027-04-29T12:00:00.000Z',

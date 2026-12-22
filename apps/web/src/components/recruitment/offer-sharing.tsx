@@ -57,10 +57,12 @@ export function InterviewInvite({
   )
   return (
     <div className="flex flex-wrap gap-3 text-primary-ink underline">
-      <a href={href} download="interview.ics">
+      <a className="py-0.5" href={href} download="interview.ics">
         {t.download}
       </a>
-      <a href={draft}>{t.draft}</a>
+      <a className="py-0.5" href={draft}>
+        {t.draft}
+      </a>
     </div>
   )
 }
