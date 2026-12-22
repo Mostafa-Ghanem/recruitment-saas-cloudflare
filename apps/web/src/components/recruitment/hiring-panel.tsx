@@ -1,10 +1,8 @@
-import { ShareOffer } from './offer-sharing'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import {
   addHiringActivity,
@@ -17,8 +15,9 @@ import { EvaluationFields } from './evaluation-fields'
 import { criteriaLine, readEvaluation } from './evaluation-form'
 import { InterviewSection } from './interview-section'
 import { interviewWords } from './interview-words'
+import { OfferSection } from './offer-section'
 
-const kinds = ['note', 'feedback', 'offer', 'handoff'] as const
+const kinds = ['note', 'feedback', 'handoff'] as const
 const statuses = ['draft', 'sent', 'accepted', 'declined'] as const
 type Kind = (typeof kinds)[number]
 type Props = {
@@ -112,7 +111,6 @@ export function HiringPanel({
       setMessage('empty')
       return
     }
-    const offerStatus = statuses.find((status) => status === fields.get('offerStatus'))
     setBusy(true)
     setMessage(null)
     // oxlint-disable-next-line effect/noTryCatch -- preserve the form and hide server diagnostics
@@ -123,8 +121,7 @@ export function HiringPanel({
           kind,
           ...(kind === 'feedback'
             ? readEvaluation(fields, criteria)
-            : { score: 0, criteria: [], details }),
-          offerStatus: offerStatus ?? ''
+            : { score: 0, criteria: [], details })
         }
       })
     } catch {
@@ -190,6 +187,13 @@ export function HiringPanel({
               email={email}
               ar={ar}
             />
+            <OfferSection
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              applicationId={applicationId}
+              email={email}
+              ar={ar}
+            />
             {activities && (
               <>
                 <form onSubmit={(event) => void save(event)}>
@@ -221,21 +225,6 @@ export function HiringPanel({
                       <p role="alert">
                         {ar ? 'تعذر تحميل المعايير.' : 'Could not load the criteria.'}
                       </p>
-                    )}
-                    {kind === 'offer' && (
-                      <RadioGroup
-                        name="offerStatus"
-                        defaultValue="draft"
-                        className="flex flex-wrap gap-3"
-                        aria-label={ar ? 'حالة العرض' : 'Offer status'}
-                      >
-                        {statuses.map((status) => (
-                          <Label key={status}>
-                            <RadioGroupItem value={status} />
-                            {labels[status]}
-                          </Label>
-                        ))}
-                      </RadioGroup>
                     )}
                     {kind === 'handoff' ? (
                       <p className="text-muted-foreground">{handoffGuidance()}</p>
@@ -286,15 +275,7 @@ export function HiringPanel({
                     )}
                   </fieldset>
                 </form>
-                <ActivityList
-                  activities={activities}
-                  labels={labels}
-                  ar={ar}
-                  workspaceSlug={workspaceSlug}
-                  applicationId={applicationId}
-                  email={email}
-                  canShare={stage === 'offer'}
-                />
+                <ActivityList activities={activities} labels={labels} ar={ar} />
               </>
             )}
           </div>
@@ -307,21 +288,12 @@ export function HiringPanel({
 function ActivityList({
   activities,
   labels,
-  ar,
-  workspaceSlug,
-  applicationId,
-  email,
-  canShare
+  ar
 }: {
-  workspaceSlug: string
-  applicationId: string
-  email: string
-  canShare: boolean
   activities: Array<HiringActivity>
   labels: Record<HiringActivity['kind'] | (typeof statuses)[number], string>
   ar: boolean
 }) {
-  const latestOffer = activities.find((item) => item.kind === 'offer')
   // Rendered only after the panel opens on the client, so the zone is known.
   const timeZone = viewerTimeZone()
   const dates = {
@@ -375,23 +347,6 @@ function ActivityList({
                 {item.details}
               </p>
             )}
-            {latestOffer?.id === item.id &&
-              (status === 'draft' || status === 'sent') &&
-              (canShare ? (
-                <ShareOffer
-                  workspaceSlug={workspaceSlug}
-                  applicationId={applicationId}
-                  activityId={item.id}
-                  ar={ar}
-                  email={email}
-                />
-              ) : (
-                <p>
-                  {ar
-                    ? 'أولًا انقل الطلب إلى مرحلة العرض لمشاركة رابط الرد.'
-                    : 'Move to Offer to share a response link.'}
-                </p>
-              ))}
           </li>
         )
       })}

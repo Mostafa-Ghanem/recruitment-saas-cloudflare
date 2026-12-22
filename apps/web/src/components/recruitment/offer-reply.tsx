@@ -5,6 +5,8 @@ import {
   previewOfferLink,
   type OfferPreview
 } from '@/lib/server/offer-links'
+import { OfferDetails } from './offer-details'
+import { offerWords } from './offer-words'
 
 type Decision = 'accepted' | 'declined'
 
@@ -71,6 +73,7 @@ function Reply({
     return null
   }
 
+  const words = offerWords[ar ? 'ar' : 'en']
   const accept = ar ? 'قبول العرض' : 'Accept offer'
   const decline = ar ? 'رفض العرض' : 'Decline offer'
   const accepted = ar ? 'تم تسجيل قبولك للعرض.' : 'Your acceptance was recorded.'
@@ -106,7 +109,9 @@ function Reply({
             : 'Could not confirm the result. Contact the employer.'}
         </p>
       )}
-      {done && <p>{choice === 'accepted' ? accepted : declined}</p>}
+      {done && (
+        <p>{choice === 'accepted' ? `${accepted} ${words.notContract}` : declined}</p>
+      )}
       {!done && !error && offer === undefined && (
         <p>{ar ? 'جارٍ التحقق…' : 'Checking…'}</p>
       )}
@@ -115,9 +120,20 @@ function Reply({
           <strong dir="auto">
             {offer.company} · {offer.job}
           </strong>
-          <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
-            {offer.details}
-          </p>
+          <OfferDetails offer={offer} ar={ar} t={words} />
+          {offer.conditions.length > 0 && (
+            <div className="grid gap-1">
+              <h3 className="font-medium">{words.conditions}</h3>
+              <ul className="list-disc ps-5">
+                {offer.conditions.map((label) => (
+                  <li key={label}>
+                    <bdi className="wrap-anywhere">{label}</bdi>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">{words.notContract}</p>
           <p>
             {ar ? 'صالح حتى ' : 'Expires '}
             {new Date(offer.expiresAt).toLocaleString(ar ? 'ar' : 'en')}
@@ -149,8 +165,8 @@ function Reply({
       {!done && !error && offer === null && (
         <p>
           {ar
-            ? 'الرابط غير صالح أو سبق استخدامه.'
-            : 'This link is invalid, expired or already used.'}
+            ? 'هذا الرابط لم يعد صالحًا. تواصل مع الشركة إذا كنت تنتظر عرضًا.'
+            : 'This link no longer works. Contact the company if you expect an offer.'}
         </p>
       )}
     </section>

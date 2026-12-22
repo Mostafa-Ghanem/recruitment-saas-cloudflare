@@ -85,7 +85,6 @@ function write(kind, values = {}) {
     ...scope,
     details: 'Example',
     score: 0,
-    offerStatus: '',
     criteria: [],
     kind,
     ...values
@@ -94,7 +93,6 @@ function write(kind, values = {}) {
 
 await assert.rejects(write('note', { workspaceSlug: 'b' }), /unavailable/)
 await assert.rejects(write('note', { details: ' ' }), /details/)
-await assert.rejects(write('offer', { offerStatus: 'bad' }), /status/)
 await assert.rejects(write('feedback', { score: 0 }), /score/)
 await assert.rejects(write('feedback', { score: 2.5 }), /score/)
 await assert.rejects(write('feedback', { score: 6 }), /score/)
@@ -103,7 +101,6 @@ assert.deepEqual(await read(), [])
 
 await write('note')
 await write('feedback', { score: 5 })
-await write('offer', { offerStatus: 'accepted' })
 db.exec("UPDATE recruitment_applications SET stage='hired' WHERE id='app'")
 await write('handoff', { details: '' })
 await assert.rejects(write('handoff'), /already recorded/)
@@ -111,10 +108,9 @@ assert.deepEqual(await read('b'), [])
 const rows = await read()
 assert.deepEqual(
   rows.map((row) => row.kind),
-  ['handoff', 'offer', 'feedback', 'note']
+  ['handoff', 'feedback', 'note']
 )
-assert.equal(rows[1].offerStatus, 'accepted')
-assert.equal(rows[2].score, 5)
+assert.equal(rows[1].score, 5)
 db.exec("DELETE FROM recruitment_applications WHERE id='app'")
 assert.deepEqual(await read(), [])
 db.close()

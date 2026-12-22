@@ -30,7 +30,8 @@ for (const folder of [
   '20261212200000_recruitment_access',
   '20261222110000_recruitment_stage_actions',
   '20261222200000_recruitment_follow_ups',
-  '20261222500000_recruitment_interviews'
+  '20261222500000_recruitment_interviews',
+  '20261222510000_recruitment_offers'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -58,7 +59,16 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (['./interviews', './interview-plan', './evaluations'].includes(specifier)) {
+    if (
+      [
+        './interviews',
+        './interview-plan',
+        './evaluations',
+        './offers',
+        './offer-terms',
+        './onboarding'
+      ].includes(specifier)
+    ) {
       return { shortCircuit: true, url: 'data:text/javascript,export {}' }
     }
     if (specifier === './public-careers-cache') {
@@ -77,7 +87,8 @@ const hooks = registerHooks({
         './recruitment-today-window',
         './interview-booking',
         './zoned-day-boundary',
-        '../recruitment-phone'
+        '../recruitment-phone',
+        './offer-record'
       ].includes(specifier)
     ) {
       return next(`${specifier}.ts`, context)
@@ -214,6 +225,16 @@ const plan = {
   details: 'Room 2',
   interviewerIds: []
 }
+const offerTerms = {
+  currency: 'SAR',
+  basic: 1_000_050,
+  housing: 250_000,
+  transport: 0,
+  other: 0,
+  startOn: '2027-02-01',
+  terms: 'Demo terms',
+  conditions: ['Medical check']
+}
 const interviewAction = { kind: 'interview', plan }
 // The server asks for the stage's own action, whichever screen sent the move.
 for (const [stage, action, message] of [
@@ -248,7 +269,9 @@ for (const [stage, action, message] of [
   ['interview', { kind: 'postpone', dueOn: '', lang: 'en' }, /date/],
   ['interview', { kind: 'postpone', dueOn: '2027-02-30', lang: 'en' }, /date/],
   ['interview', { kind: 'postpone', dueOn: '2020-01-01', lang: 'en' }, /date/],
-  ['offer', { kind: 'offer', details: ' ' }, /terms/]
+  ['offer', { kind: 'offer', offer: { ...offerTerms, basic: 0 } }, /basic salary/],
+  ['offer', { kind: 'offer', offer: { ...offerTerms, housing: 0.5 } }, /exact/],
+  ['offer', { kind: 'offer', offer: { ...offerTerms, startOn: '2027-02-30' } }, /date/]
 ]) {
   // oxlint-disable-next-line no-await-in-loop -- One database; each refusal is checked alone.
   await assert.rejects(move(target, stage, 'screening', { action }), message)

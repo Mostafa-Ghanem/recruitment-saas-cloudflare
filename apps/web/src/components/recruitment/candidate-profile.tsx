@@ -44,6 +44,7 @@ import { criteriaLine } from './evaluation-form'
 import { FollowUpPanel } from './follow-up-panel'
 import { ApplicationSteps } from './application-steps'
 import { InterviewSection } from './interview-section'
+import { OfferSection } from './offer-section'
 import { interviewWords } from './interview-words'
 import { RecruitmentCv } from './recruitment-cv'
 import { StageEventNote } from './stage-event-note'
@@ -103,7 +104,7 @@ const copy = {
     scheduled: 'الموعد',
     feedback: 'التقييمات',
     yours: 'تقييمك',
-    offers: 'العروض',
+    offers: 'سجل العروض',
     notes: 'الملاحظات',
     handoff: 'الإحالة للموارد البشرية',
     cv: 'السيرة الذاتية',
@@ -113,11 +114,7 @@ const copy = {
     startDate: 'تاريخ المباشرة',
     department: 'القسم',
     onboarding: 'التهيئة',
-    documents: 'المستندات',
-    access: 'الصلاحيات',
-    orientation: 'التعريف',
-    done: 'مكتمل',
-    pending: 'معلق',
+    tasksDone: (done: string, all: string) => `${done} من ${all} مهام مكتملة`,
     next: 'الإجراء التالي',
     moveTo: (stage: string) => `انقل إلى «${stage}»`,
     otherStage: 'مرحلة أخرى',
@@ -195,7 +192,7 @@ const copy = {
     scheduled: 'Scheduled for',
     feedback: 'Feedback',
     yours: 'Your feedback',
-    offers: 'Offers',
+    offers: 'Offer history',
     notes: 'Notes',
     handoff: 'HR handoff',
     cv: 'CV',
@@ -205,11 +202,7 @@ const copy = {
     startDate: 'Start date',
     department: 'Department',
     onboarding: 'Onboarding',
-    documents: 'Documents',
-    access: 'Access',
-    orientation: 'Orientation',
-    done: 'Done',
-    pending: 'Pending',
+    tasksDone: (done: string, all: string) => `${done} of ${all} tasks done`,
     next: 'Next step',
     moveTo: (stage: string) => `Move to ${stage}`,
     otherStage: 'Other stage',
@@ -1078,6 +1071,15 @@ function ApplicationSection({
           ar={ar}
         />
       )}
+      {recruiter && (
+        <OfferSection
+          workspaceSlug={workspaceSlug}
+          actorId={actorId}
+          applicationId={application.id}
+          email={email ?? ''}
+          ar={ar}
+        />
+      )}
       {groups.map(([key, items]) =>
         items.length === 0 ? null : (
           <div key={key} className="grid gap-2">
@@ -1169,12 +1171,11 @@ function ApplicationSection({
               </>
             )}
             <dt className="text-muted-foreground">{t.onboarding}</dt>
-            <dd className="flex flex-wrap gap-1.5">
-              {(['documents', 'access', 'orientation'] as const).map((task) => (
-                <Badge key={task} variant={employee[task] ? 'ok' : 'warn'}>
-                  {t[task]}: {employee[task] ? t.done : t.pending}
-                </Badge>
-              ))}
+            <dd>
+              {t.tasksDone(
+                numbers[ar ? 'ar' : 'en'].format(employee.tasksDone),
+                numbers[ar ? 'ar' : 'en'].format(employee.tasks)
+              )}
             </dd>
           </dl>
         </div>

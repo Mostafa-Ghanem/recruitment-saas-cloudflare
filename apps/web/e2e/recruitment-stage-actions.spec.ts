@@ -177,7 +177,7 @@ test('every way to move an application records the target stage action once, or 
       await page.keyboard.press('Enter')
       await expect(page.getByRole('menu')).toBeVisible()
       await page.getByRole('menuitem', { name: 'Offer' }).press('Enter')
-      await expect(dialog.getByLabel('Offer terms')).toBeFocused()
+      await expect(dialog.getByLabel('Basic salary')).toBeFocused()
     }
     await offerOmar()
     await page.keyboard.press('Escape')
@@ -188,7 +188,7 @@ test('every way to move an application records the target stage action once, or 
       activities: []
     })
     await offerOmar()
-    await page.keyboard.type('Synthetic terms')
+    await page.keyboard.type('12000.50')
     await page.route('**/_serverFn/**', (route) =>
       route.request().method() === 'POST' &&
       route.request().postData()?.includes(`${a}-omar`)
@@ -197,7 +197,7 @@ test('every way to move an application records the target stage action once, or 
     )
     await save.press('Enter')
     await expect(dialog.getByRole('alert')).toContainText('was not moved')
-    await expect(dialog.getByLabel('Offer terms')).toHaveValue('Synthetic terms')
+    await expect(dialog.getByLabel('Basic salary')).toHaveValue('12000.50')
     expect(await stageOf('omar')).toBe('interview')
     await page.unroute('**/_serverFn/**')
     await save.press('Enter')
@@ -209,7 +209,7 @@ test('every way to move an application records the target stage action once, or 
       activities: [
         {
           kind: 'offer',
-          details: 'Synthetic terms',
+          details: 'الإصدار 1 / Version 1 · 12000.50 EGP',
           scheduled_at: null,
           offer_status: 'draft'
         }

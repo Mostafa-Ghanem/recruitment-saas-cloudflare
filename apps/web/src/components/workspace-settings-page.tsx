@@ -13,6 +13,7 @@ import {
   WorkspaceExportPanel,
   type RequestWorkspaceExport
 } from '@/components/workspace-export-panel'
+import { OfferTemplates } from '@/components/recruitment/offer-templates'
 import { SettingsRecruitment } from '@/components/settings/settings-recruitment'
 import { SettingsRoles } from '@/components/settings/settings-roles'
 import { SettingsTeam } from '@/components/settings/settings-team'
@@ -133,11 +134,14 @@ export function WorkspaceSettingsPage({
                   value: 'recruitment',
                   label: ar ? 'التوظيف' : 'Recruitment',
                   content: (
-                    <SettingsRecruitment
-                      workspaceSlug={workspaceSlug}
-                      segment={recruitment}
-                      ar={ar}
-                    />
+                    <div className="grid min-w-0 gap-6">
+                      <SettingsRecruitment
+                        workspaceSlug={workspaceSlug}
+                        segment={recruitment}
+                        ar={ar}
+                      />
+                      <OfferTemplates workspaceSlug={workspaceSlug} ar={ar} />
+                    </div>
                   )
                 }
               ]),

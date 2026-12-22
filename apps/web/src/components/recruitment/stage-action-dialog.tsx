@@ -19,6 +19,9 @@ import { InterviewFields } from './interview-fields'
 import { readInterviewPlan } from './interview-plan'
 import { calendarDay } from './interview-time'
 import { interviewWords } from './interview-words'
+import { OfferFields } from './offer-fields'
+import { readOffer } from './offer-form'
+import { offerWords } from './offer-words'
 import {
   stageActionWords,
   type AskingStage,
@@ -26,6 +29,7 @@ import {
   type StageRequest
 } from './stage-action-words'
 import { useInterviewOptions } from './use-interviews'
+import { useOfferTemplates } from './use-offers'
 
 /** `busy`: the interview's time is taken. Only `closed` ends the dialog. */
 export type StageSaveOutcome = 'closed' | 'busy' | 'failed'
@@ -97,7 +101,7 @@ function text(fields: FormData, key: string) {
   return value instanceof File ? '' : (value ?? '').trim()
 }
 
-/** The action the form describes, or null when the time cannot be read. */
+/** The action the form describes, or null when a time or an amount cannot be read. */
 function readAction(
   stage: AskingStage,
   fields: FormData,
@@ -117,7 +121,8 @@ function readAction(
     return { kind: 'postpone', dueOn, lang }
   }
   if (stage === 'offer') {
-    return { kind: 'offer', details }
+    const offer = readOffer(fields)
+    return offer && { kind: 'offer', offer }
   }
   const plan = readInterviewPlan(fields)
   return plan && { kind: 'interview', plan }
@@ -153,7 +158,7 @@ function StageForm({
       ar ? 'ar' : 'en'
     )
     if (action === null) {
-      setError(t.invalidTime)
+      setError(stage === 'offer' ? offerWords[ar ? 'ar' : 'en'].invalid : t.invalidTime)
       return
     }
     submitted.current = true
@@ -353,17 +358,20 @@ function TimedFields({
         />
       )}
       {!later && stage === 'offer' && (
-        <Label className="grid gap-1.5">
-          <span>{t.offer.details}</span>
-          <Textarea
-            name="stage-details"
-            dir="auto"
-            maxLength={2000}
-            required
-            data-autofocus=""
-          />
-        </Label>
+        <NewOfferFields workspaceSlug={workspaceSlug} ar={ar} />
       )}
+    </>
+  )
+}
+
+/** The offer fields. Templates join when they load, and are never required. */
+function NewOfferFields({ workspaceSlug, ar }: { workspaceSlug: string; ar: boolean }) {
+  const t = offerWords[ar ? 'ar' : 'en']
+  const templates = useOfferTemplates(workspaceSlug)
+  return (
+    <>
+      <OfferFields ar={ar} t={t} templates={templates.data} />
+      <p className="text-sm text-muted-foreground">{t.waitingAdmin}</p>
     </>
   )
 }

@@ -55,6 +55,8 @@ export function useStageMove<Item>({
           void client.invalidateQueries({ queryKey: ['follow-up'] })
           void client.invalidateQueries({ queryKey: ['recruitment-today'] })
           void client.invalidateQueries({ queryKey: ['interviews'] })
+          void client.invalidateQueries({ queryKey: ['offers'] })
+          void client.invalidateQueries({ queryKey: ['pending-offers'] })
         }
         return outcome === 'busy' || outcome === 'failed' ? outcome : 'closed'
       }}

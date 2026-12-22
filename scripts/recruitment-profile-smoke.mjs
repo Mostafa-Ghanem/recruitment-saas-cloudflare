@@ -40,7 +40,8 @@ for (const folder of [
   '20261212190000_recruitment_employees',
   '20261212200000_recruitment_access',
   '20261222110000_recruitment_stage_actions',
-  '20261222500000_recruitment_interviews'
+  '20261222500000_recruitment_interviews',
+  '20261222510000_recruitment_offers'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -68,7 +69,16 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (['./interviews', './interview-plan', './evaluations'].includes(specifier)) {
+    if (
+      [
+        './interviews',
+        './interview-plan',
+        './evaluations',
+        './offers',
+        './offer-terms',
+        './onboarding'
+      ].includes(specifier)
+    ) {
       return { shortCircuit: true, url: 'data:text/javascript,export {}' }
     }
     if (specifier === './public-careers-cache') {
@@ -87,7 +97,8 @@ const hooks = registerHooks({
         './recruitment-today-window',
         './interview-booking',
         './zoned-day-boundary',
-        '../recruitment-phone'
+        '../recruitment-phone',
+        './offer-record'
       ].includes(specifier)
     ) {
       return next(`${specifier}.ts`, context)
@@ -386,9 +397,8 @@ assert.deepEqual(owner.employee, {
   department: 'Ops',
   startDate: '2027-01-03',
   createdAt: '2026-03-07',
-  documents: false,
-  access: false,
-  orientation: false
+  tasksDone: 0,
+  tasks: 0
 })
 // The same person through their other application yields the same profile.
 assert.deepEqual(await profile('app2'), owner)

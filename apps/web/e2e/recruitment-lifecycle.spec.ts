@@ -21,10 +21,10 @@ const copy = {
     candidates: 'Candidates',
     activity: 'Hiring activity',
     history: 'Add to application history',
-    offer: 'Offer',
     handoff: 'HR handoff',
     details: 'Details',
     save: 'Save',
+    approveOffer: 'Approve offer',
     link: 'Create private response link',
     linkField: 'Offer link',
     reviewHires: 'Review hires',
@@ -44,10 +44,10 @@ const copy = {
     candidates: 'المرشحون',
     activity: 'متابعة طلب التوظيف',
     history: 'إضافة إلى سجل الطلب',
-    offer: 'عرض وظيفي',
     handoff: 'إحالة للموارد البشرية',
     details: 'التفاصيل',
     save: 'حفظ',
+    approveOffer: 'اعتماد العرض',
     link: 'إنشاء رابط خاص للرد',
     linkField: 'رابط العرض',
     reviewHires: 'مراجعة التعيينات',
@@ -104,9 +104,7 @@ for (const variant of variants) {
         await action.locator('input[name=stage-time]').fill('2027-01-02T10:00')
       }
       if (stage === 'offer') {
-        await action
-          .locator('textarea[name=stage-details]')
-          .fill('Synthetic offer terms')
+        await action.locator('input[name=offer-basic]').fill('12000')
       }
       if (stage === 'hired') {
         // The referral is made on its own below.
@@ -199,9 +197,10 @@ for (const variant of variants) {
         await moveTo(stage)
       }
 
-      // 4. The offer saved with the move gets one private response link.
+      // 4. The offer saved with the move is approved, then gets one private link.
       await application.getByRole('button', { name: t.activity }).click()
       const history = application.getByRole('group', { name: t.history })
+      await application.getByRole('button', { name: t.approveOffer }).click()
       await application.getByRole('button', { name: t.link }).click()
       const link = await application.getByLabel(t.linkField).inputValue()
       expect(link).toContain(`/careers/${a}#offer=`)
@@ -211,7 +210,7 @@ for (const variant of variants) {
       await reply.goto(link)
       await reply.getByRole('button', { name: 'Accept offer', exact: true }).click()
       await reply.getByRole('button', { name: /Confirm .*Accept offer/ }).click()
-      await expect(reply.getByText('Your acceptance was recorded.')).toBeVisible()
+      await expect(reply.getByText(/Your acceptance was recorded\./)).toBeVisible()
       const replay = await applicantBrowser.newPage()
       await replay.goto(link)
       await expect(replay.getByText('Checking…')).toHaveCount(0)
@@ -252,7 +251,8 @@ for (const variant of variants) {
         await count('SELECT count(*) n FROM hr_employees WHERE workspace_id=?')
       ).toBe(1)
       await page.getByRole('button', { name: t.employees, exact: true }).click()
-      await expect(page.getByText('2027-01-03')).toBeVisible()
+      // The start date also dates the three first onboarding tasks.
+      await expect(page.getByText('2027-01-03').first()).toBeVisible()
 
       // 8. Another company's owner cannot open this company's records.
       const rivalPage = rival.pages()[0]

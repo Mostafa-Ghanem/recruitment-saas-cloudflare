@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 import { InterviewPlan } from './interview-plan'
+import { OfferTerms } from './offer-terms'
 
 /**
  * Recruitment ATS first slice. Client-safe functions: business logic and
@@ -145,7 +146,8 @@ const StageActionInput = Schema.Union([
     kind: Schema.Literal('interview'),
     plan: InterviewPlan
   }),
-  Schema.Struct({ kind: Schema.Literal('offer'), details: Schema.String }),
+  /** Writes the next offer version; it still needs an administrator's approval. */
+  Schema.Struct({ kind: Schema.Literal('offer'), offer: OfferTerms }),
   /** Interview or offer details come later, by this calendar day. */
   Schema.Struct({
     kind: Schema.Literal('postpone'),

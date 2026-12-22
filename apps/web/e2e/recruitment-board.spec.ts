@@ -133,10 +133,10 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
     await page.getByRole('menuitem', { name: 'Offer' }).press('Enter')
-    // The offer stage records its terms with the move (3C).
-    const terms = page.getByRole('alertdialog').getByLabel('Offer terms')
-    await expect(terms).toBeFocused()
-    await page.keyboard.type('Synthetic terms')
+    // The offer stage records its pay with the move (6B).
+    const basic = page.getByRole('alertdialog').getByLabel('Basic salary')
+    await expect(basic).toBeFocused()
+    await page.keyboard.type('12000')
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Save and move' })

@@ -64,9 +64,8 @@ export const stageActionWords = {
     },
     offer: {
       title: (job: string) => `نقل إلى العرض · ${job}`,
-      hint: 'سجّل شروط العرض كمسودة، أو أجّلها إلى تاريخ متابعة. لن تُرسل أي رسالة.',
-      now: 'تسجيل الشروط الآن',
-      details: 'شروط العرض'
+      hint: 'سجّل الراتب والشروط، أو أجّلها إلى تاريخ متابعة. لن تُرسل أي رسالة.',
+      now: 'تسجيل الشروط الآن'
     },
     hired: {
       title: (job: string) => `تسجيل التعيين · ${job}`,
@@ -100,9 +99,8 @@ export const stageActionWords = {
     },
     offer: {
       title: (job: string) => `Move to Offer · ${job}`,
-      hint: 'Record the offer terms as a draft, or postpone them to a follow-up date. No message is sent.',
-      now: 'Record terms now',
-      details: 'Offer terms'
+      hint: 'Record the pay and terms, or postpone them to a follow-up date. No message is sent.',
+      now: 'Record terms now'
     },
     hired: {
       title: (job: string) => `Record the hire · ${job}`,

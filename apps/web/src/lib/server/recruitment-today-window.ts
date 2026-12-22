@@ -53,6 +53,12 @@ export const pendingApprovalSql = `a.stage='hired' AND EXISTS (
   AND NOT EXISTS (SELECT 1 FROM hr_employees e
     WHERE e.workspace_id=a.workspace_id AND e.candidate_id=a.candidate_id)`
 
+/** The application's newest offer version waits for an administrator. */
+export const pendingOfferSql = `a.stage='offer' AND 'pending'=(
+  SELECT p.state FROM recruitment_offers p
+  WHERE p.workspace_id=a.workspace_id AND p.application_id=a.id
+  ORDER BY p.version DESC LIMIT 1)`
+
 /**
  * An open follow-up due on a calendar day compared with the viewer's own. It is
  * derived from the task, so completing or postponing it clears the alert. An

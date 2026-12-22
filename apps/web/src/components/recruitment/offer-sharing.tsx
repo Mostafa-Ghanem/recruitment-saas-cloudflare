@@ -1,10 +1,13 @@
 import { Input } from '@/components/ui/input'
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { type Interview } from '@/lib/server/interviews'
 import { issueOfferLink } from '@/lib/server/offer-links'
 import { interviewHours } from './interview-time'
+import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { interviewWords } from './interview-words'
+import { offerWords } from './offer-words'
 
 type Recipient = { email: string; ar: boolean }
 
@@ -62,13 +65,19 @@ export function InterviewInvite({
   )
 }
 
+/** One private link for an approved version; creating another replaces it. */
 export function ShareOffer({
   workspaceSlug,
-  applicationId,
-  activityId,
+  offerId,
+  linkExpiresAt,
   email,
   ar
-}: Recipient & { workspaceSlug: string; applicationId: string; activityId: string }) {
+}: Recipient & {
+  workspaceSlug: string
+  offerId: string
+  linkExpiresAt: string | null
+}) {
+  const client = useQueryClient()
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -79,7 +88,7 @@ export function ShareOffer({
     // oxlint-disable-next-line effect/noTryCatch -- present safe retry guidance
     try {
       const issued = await issueOfferLink({
-        data: { workspaceSlug, applicationId, activityId }
+        data: { workspaceSlug, offerId }
       })
       if (issued) {
         setUrl(
@@ -87,6 +96,7 @@ export function ShareOffer({
             workspaceSlug
           )}#offer=${issued.token}`
         )
+        void client.invalidateQueries({ queryKey: ['offers'] })
       } else {
         setFailed(true)
       }
@@ -101,9 +111,20 @@ export function ShareOffer({
     <div className="grid gap-2">
       <p>
         {ar
-          ? 'راجع نص العرض أعلاه قبل مشاركته. الرابط يعرض النص ويتيح الرد مرة واحدة خلال ٧ أيام. إنشاء رابط جديد يلغي السابق.'
-          : 'Review the offer text above before sharing. This private link displays those terms and allows one reply within 7 days. Creating another link replaces the previous one.'}
+          ? 'الرابط الخاص يعرض هذا الإصدار ويتيح الرد مرة واحدة خلال ٧ أيام. إنشاء رابط جديد يلغي السابق.'
+          : 'This private link shows this version and allows one reply within 7 days. Creating another link replaces the previous one.'}
       </p>
+      {linkExpiresAt && !url && (
+        <p>
+          {offerWords[ar ? 'ar' : 'en'].linkOut(
+            new Date(linkExpiresAt).toLocaleString(ar ? 'ar' : 'en', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+              timeZone: viewerTimeZone()
+            })
+          )}
+        </p>
+      )}
       <Button
         variant="outline"
         size="xs"
@@ -116,8 +137,8 @@ export function ShareOffer({
       {failed && (
         <p role="alert">
           {ar
-            ? 'تعذر إنشاء الرابط. راجع آخر عرض ومرحلة الطلب.'
-            : 'Could not create link. Check the latest offer and stage.'}
+            ? 'تعذر إنشاء الرابط. حدّث الصفحة وراجع آخر إصدار ومرحلة الطلب.'
+            : 'Could not create the link. Refresh and check the newest version and the stage.'}
         </p>
       )}
       {url && (

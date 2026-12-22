@@ -29,25 +29,19 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
     'recruit'
   )
   const details = input.details.trim()
-  const { kind, offerStatus } = input
+  const { kind } = input
   if (details.length > 2000 || (!details && kind !== 'handoff')) {
     throw new Error('Invalid activity details')
   }
   const evaluation = kind === 'feedback' ? checkedEvaluation(input) : null
-  if (
-    kind === 'offer' &&
-    !['draft', 'sent', 'accepted', 'declined'].includes(offerStatus)
-  ) {
-    throw new Error('Invalid offer status')
-  }
 
   // Each entry is its own immutable history record. Check eligibility and
   // append in one statement, even when two people request a handoff at once.
   const result = await db
     .prepare(`INSERT INTO recruitment_hiring_activities
       (id,workspace_id,application_id,actor_user_id,kind,details,
-       score,criteria,offer_status,created_at)
-      SELECT ?,a.workspace_id,a.id,?,?,?,?,?,?,?
+       score,criteria,created_at)
+      SELECT ?,a.workspace_id,a.id,?,?,?,?,?,?
       FROM recruitment_applications a
       WHERE a.workspace_id=? AND a.id=? AND (? <> 'handoff' OR a.stage='hired')
       AND (? <> 'feedback' OR ${sameCriteriaSql})
@@ -59,7 +53,6 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
       details,
       evaluation?.score ?? null,
       evaluation?.criteria ?? null,
-      kind === 'offer' ? offerStatus : null,
       new Date().toISOString(),
       workspaceId,
       input.applicationId,

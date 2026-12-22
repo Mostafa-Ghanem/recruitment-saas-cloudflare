@@ -12,6 +12,8 @@ import {
   interviewersBusy,
   type CheckedPlan
 } from './interview-booking'
+import { checkedOffer, offerStatements } from './offer-record'
+import { type OfferTerms } from './offer-terms'
 import { purgePublicCareers } from './public-careers-cache'
 import { phoneSpellings } from '../recruitment-phone'
 import {
@@ -460,7 +462,9 @@ type StageRecord = {
   reason: string | null
   note: string
   dueOn: string | null
-  activity: { kind: 'offer' | 'handoff'; details: string } | null
+  /** The note of a referral to HR. */
+  handoff: string | null
+  offer: OfferTerms | null
   interview: CheckedPlan | null
 }
 const ACTION_STAGES: Record<StageAction['kind'], ReadonlyArray<string>> = {
@@ -477,7 +481,8 @@ function stageRecord(stage: string, action: StageAction | undefined): StageRecor
     reason: null,
     note: '',
     dueOn: null,
-    activity: null,
+    handoff: null,
+    offer: null,
     interview: null
   }
   if (!action) {
@@ -512,15 +517,10 @@ function stageRecord(stage: string, action: StageAction | undefined): StageRecor
       return { ...record, interview: checkedPlan(action.plan) }
     }
     case 'offer': {
-      const details = clean(action.details, 2000)
-      if (!details) {
-        throw new Error('Validation: write the offer terms')
-      }
-      return { ...record, activity: { kind: 'offer', details } }
+      return { ...record, offer: checkedOffer(action.offer) }
     }
     case 'handoff': {
-      const details = clean(action.details, 2000)
-      return { ...record, activity: { kind: 'handoff', details } }
+      return { ...record, handoff: clean(action.details, 2000) }
     }
   }
 }
@@ -549,7 +549,7 @@ export async function moveRecruitmentApplicationHandler(
   if (application.stage === input.stage) {
     return { ok: true }
   }
-  const { reason, note, dueOn, activity, interview } = stageRecord(
+  const { reason, note, dueOn, handoff, offer, interview } = stageRecord(
     input.stage,
     input.action
   )
@@ -612,21 +612,19 @@ export async function moveRecruitmentApplicationHandler(
         input.stage
       )
   ]
-  if (activity) {
+  if (handoff !== null) {
     // An application is referred to HR once, even when it is hired again.
     statements.push(
       db
         .prepare(`INSERT INTO recruitment_hiring_activities
-        (id,workspace_id,application_id,actor_user_id,kind,details,offer_status,created_at)
-        SELECT ?,workspace_id,id,?,?,?,?,? FROM recruitment_applications
+        (id,workspace_id,application_id,actor_user_id,kind,details,created_at)
+        SELECT ?,workspace_id,id,?,'handoff',?,? FROM recruitment_applications
         WHERE workspace_id=? AND id=? AND changes()=1
         ON CONFLICT(workspace_id,application_id) WHERE kind='handoff' DO NOTHING`)
         .bind(
           crypto.randomUUID(),
           actorUserId,
-          activity.kind,
-          activity.details,
-          activity.kind === 'offer' ? 'draft' : null,
+          handoff,
           now,
           workspaceId,
           input.applicationId
@@ -660,6 +658,20 @@ export async function moveRecruitmentApplicationHandler(
           workspaceId,
           input.applicationId
         )
+    )
+  }
+  if (offer) {
+    statements.push(
+      ...offerStatements(db, {
+        offerId: crypto.randomUUID(),
+        workspaceId,
+        applicationId: input.applicationId,
+        actorUserId,
+        now,
+        offer,
+        changeNote: '',
+        guard: { historyId }
+      })
     )
   }
   if (input.stage === 'rejected' || input.stage === 'withdrawn') {

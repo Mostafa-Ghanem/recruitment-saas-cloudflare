@@ -51,9 +51,8 @@ type EmployeeRow = {
   department: string
   start_date: string
   created_at: string
-  documents: number
-  access: number
-  orientation: number
+  tasks_done: number
+  tasks: number
 }
 
 /**
@@ -146,7 +145,9 @@ export async function loadCandidateProfileHandler(
     permission === 'admin'
       ? db
           .prepare(`SELECT id,application_id,title,department,start_date,created_at,
-            documents,access,orientation FROM hr_employees
+            (SELECT count(*) FROM hr_onboarding_tasks t WHERE t.employee_id=hr_employees.id) AS tasks,
+            (SELECT count(t.done_at) FROM hr_onboarding_tasks t WHERE t.employee_id=hr_employees.id) AS tasks_done
+            FROM hr_employees
             WHERE workspace_id=? AND candidate_id=?`)
           .bind(workspaceId, candidateId)
           .first<EmployeeRow>()
@@ -217,9 +218,8 @@ export async function loadCandidateProfileHandler(
           department: employee.department,
           startDate: employee.start_date,
           createdAt: employee.created_at,
-          documents: employee.documents === 1,
-          access: employee.access === 1,
-          orientation: employee.orientation === 1
+          tasksDone: employee.tasks_done,
+          tasks: employee.tasks
         }
       : null
   }

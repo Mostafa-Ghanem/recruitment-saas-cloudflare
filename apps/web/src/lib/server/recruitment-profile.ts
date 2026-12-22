@@ -54,9 +54,8 @@ export type CandidateProfileEmployee = {
   department: string
   startDate: string
   createdAt: string
-  documents: boolean
-  access: boolean
-  orientation: boolean
+  tasksDone: number
+  tasks: number
 }
 
 export type CandidateProfile = {

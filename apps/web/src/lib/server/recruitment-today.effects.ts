@@ -7,6 +7,7 @@ import {
   ownInterviewSql,
   pendingApprovalSql,
   pendingEvaluationSql,
+  pendingOfferSql,
   todayWindow
 } from './recruitment-today-window'
 import { authorizedWorkspace } from './recruitment.effects'
@@ -53,7 +54,7 @@ export async function loadRecruitmentTodayHandler(input: {
       (SELECT count(*) FROM recruitment_applications a
         WHERE a.workspace_id=? AND ${pendingEvaluationSql} ${scope}) AS evaluations,
       (SELECT count(*) FROM recruitment_applications a
-        WHERE a.workspace_id=? AND ${pendingApprovalSql}) AS approvals,
+        WHERE a.workspace_id=? AND ((${pendingApprovalSql}) OR (${pendingOfferSql}))) AS approvals,
       (SELECT count(*) FROM recruitment_applications a
         WHERE a.workspace_id=? AND ${overdueFollowUpSql} ${scope}) AS overdue,
       (SELECT count(*) FROM recruitment_applications a
@@ -104,7 +105,7 @@ export async function loadRecruitmentTodayHandler(input: {
     metrics: {
       interviewsToday: row?.interviews ?? 0,
       pendingEvaluations: row?.evaluations ?? 0,
-      // HR approval requires a workspace owner or administrator.
+      // Hires and offers alike are approved by a workspace owner or administrator.
       pendingApprovals: permission === 'admin' ? (row?.approvals ?? 0) : null,
       overdueFollowUps: row?.overdue ?? 0,
       dueFollowUps: row?.due ?? 0

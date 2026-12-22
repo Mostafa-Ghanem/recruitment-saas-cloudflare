@@ -10,17 +10,16 @@ const applicationFields = {
 const Application = Schema.Struct(applicationFields)
 const Activity = Schema.Struct({
   ...applicationFields,
-  /** Interviews are booked on their own; their history entries only read. */
-  kind: Schema.Literals(['note', 'feedback', 'offer', 'handoff']),
-  ...evaluationInput,
-  offerStatus: Schema.String
+  /** Interviews and offers are written on their own; their entries only read. */
+  kind: Schema.Literals(['note', 'feedback', 'handoff']),
+  ...evaluationInput
 })
 
 export type HiringApplication = typeof Application.Type
 export type HiringInput = typeof Activity.Type
 export type HiringActivity = {
   id: string
-  kind: HiringInput['kind'] | 'interview'
+  kind: HiringInput['kind'] | 'interview' | 'offer'
   details: string
   /** The time an interview entry set or cancelled. */
   scheduledAt: string | null
