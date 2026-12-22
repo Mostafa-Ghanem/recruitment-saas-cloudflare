@@ -438,6 +438,15 @@ export async function addRecruitmentCandidateHandler(input: {
   return { alreadyExists: false }
 }
 
+/** What a postponed stage still owes, as the follow-up it opens names it. */
+const POSTPONED_ACTIONS = {
+  ar: { interview: 'تحديد موعد المقابلة المؤجلة', offer: 'تجهيز العرض المؤجل' },
+  en: {
+    interview: 'Schedule the postponed interview',
+    offer: 'Prepare the postponed offer'
+  }
+}
+
 /** What a move records besides the stage; every field maps to a column. */
 type StageRecord = {
   reason: string | null
@@ -585,6 +594,35 @@ export async function moveRecruitmentApplicationHandler(
           activity.details,
           activity.scheduledAt,
           activity.kind === 'offer' ? 'draft' : null,
+          now,
+          workspaceId,
+          input.applicationId
+        )
+    )
+  }
+  if (input.action?.kind === 'postpone') {
+    // A task already open keeps its words and owner; its day only moves earlier.
+    statements.push(
+      db
+        .prepare(`INSERT INTO recruitment_follow_ups
+        (id,workspace_id,application_id,owner_member_id,next_action,due_on,
+         created_at,updated_at)
+        SELECT ?,a.workspace_id,a.id,(SELECT m.id FROM workspace_members m
+          WHERE m.workspaceId=a.workspace_id AND m.userId=?),?,?,?,?
+        FROM recruitment_applications a
+        WHERE a.workspace_id=? AND a.id=? AND changes()=1
+        ON CONFLICT(workspace_id,application_id) WHERE completed_at IS NULL
+        DO UPDATE SET due_on=excluded.due_on,revision=revision+1,
+          updated_at=excluded.updated_at
+        WHERE excluded.due_on<recruitment_follow_ups.due_on`)
+        .bind(
+          crypto.randomUUID(),
+          actorUserId,
+          POSTPONED_ACTIONS[input.action.lang][
+            input.stage === 'offer' ? 'offer' : 'interview'
+          ],
+          input.action.dueOn,
+          now,
           now,
           workspaceId,
           input.applicationId

@@ -18,7 +18,10 @@ const people = [
   ['pia', 'Pia Postpone', 'shortlisted'],
   ['cora', 'Cora Conflict', 'shortlisted'],
   ['hana', 'Hana Hired', 'offer'],
-  ['adam', 'Adam Access', 'interview']
+  ['adam', 'Adam Access', 'interview'],
+  ['omnia', 'Omnia Open', 'interview'],
+  ['tarek', 'Tarek Today', 'shortlisted'],
+  ['sami', 'Sami Stale', 'shortlisted']
 ] as const
 
 function moved(
@@ -63,7 +66,7 @@ test('every way to move an application records the target stage action once, or 
   const b = `hf-${crypto.randomUUID()}`
   // oxlint-disable-next-line effect/noTryCatch -- Always remove only this run's synthetic accounts and companies.
   try {
-    await registerOwner(db, page, a, testInfo, baseURL)
+    const owner = await registerOwner(db, page, a, testInfo, baseURL)
     const member = await registerOwner(db, phone, b, testInfo, baseURL)
     await db
       .prepare("UPDATE user SET locale='en',timeZone='Africa/Cairo' WHERE email=?")
@@ -93,7 +96,17 @@ test('every way to move an application records the target stage action once, or 
           "INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,'2026-01-01','2026-01-01')"
         ).run(id, a, a, id, stage)
       }
+      tx.prepare(
+        "INSERT INTO recruitment_follow_ups(id,workspace_id,application_id,owner_member_id,next_action,due_on,created_at,updated_at) VALUES(?,?,?,?,'Call about notice period','2027-03-01','2026-01-01','2026-01-01')"
+      ).run(`${a}-task`, a, `${a}-omnia`, `${a}-member`)
     })
+    async function followUp(key: (typeof people)[number][0]) {
+      return db
+        .prepare(`SELECT p.next_action,p.due_on,m.userId AS owner,p.revision
+          FROM recruitment_follow_ups p JOIN workspace_members m ON m.id=p.owner_member_id
+          WHERE p.application_id=?`)
+        .get(`${a}-${key}`)
+    }
     async function stageOf(key: (typeof people)[number][0]) {
       const { stage } = await stored(key)
       return stage
@@ -265,14 +278,85 @@ test('every way to move an application records the target stage action once, or 
       history: moved('interview', { due_on: '2027-02-01' }),
       activities: []
     })
+    // The postponed interview is now the mover's task for that day.
+    expect(await followUp('pia')).toEqual({
+      next_action: 'Schedule the postponed interview',
+      due_on: '2027-02-01',
+      owner,
+      revision: 1
+    })
+    await expect(sheet.getByText('Schedule the postponed interview')).toBeVisible()
     // A stage with no action of its own still moves in one step.
     await sheet.getByRole('button', { name: 'Other stage' }).click()
     await page.getByRole('menuitem', { name: 'Shortlisted' }).click()
     await expect.poll(() => stageOf('pia')).toBe('shortlisted')
     await expect(dialog).toBeHidden()
 
-    // 6. Arabic at 320px. Hiring refers to HR; it never creates the employee.
+    // An open follow-up keeps its words and owner; its day only moves earlier.
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    const omnia = page.locator('#ats-list article', { hasText: 'Omnia Open' })
+    async function postponeOmnia(stage: string, day: string) {
+      await omnia.locator('select[name=application-stage]').selectOption(stage)
+      await dialog.getByRole('radio', { name: 'Postpone to a date' }).click()
+      await dialog.getByLabel('Follow-up date').fill(day)
+      await save.click()
+      await expect(dialog).toBeHidden()
+      await expect.poll(() => stageOf('omnia')).toBe(stage)
+    }
+    const planned = { next_action: 'Call about notice period', owner: member }
+    await postponeOmnia('offer', '2027-05-01')
+    expect(await followUp('omnia')).toEqual({
+      ...planned,
+      due_on: '2027-03-01',
+      revision: 1
+    })
+    await postponeOmnia('interview', '2027-02-10')
+    expect(await followUp('omnia')).toEqual({
+      ...planned,
+      due_on: '2027-02-10',
+      revision: 2
+    })
+
+    // Postponed to today by the Arabic recruiter: it is on their Today at once.
+    // A postponement refused as stale opens no follow-up.
     const ask = phone.getByRole('alertdialog')
+    async function postponeOnPhone(name: string, day: string) {
+      await phone.getByRole('button', { name: `نقل: ${name}` }).click()
+      await phone.getByRole('menuitem', { name: 'مقابلة' }).click()
+      await ask.getByRole('radio', { name: 'تأجيل إلى تاريخ' }).click()
+      await ask.getByLabel('تاريخ المتابعة').fill(day)
+    }
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Cairo'
+    }).format(new Date())
+    await openCandidates(phone, a, 'board')
+    await postponeOnPhone('Sami Stale', today)
+    await db
+      .prepare("UPDATE recruitment_applications SET stage='screening' WHERE id=?")
+      .run(`${a}-sami`)
+    await ask.getByRole('button', { name: 'حفظ ونقل' }).click()
+    await expect(ask).toBeHidden()
+    await expect(
+      phone.getByRole('alert').filter({ hasText: 'Sami Stale' })
+    ).toBeVisible()
+    expect(await followUp('sami')).toBeUndefined()
+    await postponeOnPhone('Tarek Today', today)
+    await ask.getByRole('button', { name: 'حفظ ونقل' }).click()
+    await expect(ask).toBeHidden()
+    await expect.poll(() => stageOf('tarek')).toBe('interview')
+    expect(await followUp('tarek')).toEqual({
+      next_action: 'تحديد موعد المقابلة المؤجلة',
+      due_on: today,
+      owner: member,
+      revision: 1
+    })
+    await phone.goto(recruitmentRoute(a))
+    await waitForHydration(phone)
+    await expect(phone.locator('[data-metric=due]')).toContainText('1')
+    await openCandidates(phone, a, 'board')
+
+    // 6. Arabic at 320px. Hiring refers to HR; it never creates the employee.
     await phone.getByRole('button', { name: 'نقل: Hana Hired' }).click()
     await phone.getByRole('menuitem', { name: 'تم التوظيف' }).click()
     await expect(ask).toContainText('بعد أن يعتمد المالك أو مدير الشركة')

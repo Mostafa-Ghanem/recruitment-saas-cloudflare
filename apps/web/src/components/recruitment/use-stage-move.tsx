@@ -45,6 +45,9 @@ export function useStageMove<Item>({
         if (outcome === 'moved') {
           // A referral saved with the move joins the approvals list.
           void client.invalidateQueries({ queryKey: ['pending-hires'] })
+          // A postponed action opens or advances the follow-up.
+          void client.invalidateQueries({ queryKey: ['follow-up'] })
+          void client.invalidateQueries({ queryKey: ['recruitment-today'] })
         }
         return outcome !== 'failed'
       }}

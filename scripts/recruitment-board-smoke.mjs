@@ -27,7 +27,8 @@ for (const folder of [
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
   '20261212200000_recruitment_access',
-  '20261222110000_recruitment_stage_actions'
+  '20261222110000_recruitment_stage_actions',
+  '20261222200000_recruitment_follow_ups'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -204,13 +205,17 @@ for (const [stage, action, message] of [
   ['interview', undefined, /needs its action/],
   ['offer', undefined, /needs its action/],
   ['rejected', undefined, /needs its action/],
-  ['rejected', { kind: 'postpone', dueOn: '2099-01-01' }, /does not belong/],
+  [
+    'rejected',
+    { kind: 'postpone', dueOn: '2099-01-01', lang: 'en' },
+    /does not belong/
+  ],
   ['rejected', { kind: 'reject', reason: 'other', note: '  ' }, /reason/],
   ['shortlisted', interviewAction, /does not belong/],
   ['interview', { ...interviewAction, scheduledAt: '2027-01-10' }, /time/],
-  ['interview', { kind: 'postpone', dueOn: '' }, /date/],
-  ['interview', { kind: 'postpone', dueOn: '2027-02-30' }, /date/],
-  ['interview', { kind: 'postpone', dueOn: '2020-01-01' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '', lang: 'en' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '2027-02-30', lang: 'en' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '2020-01-01', lang: 'en' }, /date/],
   ['offer', { kind: 'offer', details: ' ' }, /terms/]
 ]) {
   // oxlint-disable-next-line no-await-in-loop -- One database; each refusal is checked alone.

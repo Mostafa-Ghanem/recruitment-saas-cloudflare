@@ -91,7 +91,8 @@ function text(fields: FormData, key: string) {
 function readAction(
   stage: AskingStage,
   fields: FormData,
-  t: StageActionWords
+  t: StageActionWords,
+  lang: 'ar' | 'en'
 ): StageAction | undefined | null {
   const details = text(fields, 'stage-details')
   const dueOn = text(fields, 'stage-due')
@@ -104,7 +105,7 @@ function readAction(
     return fields.has('stage-refer') ? { kind: 'handoff', details } : undefined
   }
   if (dueOn) {
-    return { kind: 'postpone', dueOn }
+    return { kind: 'postpone', dueOn, lang }
   }
   if (stage === 'offer') {
     return { kind: 'offer', details }
@@ -137,7 +138,12 @@ function StageForm({
     if (submitted.current) {
       return
     }
-    const action = readAction(stage, new FormData(event.currentTarget), t)
+    const action = readAction(
+      stage,
+      new FormData(event.currentTarget),
+      t,
+      ar ? 'ar' : 'en'
+    )
     if (action === null) {
       setError(t.invalidTime)
       return

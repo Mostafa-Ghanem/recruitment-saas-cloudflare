@@ -8,6 +8,7 @@ const db = new DatabaseSync(':memory:')
 db.exec(`
   PRAGMA foreign_keys = ON;
   CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT DEFAULT 'Demo', slug TEXT, suspensionStatus TEXT DEFAULT 'active');
+  CREATE TABLE workspace_members(id TEXT PRIMARY KEY, workspaceId TEXT, userId TEXT, role TEXT);
   INSERT INTO workspaces(id,slug) VALUES ('a','a'), ('b','b');
 `)
 for (const folder of [
@@ -17,7 +18,8 @@ for (const folder of [
   '20261212180000_recruitment_hiring_activities',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
-  '20261222110000_recruitment_stage_actions'
+  '20261222110000_recruitment_stage_actions',
+  '20261222200000_recruitment_follow_ups'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -148,7 +150,7 @@ async function move(stage, action) {
 const stages = ['screening', 'shortlisted', 'interview', 'offer', 'hired']
 await move('screening')
 await move('shortlisted')
-await move('interview', { kind: 'postpone', dueOn: '2099-01-01' })
+await move('interview', { kind: 'postpone', dueOn: '2099-01-01', lang: 'en' })
 await move('offer', { kind: 'offer', details: 'Demo terms' })
 const [draft] = await read(scope)
 const offer = { ...scope, activityId: draft.id }

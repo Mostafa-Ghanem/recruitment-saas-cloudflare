@@ -144,7 +144,12 @@ const StageActionInput = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('offer'), details: Schema.String }),
   /** Interview or offer details come later, by this calendar day. */
-  Schema.Struct({ kind: Schema.Literal('postpone'), dueOn: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal('postpone'),
+    dueOn: Schema.String,
+    /** The mover's screen language, for the follow-up the postponement opens. */
+    lang: Schema.Literals(['ar', 'en'])
+  }),
   /** Asks HR for approval; it never creates the employee. */
   Schema.Struct({ kind: Schema.Literal('handoff'), details: Schema.String })
 ])
