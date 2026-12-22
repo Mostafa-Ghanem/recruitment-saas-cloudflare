@@ -98,6 +98,24 @@ for (const variant of variants) {
       const select = page.locator('select[name=application-stage]')
       await expect(select).toBeEnabled()
       await select.selectOption(stage)
+      // Interview, offer and hired ask for their action first (3C).
+      const action = page.getByRole('alertdialog')
+      if (stage === 'interview') {
+        await action.locator('input[name=stage-time]').fill('2027-01-02T10:00')
+      }
+      if (stage === 'offer') {
+        await action
+          .locator('textarea[name=stage-details]')
+          .fill('Synthetic offer terms')
+      }
+      if (stage === 'hired') {
+        // The referral is made on its own below.
+        await action.getByRole('checkbox').click()
+      }
+      if (['interview', 'offer', 'hired'].includes(stage)) {
+        await action.locator('button[type=submit]').click()
+        await expect(action).toBeHidden()
+      }
       await expect.poll(storedStage).toBe(stage)
       await expect(select).toBeEnabled()
       await expect(select).toHaveValue(stage)
@@ -181,12 +199,9 @@ for (const variant of variants) {
         await moveTo(stage)
       }
 
-      // 4. Offer record and one private response link.
+      // 4. The offer saved with the move gets one private response link.
       await application.getByRole('button', { name: t.activity }).click()
       const history = application.getByRole('group', { name: t.history })
-      await history.getByRole('button', { name: t.offer, exact: true }).click()
-      await history.getByLabel(t.details).fill('Synthetic offer terms')
-      await history.getByRole('button', { name: t.save, exact: true }).click()
       await application.getByRole('button', { name: t.link }).click()
       const link = await application.getByLabel(t.linkField).inputValue()
       expect(link).toContain(`/careers/${a}#offer=`)

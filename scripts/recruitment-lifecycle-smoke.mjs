@@ -16,7 +16,8 @@ for (const folder of [
   '20261102213000_recruitment_public_intake',
   '20261212180000_recruitment_hiring_activities',
   '20261212182500_recruitment_offer_links',
-  '20261212190000_recruitment_employees'
+  '20261212190000_recruitment_employees',
+  '20261222110000_recruitment_stage_actions'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -133,15 +134,22 @@ assert.deepEqual(await jobs.addRecruitmentCandidateHandler(candidate), {
 const applications = db.prepare('SELECT id FROM recruitment_applications').all()
 assert.equal(applications.length, 1)
 const scope = { workspaceSlug, applicationId: applications[0].id }
-function move(stage) {
-  return jobs.moveRecruitmentApplicationHandler({ ...scope, stage })
+let current = 'new'
+async function move(stage, action) {
+  const result = await jobs.moveRecruitmentApplicationHandler({
+    ...scope,
+    stage,
+    expectedStage: current,
+    action
+  })
+  assert.deepEqual(result, { ok: true })
+  current = stage
 }
 const stages = ['screening', 'shortlisted', 'interview', 'offer', 'hired']
 await move('screening')
 await move('shortlisted')
-await move('interview')
-await move('offer')
-await add({ ...scope, kind: 'offer', details: 'Demo terms', offerStatus: 'draft' })
+await move('interview', { kind: 'postpone', dueOn: '2099-01-01' })
+await move('offer', { kind: 'offer', details: 'Demo terms' })
 const [draft] = await read(scope)
 const offer = { ...scope, activityId: draft.id }
 const { token } = await issueOffer(offer)

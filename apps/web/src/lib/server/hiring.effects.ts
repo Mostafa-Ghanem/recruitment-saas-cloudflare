@@ -1,5 +1,6 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack server function validation follows recruitment.effects.ts. */
 import { type HiringActivity, type HiringApplication, type HiringInput } from './hiring'
+import { isStoredInstant } from './recruitment-today-window'
 import { authorizedWorkspace } from './recruitment.effects'
 
 export async function loadHiringActivitiesHandler(
@@ -27,16 +28,7 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
   if (details.length > 2000 || (!details && kind !== 'handoff')) {
     throw new Error('Invalid activity details')
   }
-  // Today queries compare scheduled_at as text, so only a normalised
-  // four-digit-year ISO instant in a plausible range is stored.
-  if (
-    kind === 'interview' &&
-    (!Number.isFinite(Date.parse(scheduledAt)) ||
-      new Date(scheduledAt).toISOString() !== scheduledAt ||
-      !/^\d{4}-\d{2}-\d{2}T/.test(scheduledAt) ||
-      Number(scheduledAt.slice(0, 4)) < 2000 ||
-      Number(scheduledAt.slice(0, 4)) > 2100)
-  ) {
+  if (kind === 'interview' && !isStoredInstant(scheduledAt)) {
     throw new Error('Invalid interview time')
   }
   if (kind === 'feedback' && (!Number.isInteger(score) || score < 1 || score > 5)) {

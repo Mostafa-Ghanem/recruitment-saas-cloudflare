@@ -7,15 +7,18 @@ import { requireRequestSession } from './auth'
 import { requireWorkspaceAccess, requireWorkspacePermission } from './authorize'
 import { purgePublicCareers } from './public-careers-cache'
 import {
+  type MoveApplicationInput,
   type RecruitmentApplication,
   type RecruitmentJob,
   type RecruitmentOverview,
   type RecruitmentStageEvent,
+  type StageAction,
   type StageMoveResult
 } from './recruitment'
 import {
   dueFollowUpSql,
   interviewTodaySql,
+  isStoredInstant,
   overdueFollowUpSql,
   pendingEvaluationSql,
   todayWindow
@@ -435,13 +438,83 @@ export async function addRecruitmentCandidateHandler(input: {
   return { alreadyExists: false }
 }
 
-export async function moveRecruitmentApplicationHandler(input: {
-  workspaceSlug: string
-  applicationId: string
-  stage: string
-  /** The stage the viewer saw. A newer change by someone else wins. */
-  expectedStage?: string | undefined
-}): Promise<StageMoveResult> {
+/** What a move records besides the stage; every field maps to a column. */
+type StageRecord = {
+  reason: string | null
+  note: string
+  dueOn: string | null
+  activity: {
+    kind: 'interview' | 'offer' | 'handoff'
+    details: string
+    scheduledAt: string | null
+  } | null
+}
+const ACTION_STAGES: Record<StageAction['kind'], ReadonlyArray<string>> = {
+  reject: ['rejected'],
+  interview: ['interview'],
+  offer: ['offer'],
+  postpone: ['interview', 'offer'],
+  handoff: ['hired']
+}
+
+/** Checks the action against its stage, whichever screen sent the move. */
+function stageRecord(stage: string, action: StageAction | undefined): StageRecord {
+  const record: StageRecord = { reason: null, note: '', dueOn: null, activity: null }
+  if (!action) {
+    if (stage === 'rejected' || stage === 'interview' || stage === 'offer') {
+      throw new Error('Validation: this stage needs its action')
+    }
+    return record
+  }
+  if (!ACTION_STAGES[action.kind].includes(stage)) {
+    throw new Error('Validation: the action does not belong to this stage')
+  }
+  switch (action.kind) {
+    case 'reject': {
+      const note = clean(action.note, 500)
+      if (action.reason === 'other' && !note) {
+        throw new Error('Validation: write the rejection reason')
+      }
+      return { ...record, reason: action.reason, note }
+    }
+    case 'postpone': {
+      // Yesterday in UTC may still be today for a viewer west of it.
+      const earliest = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+      if (
+        !isStoredInstant(`${action.dueOn}T00:00:00.000Z`) ||
+        action.dueOn < earliest
+      ) {
+        throw new Error('Validation: postponing needs a coming date')
+      }
+      return { ...record, dueOn: action.dueOn }
+    }
+    case 'interview': {
+      const details = clean(action.details, 2000)
+      if (!details || !isStoredInstant(action.scheduledAt)) {
+        throw new Error('Validation: the interview needs a time')
+      }
+      return {
+        ...record,
+        activity: { kind: 'interview', details, scheduledAt: action.scheduledAt }
+      }
+    }
+    case 'offer': {
+      const details = clean(action.details, 2000)
+      if (!details) {
+        throw new Error('Validation: write the offer terms')
+      }
+      return { ...record, activity: { kind: 'offer', details, scheduledAt: null } }
+    }
+    case 'handoff': {
+      const details = clean(action.details, 2000)
+      return { ...record, activity: { kind: 'handoff', details, scheduledAt: null } }
+    }
+  }
+}
+
+export async function moveRecruitmentApplicationHandler(
+  input: MoveApplicationInput
+): Promise<StageMoveResult> {
   const { workspaceId, actorUserId, db } = await authorizedWorkspace(
     input.workspaceSlug,
     'recruit'
@@ -457,27 +530,29 @@ export async function moveRecruitmentApplicationHandler(input: {
   if (!application) {
     throw new Error('Application not found in this workspace')
   }
-  if (input.expectedStage !== undefined && application.stage !== input.expectedStage) {
+  if (application.stage !== input.expectedStage) {
     return { ok: false, reason: 'conflict' }
   }
   if (application.stage === input.stage) {
     return { ok: true }
   }
+  const { reason, note, dueOn, activity } = stageRecord(input.stage, input.action)
 
   const now = new Date().toISOString()
   // The conditional update is optimistic: simultaneous edits cannot silently
-  // both claim the same old stage. D1 batches are transactional, including the
-  // audit INSERT that follows the UPDATE. A zero-row update must fail the
-  // transaction rather than creating an inaccurate history row.
-  const [update] = await db.batch([
+  // both claim the same old stage. A D1 batch is one transaction, and each
+  // INSERT runs only when the statement before it wrote its row, so the stage,
+  // its history and its activity are saved together, once, or not at all.
+  const statements = [
     db
       .prepare(`UPDATE recruitment_applications
       SET stage=?,updated_at=? WHERE workspace_id=? AND id=? AND stage=?`)
       .bind(input.stage, now, workspaceId, input.applicationId, application.stage),
     db
       .prepare(`INSERT INTO recruitment_stage_history
-      (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at)
-      SELECT ?,workspace_id,id,?,?,?,? FROM recruitment_applications
+      (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at,
+       reason,note,due_on)
+      SELECT ?,workspace_id,id,?,?,?,?,?,?,? FROM recruitment_applications
       WHERE workspace_id=? AND id=? AND stage=? AND changes()=1`)
       .bind(
         crypto.randomUUID(),
@@ -485,11 +560,38 @@ export async function moveRecruitmentApplicationHandler(input: {
         input.stage,
         actorUserId,
         now,
+        reason,
+        note,
+        dueOn,
         workspaceId,
         input.applicationId,
         input.stage
       )
-  ])
+  ]
+  if (activity) {
+    // An application is referred to HR once, even when it is hired again.
+    statements.push(
+      db
+        .prepare(`INSERT INTO recruitment_hiring_activities
+        (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,
+         offer_status,created_at)
+        SELECT ?,workspace_id,id,?,?,?,?,?,? FROM recruitment_applications
+        WHERE workspace_id=? AND id=? AND changes()=1
+        ON CONFLICT(workspace_id,application_id) WHERE kind='handoff' DO NOTHING`)
+        .bind(
+          crypto.randomUUID(),
+          actorUserId,
+          activity.kind,
+          activity.details,
+          activity.scheduledAt,
+          activity.kind === 'offer' ? 'draft' : null,
+          now,
+          workspaceId,
+          input.applicationId
+        )
+    )
+  }
+  const [update] = await db.batch(statements)
   if (!update || update.meta.changes === 0) {
     return { ok: false, reason: 'conflict' }
   }
@@ -557,7 +659,8 @@ export async function loadRecruitmentApplicationHistoryHandler(input: {
   }
   const result = await db
     .prepare(`SELECT id,from_stage,to_stage,
-      CASE WHEN actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,created_at
+      CASE WHEN actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,created_at,
+      reason,note,due_on
     FROM recruitment_stage_history
     WHERE workspace_id=? AND application_id=?
     ORDER BY created_at DESC,id DESC LIMIT 100`)

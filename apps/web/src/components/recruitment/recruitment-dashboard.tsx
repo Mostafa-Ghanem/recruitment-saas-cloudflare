@@ -10,7 +10,8 @@ import { RecruitmentToday, type TodayMetric } from './recruitment-today'
 import { todayFilters } from '@/lib/server/recruitment-today'
 import { RecruitmentBoard, type BoardPosition } from './recruitment-board'
 import { CandidateProfile, type ProfileSibling } from './candidate-profile'
-import { useRejectConfirm } from './use-reject-confirm'
+import { StageEventNote } from './stage-event-note'
+import { useStageMove, type MoveOutcome } from './use-stage-move'
 import { RecruitmentJobDetailView } from './recruitment-job-detail'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -44,6 +45,7 @@ import {
   loadRecruitmentApplicationHistoryServerFn,
   loadRecruitmentServerFn,
   type RecruitmentStageEvent,
+  type StageAction,
   type RecruitmentOverview
 } from '@/lib/server/recruitment'
 import { WorkspaceShell } from '@/components/workspace-shell'
@@ -467,13 +469,15 @@ export function RecruitmentDashboard({
     action: () => Promise<Result>,
     close = false,
     getNotice?: (result: Result) => string
-  ) {
+  ): Promise<Result | undefined> {
+    let result: Result | undefined
     setBusy(true)
     setError('')
     setNotice('')
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary converts server failures to accessible notices
     try {
-      const result = await action()
+      const saved = await action()
+      result = saved
       await refreshOverview()
       await queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
       await queryClient.invalidateQueries({ queryKey: ['candidate-profile'] })
@@ -482,7 +486,7 @@ export function RecruitmentDashboard({
         await results.refetch()
       }
       setHistoryItems({})
-      setNotice(getNotice ? getNotice(result) : t.saved)
+      setNotice(getNotice ? getNotice(saved) : t.saved)
       if (close) {
         closeDialog()
         setJob(initialJob)
@@ -498,6 +502,7 @@ export function RecruitmentDashboard({
     } finally {
       setBusy(false)
     }
+    return result
   }
 
   function openProfile(
@@ -540,30 +545,36 @@ export function RecruitmentDashboard({
     })
   }
 
-  // A rejection from the list's stage control waits for an in-app confirmation.
-  const rejection = useRejectConfirm<RecruitmentOverview['applications'][number]>({
+  // The list's stage control asks for the target stage's action first.
+  const stageMove = useStageMove<RecruitmentOverview['applications'][number]>({
     ar: lang === 'ar',
     describe: (app) => ({ name: app.full_name, jobTitle: app.job_title }),
-    reject: (app) => moveFromList(app, 'rejected')
+    move: moveFromList
   })
 
-  function moveFromList(
+  async function moveFromList(
     app: RecruitmentOverview['applications'][number],
-    stage: string
-  ) {
-    void act(
+    stage: string,
+    action?: StageAction
+  ): Promise<MoveOutcome> {
+    const result = await act(
       () =>
         moveRecruitmentApplicationServerFn({
           data: {
             workspaceSlug,
             applicationId: app.id,
             stage,
-            expectedStage: app.stage
+            expectedStage: app.stage,
+            ...(action && { action })
           }
         }),
       false,
-      (result) => (result.ok ? t.saved : t.stageConflict)
+      (move) => (move.ok ? t.saved : t.stageConflict)
     )
+    if (!result) {
+      return 'failed'
+    }
+    return result.ok ? 'moved' : 'conflict'
   }
 
   // The sidebar's "Hiring approvals" entry deep-links here with
@@ -1287,15 +1298,11 @@ export function RecruitmentDashboard({
                                         disabled={busy}
                                         value={app.stage}
                                         className={cn(field, 'min-w-0 sm:w-44')}
-                                        onChange={(e) => {
-                                          // The select stays on the current stage
-                                          // until a rejection is confirmed.
-                                          if (e.target.value === 'rejected') {
-                                            rejection.ask(app)
-                                            return
-                                          }
-                                          moveFromList(app, e.target.value)
-                                        }}
+                                        // Stays on the current stage until the
+                                        // move is saved.
+                                        onChange={(e) =>
+                                          stageMove.requestMove(app, e.target.value)
+                                        }
                                       >
                                         {stages.map((stage) => (
                                           <option value={stage} key={stage}>
@@ -1357,6 +1364,12 @@ export function RecruitmentDashboard({
                                                       new Date(event.created_at)
                                                     )}
                                                   </span>
+                                                  <StageEventNote
+                                                    reason={event.reason}
+                                                    note={event.note}
+                                                    dueOn={event.due_on}
+                                                    ar={lang === 'ar'}
+                                                  />
                                                 </div>
                                               ))
                                             ) : (
@@ -1450,7 +1463,7 @@ export function RecruitmentDashboard({
           siblings={profileSiblings}
           onNavigate={setProfileId}
         />
-        {rejection.dialog}
+        {stageMove.dialog}
         {data.viewer.role !== 'member' && (
           <>
             {(!today || hiresOpen) && (

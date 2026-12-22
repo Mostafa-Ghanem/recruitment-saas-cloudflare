@@ -133,6 +133,14 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
     await page.getByRole('menuitem', { name: 'Offer' }).press('Enter')
+    // The offer stage records its terms with the move (3C).
+    const terms = page.getByRole('alertdialog').getByLabel('Offer terms')
+    await expect(terms).toBeFocused()
+    await page.keyboard.type('Synthetic terms')
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Save and move' })
+      .press('Enter')
     await expect(column(page, 'offer')).toContainText('Kim Keys')
     await expect.poll(() => stageOf('Kim Keys')).toBe('offer')
 
@@ -210,6 +218,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     const confirm = mobile.getByRole('alertdialog')
     await expect(confirm.getByRole('button', { name: 'تراجع' })).toBeFocused()
     expect(await stageOf('Cy Conflict')).toBe('screening')
+    await confirm.getByLabel('سبب الرفض').selectOption('experience')
     await confirm.getByRole('button', { name: 'رفض Cy Conflict' }).click()
     await expect.poll(() => stageOf('Cy Conflict')).toBe('rejected')
 
@@ -234,6 +243,8 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await mobile.getByRole('button', { name: 'نقل: Lina Phone' }).click()
     await expect(mobile.getByRole('menu')).toBeVisible()
     await mobile.getByRole('menuitem', { name: 'مقابلة' }).click()
+    await confirm.getByLabel('موعد المقابلة بتوقيت').fill('2027-01-10T14:30')
+    await confirm.getByRole('button', { name: 'حفظ ونقل' }).click()
     await expect(mobile.getByText('نُقل Lina Phone', { exact: false })).toBeVisible()
     await expect.poll(() => stageOf('Lina Phone')).toBe('interview')
     await mobile.screenshot({ path: testInfo.outputPath('board-ar-mobile.png') })

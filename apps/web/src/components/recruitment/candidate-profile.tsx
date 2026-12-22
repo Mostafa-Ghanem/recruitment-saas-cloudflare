@@ -28,7 +28,10 @@ import {
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { moveRecruitmentApplicationServerFn } from '@/lib/server/recruitment'
+import {
+  moveRecruitmentApplicationServerFn,
+  type StageAction
+} from '@/lib/server/recruitment'
 import {
   loadCandidateProfileServerFn,
   type CandidateProfile as Profile,
@@ -40,7 +43,8 @@ import { ContactPanel } from './contact-panel'
 import { FollowUpPanel } from './follow-up-panel'
 import { ApplicationSteps } from './application-steps'
 import { RecruitmentCv } from './recruitment-cv'
-import { useRejectConfirm } from './use-reject-confirm'
+import { StageEventNote } from './stage-event-note'
+import { useStageMove, type MoveOutcome } from './use-stage-move'
 
 /** One row of the list the profile was opened from, in its on-screen order. */
 export type ProfileSibling = { id: string; name: string }
@@ -364,13 +368,18 @@ function nextStep(
 }
 
 /** Moves one application with the stage the reader saw, and reports the outcome. */
-function useStageMove(workspaceSlug: string, t: Copy) {
+function useProfileMove(workspaceSlug: string, t: Copy) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<MoveMessage | null>(null)
-  async function move(application: CandidateProfileApplication, to: string) {
+  async function move(
+    application: CandidateProfileApplication,
+    to: string,
+    action?: StageAction
+  ): Promise<MoveOutcome> {
     setBusy(true)
     setMessage(null)
+    let outcome: MoveOutcome = 'failed'
     let next: MoveMessage = { text: t.moveFailed, failed: true }
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary: a refused or failed move is announced and nothing changes
     try {
@@ -379,9 +388,11 @@ function useStageMove(workspaceSlug: string, t: Copy) {
           workspaceSlug,
           applicationId: application.id,
           stage: to,
-          expectedStage: application.stage
+          expectedStage: application.stage,
+          ...(action && { action })
         }
       })
+      outcome = result.ok ? 'moved' : 'conflict'
       if (!result.ok) {
         next = { text: t.conflict, failed: true }
       } else if (to === 'rejected') {
@@ -392,10 +403,13 @@ function useStageMove(workspaceSlug: string, t: Copy) {
       await queryClient.invalidateQueries({
         predicate: (query) => STAGE_VIEWS.has(String(query.queryKey[0]))
       })
+    } catch {
+      // Announced below; a dialog that asked for the move keeps its entries.
     } finally {
       setMessage(next)
       setBusy(false)
     }
+    return outcome
   }
   return { busy, message, setMessage, move }
 }
@@ -464,7 +478,7 @@ export function CandidateProfile({
     shownId
   )
   const [expanded, setExpanded] = useState(false)
-  const { busy, message, setMessage, move } = useStageMove(workspaceSlug, t)
+  const { busy, message, setMessage, move } = useProfileMove(workspaceSlug, t)
   const profile = useQuery({
     queryKey: ['candidate-profile', actorId, workspaceSlug, shownId],
     enabled: shownId !== null,
@@ -479,13 +493,13 @@ export function CandidateProfile({
     data?.applications.find((application) => application.id === picked) ??
     data?.applications.find((application) => application.id === shownId) ??
     data?.applications[0]
-  const rejection = useRejectConfirm<CandidateProfileApplication>({
+  const stageMove = useStageMove<CandidateProfileApplication>({
     ar,
     describe: (application) => ({
       name: data?.person.fullName ?? '',
       jobTitle: application.jobTitle
     }),
-    reject: (application) => void move(application, 'rejected')
+    move
   })
   const listed = order.length > 1 && index !== -1
   function go(row: ProfileSibling | undefined) {
@@ -588,8 +602,7 @@ export function CandidateProfile({
                     busy={busy}
                     message={message}
                     t={t}
-                    onMove={(to) => void move(selected, to)}
-                    onReject={() => rejection.ask(selected)}
+                    onMove={(to) => stageMove.requestMove(selected, to)}
                   />
                 )}
                 {selected &&
@@ -664,7 +677,7 @@ export function CandidateProfile({
             </div>
           )}
         </div>
-        {rejection.dialog}
+        {stageMove.dialog}
       </SheetContent>
     </Sheet>
   )
@@ -879,8 +892,7 @@ function NextStep({
   busy,
   message,
   t,
-  onMove,
-  onReject
+  onMove
 }: {
   application: CandidateProfileApplication
   step: Step
@@ -889,7 +901,6 @@ function NextStep({
   message: MoveMessage | null
   t: Copy
   onMove: (stage: string) => void
-  onReject: () => void
 }) {
   const others = STAGES.filter(
     (stage) => stage !== application.stage && stage !== step.to && stage !== 'rejected'
@@ -941,7 +952,7 @@ function NextStep({
               variant="outline"
               disabled={busy}
               className="min-h-9 border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive sm:ms-auto"
-              onClick={onReject}
+              onClick={() => onMove('rejected')}
             >
               {t.reject}
             </Button>
@@ -1025,6 +1036,12 @@ function ApplicationSection({
                 >
                   {dates.format(new Date(event.createdAt))}
                 </time>
+                <StageEventNote
+                  reason={event.reason}
+                  note={event.note}
+                  dueOn={event.dueOn}
+                  ar={ar}
+                />
               </li>
             ))}
           </ol>

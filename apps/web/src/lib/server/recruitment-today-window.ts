@@ -51,6 +51,20 @@ export const assignedSql = `EXISTS (
   AND m.role='member'
   AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview')))`
 
+/**
+ * Today queries compare scheduled_at as text, so only a normalised
+ * four-digit-year ISO instant in a plausible range is stored.
+ */
+export function isStoredInstant(value: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}T/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value &&
+    Number(value.slice(0, 4)) >= 2000 &&
+    Number(value.slice(0, 4)) <= 2100
+  )
+}
+
 export type TodayWindow = { day: string; start: string; end: string }
 
 /** The viewer's calendar day as UTC instants, including 23- and 25-hour days. */

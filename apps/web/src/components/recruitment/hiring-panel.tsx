@@ -1,7 +1,6 @@
 import { ShareOffer, InterviewInvite } from './offer-sharing'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
-import { DateTime, Option } from 'effect'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,25 +13,7 @@ import {
   type HiringActivity
 } from '@/lib/server/hiring'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
-
-/**
- * Reads a `datetime-local` value as wall-clock time in the viewer's account
- * zone, the same zone the Today window uses, and returns the UTC instant.
- */
-function zonedInterviewTime(value: string, timeZone: string) {
-  const wall = DateTime.make(`${value}Z`)
-  if (Option.isNone(wall)) {
-    return null
-  }
-  const zoned = DateTime.makeZoned(wall.value, {
-    timeZone,
-    adjustForTimeZone: true,
-    disambiguation: 'compatible'
-  })
-  return Option.isNone(zoned)
-    ? null
-    : new Date(DateTime.toEpochMillis(zoned.value)).toISOString()
-}
+import { zonedInterviewTime } from './interview-time'
 
 const kinds = ['note', 'interview', 'feedback', 'offer', 'handoff'] as const
 const statuses = ['draft', 'sent', 'accepted', 'declined'] as const

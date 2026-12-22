@@ -32,6 +32,19 @@ export type RecruitmentJobDetail = {
   moreApplications: boolean
 }
 
+/** Why an application was rejected. Stored as the key, shown translated. */
+export const rejectReasons = [
+  'experience',
+  'skills',
+  'salary',
+  'location',
+  'unreachable',
+  'no_show',
+  'filled',
+  'other'
+] as const
+export type RejectReason = (typeof rejectReasons)[number]
+
 /** A move names the stage the viewer saw; a newer change by someone else wins. */
 export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
 
@@ -117,12 +130,34 @@ const CreateCandidateInput = Schema.Struct({
   phone: Schema.String,
   email: Schema.String
 })
+/** What the target stage records with the move, in the same transaction. */
+const StageActionInput = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('reject'),
+    reason: Schema.Literals(rejectReasons),
+    note: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('interview'),
+    scheduledAt: Schema.String,
+    details: Schema.String
+  }),
+  Schema.Struct({ kind: Schema.Literal('offer'), details: Schema.String }),
+  /** Interview or offer details come later, by this calendar day. */
+  Schema.Struct({ kind: Schema.Literal('postpone'), dueOn: Schema.String }),
+  /** Asks HR for approval; it never creates the employee. */
+  Schema.Struct({ kind: Schema.Literal('handoff'), details: Schema.String })
+])
 const MoveApplicationInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   applicationId: Schema.NonEmptyString,
   stage: Schema.String,
-  expectedStage: Schema.optional(Schema.String)
+  /** The stage the viewer saw. A newer change by someone else wins. */
+  expectedStage: Schema.String,
+  action: Schema.optional(StageActionInput)
 })
+export type StageAction = typeof StageActionInput.Type
+export type MoveApplicationInput = typeof MoveApplicationInput.Type
 
 export const loadRecruitmentServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(WorkspaceInput))
@@ -195,6 +230,9 @@ export type RecruitmentStageEvent = {
   to_stage: string
   changed_by_team: number
   created_at: string
+  reason: string | null
+  note: string
+  due_on: string | null
 }
 
 const ApplicationHistoryInput = Schema.Struct({

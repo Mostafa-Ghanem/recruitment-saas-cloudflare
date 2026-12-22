@@ -39,6 +39,13 @@ const publicIntakeMigration = fileURLToPath(
   )
 )
 db.exec(readFileSync(publicIntakeMigration, 'utf8'))
+const stageActionsMigration = fileURLToPath(
+  new URL(
+    '../packages/db/migrations/20261222110000_recruitment_stage_actions/migration.sql',
+    import.meta.url
+  )
+)
+db.exec(readFileSync(stageActionsMigration, 'utf8'))
 
 function addJob(id, workspaceId, status = 'draft') {
   db.prepare(`INSERT INTO recruitment_jobs
@@ -123,7 +130,19 @@ const audit = db.prepare(statements[2][1])
 for (const target of ['interview', 'offer']) {
   db.exec('BEGIN')
   move.run(target, 'now', 'workspace-a', 'valid', 'new')
-  audit.run(target, 'new', target, 'admin', 'now', 'workspace-a', 'valid', target)
+  audit.run(
+    target,
+    'new',
+    target,
+    'admin',
+    'now',
+    null,
+    '',
+    null,
+    'workspace-a',
+    'valid',
+    target
+  )
   db.exec('COMMIT')
 }
 assert.deepEqual(

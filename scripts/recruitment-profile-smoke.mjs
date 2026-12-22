@@ -37,7 +37,8 @@ for (const folder of [
   '20261212182000_recruitment_cvs',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
-  '20261212200000_recruitment_access'
+  '20261212200000_recruitment_access',
+  '20261222110000_recruitment_stage_actions'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -131,7 +132,8 @@ db.exec(`
     ('app2','a','j2','c1','hired','2026-03-02T00:00:00.000Z','2026-03-02'),
     ('app3','a','j1','c2','screening','2026-03-03T00:00:00.000Z','2026-03-03'),
     ('appb','b','jb','cb','interview','2026-03-04T00:00:00.000Z','2026-03-04');
-  INSERT INTO recruitment_stage_history VALUES
+  INSERT INTO recruitment_stage_history
+    (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at) VALUES
     ('h1','a','app1',NULL,'new',NULL,'2026-03-01T00:00:00.000Z'),
     ('h2','a','app1','new','interview','rec','2026-03-05T00:00:00.000Z'),
     ('h3','a','app2',NULL,'new','rec','2026-03-02T00:00:00.000Z'),
@@ -339,14 +341,20 @@ assert.deepEqual(ownerApp1.history, [
     fromStage: 'new',
     toStage: 'interview',
     changedByTeam: true,
-    createdAt: '2026-03-05T00:00:00.000Z'
+    createdAt: '2026-03-05T00:00:00.000Z',
+    reason: null,
+    note: '',
+    dueOn: null
   },
   {
     id: 'h1',
     fromStage: null,
     toStage: 'new',
     changedByTeam: false,
-    createdAt: '2026-03-01T00:00:00.000Z'
+    createdAt: '2026-03-01T00:00:00.000Z',
+    reason: null,
+    note: '',
+    dueOn: null
   }
 ])
 assert.deepEqual(

@@ -10,6 +10,10 @@ export type CandidateProfileStageEvent = {
   toStage: string
   changedByTeam: boolean
   createdAt: string
+  /** Why it was rejected, and the date its action was postponed to. */
+  reason: string | null
+  note: string
+  dueOn: string | null
 }
 
 export type CandidateProfileActivity = {

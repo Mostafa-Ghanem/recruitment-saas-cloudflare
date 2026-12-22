@@ -26,6 +26,9 @@ type HistoryRow = {
   to_stage: string
   changed_by_team: number
   created_at: string
+  reason: string | null
+  note: string
+  due_on: string | null
 }
 type ActivityRow = {
   id: string
@@ -120,7 +123,8 @@ export async function loadCandidateProfileHandler(
       ? { results: new Array<HistoryRow>() }
       : db
           .prepare(`SELECT h.id,h.application_id,h.from_stage,h.to_stage,
-            CASE WHEN h.actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,h.created_at
+            CASE WHEN h.actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,h.created_at,
+            h.reason,h.note,h.due_on
             FROM recruitment_stage_history h
             JOIN recruitment_applications a ON a.workspace_id=h.workspace_id AND a.id=h.application_id
             WHERE h.workspace_id=? AND a.candidate_id=?
@@ -159,7 +163,10 @@ export async function loadCandidateProfileHandler(
       fromStage: event.from_stage,
       toStage: event.to_stage,
       changedByTeam: event.changed_by_team === 1,
-      createdAt: event.created_at
+      createdAt: event.created_at,
+      reason: event.reason,
+      note: event.note,
+      dueOn: event.due_on
     })
     historyByApplication.set(event.application_id, list)
   }

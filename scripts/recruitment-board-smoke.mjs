@@ -26,7 +26,8 @@ for (const folder of [
   '20261212180000_recruitment_hiring_activities',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
-  '20261212200000_recruitment_access'
+  '20261212200000_recruitment_access',
+  '20261222110000_recruitment_stage_actions'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -145,12 +146,18 @@ function as(user, role, workspace = 'a') {
 function column(stage, page = 0, search = '', workspaceSlug = 'a') {
   return board.loadRecruitmentBoardColumnHandler({ workspaceSlug, stage, search, page })
 }
-function move(applicationId, stage, expectedStage, workspaceSlug = 'a') {
+function move(
+  applicationId,
+  stage,
+  expectedStage,
+  { workspaceSlug = 'a', action } = {}
+) {
   return moveRecruitmentApplicationHandler({
     workspaceSlug,
     applicationId,
     stage,
-    expectedStage
+    expectedStage,
+    action
   })
 }
 
@@ -190,7 +197,41 @@ assert.equal(hired.total, 0)
 // 4. A fresh move succeeds and writes one history row; replaying the same
 // stale expectation, or a racing colleague's older view, is refused.
 const target = screening.rows[0].id
-assert.deepEqual(await move(target, 'interview', 'screening'), { ok: true })
+const scheduledAt = '2027-01-10T12:30:00.000Z'
+const interviewAction = { kind: 'interview', scheduledAt, details: 'Room 2' }
+// The server asks for the stage's own action, whichever screen sent the move.
+for (const [stage, action, message] of [
+  ['interview', undefined, /needs its action/],
+  ['offer', undefined, /needs its action/],
+  ['rejected', undefined, /needs its action/],
+  ['rejected', { kind: 'postpone', dueOn: '2099-01-01' }, /does not belong/],
+  ['rejected', { kind: 'reject', reason: 'other', note: '  ' }, /reason/],
+  ['shortlisted', interviewAction, /does not belong/],
+  ['interview', { ...interviewAction, scheduledAt: '2027-01-10' }, /time/],
+  ['interview', { kind: 'postpone', dueOn: '' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '2027-02-30' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '2020-01-01' }, /date/],
+  ['offer', { kind: 'offer', details: ' ' }, /terms/]
+]) {
+  // oxlint-disable-next-line no-await-in-loop -- One database; each refusal is checked alone.
+  await assert.rejects(move(target, stage, 'screening', { action }), message)
+}
+// Two saves at once: one moves and records, the other records nothing.
+// oxlint-disable-next-line effect/noNewPromise -- a Node smoke script starts both saves together on purpose
+const race = await Promise.all([
+  move(target, 'interview', 'screening', { action: interviewAction }),
+  move(target, 'interview', 'screening', { action: interviewAction })
+])
+assert.equal(race.filter((result) => result.ok).length, 1)
+assert.deepEqual(
+  db
+    .prepare(
+      'SELECT kind,scheduled_at FROM recruitment_hiring_activities WHERE application_id=?'
+    )
+    .all(target)
+    .map(({ kind, scheduled_at }) => ({ kind, scheduled_at })),
+  [{ kind: 'interview', scheduled_at: scheduledAt }]
+)
 const interview = await column('interview', 0, 'mona')
 assert.equal(interview.total, 1)
 assert.deepEqual(await move(target, 'rejected', 'screening'), {
@@ -235,7 +276,10 @@ await assert.rejects(move(target, 'offer', 'interview'), /permission|access|forb
 as('other', 'owner', 'b')
 const otherCompany = await column('screening', 0, '', 'b')
 assert.equal(otherCompany.total, 1)
-await assert.rejects(move(target, 'offer', 'interview', 'b'), /not found/i)
+await assert.rejects(
+  move(target, 'offer', 'interview', { workspaceSlug: 'b' }),
+  /not found/i
+)
 await assert.rejects(column('screening', 0, '', 'a'), /not found/i)
 assert.equal(
   db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get(target).stage,

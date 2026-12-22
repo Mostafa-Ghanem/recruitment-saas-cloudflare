@@ -1592,7 +1592,10 @@ export const recruitmentStageHistory = sqliteTable(
     fromStage: text('from_stage'),
     toStage: text('to_stage').notNull(),
     actorUserId: text('actor_user_id'),
-    createdAt: isoCreatedAt()
+    createdAt: isoCreatedAt(),
+    reason: text('reason'),
+    note: text('note').notNull().default(''),
+    dueOn: text('due_on')
   },
   (table) => [
     foreignKey({
