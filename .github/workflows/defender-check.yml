@@ -23,3 +23,18 @@ jobs:
           go vet ./...
           if ($LASTEXITCODE -ne 0) { exit 1 }
           go build -o "$env:RUNNER_TEMP/hireflow-defender.exe" .
+  cv-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check real Effect schema and SQLite persistence
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/cv" effect@4.1.0
+          ln -s "$RUNNER_TEMP/cv/node_modules" node_modules
+          node scripts/recruitment-cv-smoke.mjs
