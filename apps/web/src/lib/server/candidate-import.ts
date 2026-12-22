@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
-import { IMPORT_BATCH, type RowProblem } from '../candidate-import'
+import { type RowProblem } from '../candidate-import'
 
 /** Candidate import from a spreadsheet. Client-safe declarations. */
 export type ImportJob = { id: string; title: string; status: string }
@@ -43,16 +43,16 @@ const RowInput = Schema.Struct({
     ])
   )
 })
-export const ImportInput = Schema.Struct({
+const ImportRequest = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   jobId: Schema.NonEmptyString,
   /** False only checks the rows. */
   commit: Schema.Boolean,
-  rows: Schema.Array(RowInput).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(IMPORT_BATCH)
-  )
+  /** At most IMPORT_BATCH; the handler refuses more. */
+  rows: Schema.Array(RowInput)
 })
+// Only the type is exported: an exported schema stays in the browser bundle.
+export type ImportInput = typeof ImportRequest.Type
 const JobsInput = Schema.Struct({ workspaceSlug: Schema.NonEmptyString })
 
 export const loadImportJobsServerFn = createServerFn({ method: 'GET' })
@@ -63,7 +63,7 @@ export const loadImportJobsServerFn = createServerFn({ method: 'GET' })
   })
 
 export const importCandidatesServerFn = createServerFn({ method: 'POST' })
-  .validator(Schema.decodeUnknownSync(ImportInput))
+  .validator(Schema.decodeUnknownSync(ImportRequest))
   .handler(async ({ data }): Promise<Array<ImportRowResult>> => {
     const { importCandidatesHandler } = await import('./candidate-import.effects')
     return importCandidatesHandler(data)

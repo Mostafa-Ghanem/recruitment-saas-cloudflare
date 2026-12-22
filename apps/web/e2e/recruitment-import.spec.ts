@@ -383,6 +383,13 @@ test('spreadsheet candidates are checked, reviewed and imported once', async ({
     )
     expect(invalid.match(/"s":"invalid"/g)).toHaveLength(2)
     expect(await stored()).toEqual(afterBook)
+    const oversized = await replay(page, imported, (body) => {
+      const item = /\{"t":10,"i":3,.*?"o":0\},/.exec(body)?.[0] ?? ''
+      assert(item.includes('Omar Sheet'))
+      return body.replace(item, item.repeat(101))
+    })
+    expect(oversized).toContain('too many rows in one request')
+    expect(await stored()).toEqual(afterBook)
     // Another company's own administrator cannot import into this job.
     const foreign = await replay(phone, imported, (body) => {
       const moved = body.replace(`"${a}"`, `"${b}"`)

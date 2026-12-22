@@ -1,5 +1,11 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
-import { findPerson, readRow, type Person, type RowFields } from '../candidate-import'
+import {
+  findPerson,
+  IMPORT_BATCH,
+  readRow,
+  type Person,
+  type RowFields
+} from '../candidate-import'
 import { phoneSpellings } from '../recruitment-phone'
 import {
   type ImportInput,
@@ -9,7 +15,7 @@ import {
 } from './candidate-import'
 import { authorizedWorkspace } from './recruitment.effects'
 
-type Input = typeof ImportInput.Type
+type Input = ImportInput
 type Row = Input['rows'][number]
 type Known = Person & { applied: boolean }
 /** One application to write, with its candidate when the person is new. */
@@ -147,6 +153,9 @@ async function writeRows(
 export async function importCandidatesHandler(
   input: Input
 ): Promise<Array<ImportRowResult>> {
+  if (input.rows.length === 0 || input.rows.length > IMPORT_BATCH) {
+    throw new Error('Validation: too many rows in one request')
+  }
   const { workspaceId, actorUserId, db } = await authorizedWorkspace(
     input.workspaceSlug,
     'recruit'
