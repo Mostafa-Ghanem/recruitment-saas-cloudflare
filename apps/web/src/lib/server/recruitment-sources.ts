@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
-import { ReportFilters } from './recruitment-report'
+import { ReportFilters } from './report-filters'
 
 export type RecruitmentSource = {
   source: string

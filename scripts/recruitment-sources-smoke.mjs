@@ -31,7 +31,11 @@ const url =
   'data:text/javascript,export const binding = {};export const authorizedWorkspace = async slug => ({workspaceId:slug, db:binding})'
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === './recruitment-sources' || specifier === './recruitment-report') {
+    if (
+      ['./recruitment-sources', './recruitment-report', './report-filters'].includes(
+        specifier
+      )
+    ) {
       return { shortCircuit: true, url: 'data:text/javascript,export {}' }
     }
     if (specifier === '@/lib/report-period') {

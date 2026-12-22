@@ -1,8 +1,6 @@
+import { type ReportFilters } from '@/lib/server/report-filters'
 import { useQuery } from '@tanstack/react-query'
-import {
-  loadTeamReportServerFn,
-  type ReportFilters
-} from '@/lib/server/recruitment-report'
+import { loadTeamReportServerFn } from '@/lib/server/recruitment-report'
 import { ReportTable } from './report-table'
 import { type ReportWords } from './report-words'
 

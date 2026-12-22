@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { ReportFilters } from './report-filters'
 
 /**
  * Recruitment results. Client-safe declarations.
@@ -8,19 +9,6 @@ import { Schema } from 'effect'
  * period, with whatever happened to them until now. An application counts once
  * per figure however often it moved.
  */
-export const ReportFilters = Schema.Struct({
-  workspaceSlug: Schema.NonEmptyString,
-  timeZone: Schema.NonEmptyString,
-  /** First and last calendar day in the viewer's time zone. */
-  from: Schema.String,
-  to: Schema.String,
-  /** Empty for every job. */
-  jobId: Schema.String,
-  /** A normalised utm_source, '' for no source, or null for every source. */
-  source: Schema.NullOr(Schema.String)
-})
-export type ReportFilters = typeof ReportFilters.Type
-
 export const funnelStages = [
   'new',
   'screening',

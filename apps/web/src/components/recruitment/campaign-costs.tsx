@@ -4,7 +4,7 @@ import {
   loadCampaignCostsServerFn,
   type CampaignCost
 } from '@/lib/server/campaign-spend'
-import { type ReportFilters } from '@/lib/server/recruitment-report'
+import { type ReportFilters } from '@/lib/server/report-filters'
 import { CampaignSpend } from './campaign-spend'
 import { formatDay } from './follow-up-words'
 import { ReportTable } from './report-table'

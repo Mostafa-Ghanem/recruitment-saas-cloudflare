@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
-import { ReportFilters } from './recruitment-report'
+import { ReportFilters } from './report-filters'
 
 /** Hand-entered campaign spend and what it cost per applicant. Client-safe. */
 export const spendCurrencies = ['EGP', 'SAR'] as const

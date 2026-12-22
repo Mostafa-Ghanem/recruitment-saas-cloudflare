@@ -1,7 +1,7 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack server function validation follows recruitment.effects.ts. */
 import { Effect } from 'effect'
 import { isReportPeriod } from '@/lib/report-period'
-import { type ReportFilters } from './recruitment-report'
+import { type ReportFilters } from './report-filters'
 import { zonedDayBoundary } from './zoned-day-boundary'
 
 /** One source or campaign name whatever its letter case or extra spaces. */

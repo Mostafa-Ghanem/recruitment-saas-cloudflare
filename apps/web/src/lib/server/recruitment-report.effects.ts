@@ -1,9 +1,6 @@
+import { type ReportFilters } from './report-filters'
 import { campaignKeySql, reachSql, reportCohort } from './recruitment-cohort'
-import {
-  type RecruitmentReport,
-  type ReportFilters,
-  type TeamMemberReport
-} from './recruitment-report'
+import { type RecruitmentReport, type TeamMemberReport } from './recruitment-report'
 import { authorizedWorkspace } from './recruitment.effects'
 
 type Total = number | null

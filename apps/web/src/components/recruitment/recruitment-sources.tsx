@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { type ReportFilters } from '@/lib/server/recruitment-report'
+import { type ReportFilters } from '@/lib/server/report-filters'
 import {
   loadRecruitmentSources,
   type RecruitmentSource

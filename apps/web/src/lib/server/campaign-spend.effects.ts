@@ -10,7 +10,7 @@ import {
 } from './campaign-spend'
 import { calendarDay } from './follow-ups.effects'
 import { campaignKeySql, periodBounds, reachSql } from './recruitment-cohort'
-import { type ReportFilters } from './recruitment-report'
+import { type ReportFilters } from './report-filters'
 import { authorizedWorkspace, clean } from './recruitment.effects'
 
 const MAX_ENTRIES = 300

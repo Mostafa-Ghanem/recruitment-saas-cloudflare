@@ -1,3 +1,4 @@
+import { type ReportFilters } from '@/lib/server/report-filters'
 import { useId, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -5,8 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   loadRecruitmentReportServerFn,
-  type RecruitmentReport as Report,
-  type ReportFilters
+  type RecruitmentReport as Report
 } from '@/lib/server/recruitment-report'
 import { isReportPeriod } from '@/lib/report-period'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
