@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { evaluationInput } from './evaluation-input'
 const scope = { workspaceSlug: Schema.NonEmptyString }
 const workspace = Schema.Struct(scope)
 const access = {
@@ -17,8 +18,7 @@ const assignment = Schema.Struct({
 const review = Schema.Struct({
   ...scope,
   applicationId: Schema.NonEmptyString,
-  score: Schema.Number,
-  details: Schema.NonEmptyString
+  ...evaluationInput
 })
 export type Assignment = typeof assignment.Type
 export type AssignmentResult = { ok: true } | { ok: false; reason: 'stale' }

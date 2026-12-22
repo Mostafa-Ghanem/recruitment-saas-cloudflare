@@ -1,5 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { evaluationInput } from './evaluation-input'
+import { type CriterionScore } from './evaluations'
 
 const applicationFields = {
   workspaceSlug: Schema.NonEmptyString,
@@ -8,10 +10,9 @@ const applicationFields = {
 const Application = Schema.Struct(applicationFields)
 const Activity = Schema.Struct({
   ...applicationFields,
-  kind: Schema.Literals(['note', 'interview', 'feedback', 'offer', 'handoff']),
-  details: Schema.String,
-  scheduledAt: Schema.String,
-  score: Schema.Number,
+  /** Interviews are booked on their own; their history entries only read. */
+  kind: Schema.Literals(['note', 'feedback', 'offer', 'handoff']),
+  ...evaluationInput,
   offerStatus: Schema.String
 })
 
@@ -19,15 +20,14 @@ export type HiringApplication = typeof Application.Type
 export type HiringInput = typeof Activity.Type
 export type HiringActivity = {
   id: string
-  kind: HiringInput['kind']
+  kind: HiringInput['kind'] | 'interview'
   details: string
+  /** The time an interview entry set or cancelled. */
   scheduledAt: string | null
+  interviewEvent: 'booked' | 'rescheduled' | 'cancelled' | null
   score: number | null
+  criteria: Array<CriterionScore>
   offerStatus: string | null
-  /** Interviews only: 1 came, 0 did not, null not recorded. */
-  attended: 0 | 1 | null
-  /** 1 while the interview time is still ahead. */
-  upcoming: 0 | 1 | null
   createdAt: string
 }
 

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { type ProfileSibling } from './candidate-profile'
 import { cn } from '@/lib/utils'
 import { JobShare } from './job-share'
+import { JobCriteria } from './job-criteria'
 import { JobWorkflow } from './job-workflow'
 import {
   loadRecruitmentJobServerFn,
@@ -309,6 +310,13 @@ export function RecruitmentJobDetailView({
         jobId={job.id}
         ar={ar}
         stageLabel={stageLabel}
+      />
+
+      <JobCriteria
+        workspaceSlug={workspaceSlug}
+        actorId={actorId}
+        jobId={job.id}
+        ar={ar}
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

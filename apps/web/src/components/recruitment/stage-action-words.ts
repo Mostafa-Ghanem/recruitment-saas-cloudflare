@@ -9,7 +9,12 @@ export function asksForAction(stage: string): stage is AskingStage {
 }
 
 /** The application a move is about, named so the reader can check it. */
-export type StageRequest = { stage: AskingStage; name: string; jobTitle: string }
+export type StageRequest = {
+  stage: AskingStage
+  applicationId: string
+  name: string
+  jobTitle: string
+}
 
 const reasons: Record<'ar' | 'en', Record<RejectReason, string>> = {
   ar: {
@@ -46,7 +51,8 @@ export const stageActionWords = {
     save: 'حفظ ونقل',
     saving: 'جارٍ الحفظ…',
     failed: 'تعذر الحفظ ولم يُنقل الطلب. بياناتك كما هي، أعد المحاولة.',
-    invalidTime: 'أدخل موعدًا صحيحًا.',
+    invalidTime: 'أدخل موعدًا ومدة صحيحين.',
+    busy: 'أحد المحاورين لديه مقابلة أخرى في هذا الوقت. لم يُنقل الطلب، اختر وقتًا أو محاورًا آخر.',
     when: 'متى؟',
     later: 'تأجيل إلى تاريخ',
     dueOn: 'تاريخ المتابعة',
@@ -54,10 +60,7 @@ export const stageActionWords = {
     interview: {
       title: (job: string) => `نقل إلى المقابلة · ${job}`,
       hint: 'حدد موعد المقابلة، أو أجّل تحديده إلى تاريخ متابعة. لن تُرسل أي رسالة.',
-      now: 'تحديد الموعد الآن',
-      time: 'موعد المقابلة بتوقيت',
-      details: 'المكان أو الرابط أو الملاحظات (اختياري)',
-      fallback: 'مقابلة'
+      now: 'تحديد الموعد الآن'
     },
     offer: {
       title: (job: string) => `نقل إلى العرض · ${job}`,
@@ -84,7 +87,8 @@ export const stageActionWords = {
     saving: 'Saving…',
     failed:
       'Could not save, and the application was not moved. Your entries are still here; try again.',
-    invalidTime: 'Enter a valid time.',
+    invalidTime: 'Enter a valid time and duration.',
+    busy: 'An interviewer already has another interview at that time. The application was not moved; choose another time or interviewer.',
     when: 'When?',
     later: 'Postpone to a date',
     dueOn: 'Follow-up date',
@@ -92,10 +96,7 @@ export const stageActionWords = {
     interview: {
       title: (job: string) => `Move to Interview · ${job}`,
       hint: 'Set the interview time, or postpone it to a follow-up date. No message is sent.',
-      now: 'Schedule now',
-      time: 'Interview time in',
-      details: 'Place, link or notes (optional)',
-      fallback: 'Interview'
+      now: 'Schedule now'
     },
     offer: {
       title: (job: string) => `Move to Offer · ${job}`,

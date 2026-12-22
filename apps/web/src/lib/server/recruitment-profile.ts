@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { type CriterionScore } from './evaluations'
 
 /** The viewer's recruitment access that shaped this profile. */
 export type CandidateProfileAccess = 'admin' | 'recruiter' | 'manager' | 'interviewer'
@@ -20,8 +21,11 @@ export type CandidateProfileActivity = {
   id: string
   kind: 'note' | 'interview' | 'feedback' | 'offer' | 'handoff'
   details: string
+  /** The time an interview entry set or cancelled; history, not the plan. */
   scheduledAt: string | null
+  interviewEvent: 'booked' | 'rescheduled' | 'cancelled' | null
   score: number | null
+  criteria: Array<CriterionScore>
   offerStatus: string | null
   createdAt: string
   /** Written by the viewer. Assignees only ever receive their own feedback. */
@@ -37,6 +41,8 @@ export type CandidateProfileApplication = {
   createdAt: string
   history: Array<CandidateProfileStageEvent>
   activities: Array<CandidateProfileActivity>
+  /** Interviews still on; their details load on their own. */
+  interviews: number
   /** Whether a CV is attached; null when the viewer cannot handle CVs. */
   cv: boolean | null
 }

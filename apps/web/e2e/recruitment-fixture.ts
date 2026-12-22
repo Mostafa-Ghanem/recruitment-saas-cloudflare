@@ -1,4 +1,6 @@
+/* oxlint-disable effect/noNodeBuiltinImport -- The fixture seeds interviews with the committed migration's own statements. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { expect, type Page, type TestInfo } from '@playwright/test'
 import { Schema } from 'effect'
 import {
@@ -142,6 +144,26 @@ export async function seedInTransaction(
   })
   if (statements.length > 0) {
     await bridge(statements)
+  }
+}
+
+const interviewMigration = readFileSync(
+  new URL(
+    '../../../packages/db/migrations/20261222500000_recruitment_interviews/migration.sql',
+    import.meta.url
+  ),
+  'utf8'
+)
+
+/**
+ * Gives every seeded interview entry its interview (30 minutes, one candidate),
+ * with the statements that converted the entries of existing companies.
+ */
+export function bookSeededInterviews(tx: Transaction) {
+  for (const statement of interviewMigration.split('--> statement-breakpoint')) {
+    if (statement.includes('interview_id IS NULL;')) {
+      tx.prepare(statement).run()
+    }
   }
 }
 
@@ -342,5 +364,6 @@ export async function seedReviewCompany(
     )
     // Salma: hired and referred to HR for approval.
     activity(tx, 8, 'handoff', '', null, null, iso(-3_600_000))
+    bookSeededInterviews(tx)
   })
 }

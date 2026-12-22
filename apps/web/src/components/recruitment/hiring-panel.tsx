@@ -1,10 +1,8 @@
-import { ShareOffer, InterviewInvite } from './offer-sharing'
-import { InterviewAttendance } from './interview-attendance'
+import { ShareOffer } from './offer-sharing'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,23 +11,31 @@ import {
   loadHiringActivities,
   type HiringActivity
 } from '@/lib/server/hiring'
+import { loadCriteriaServerFn } from '@/lib/server/evaluations'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
-import { zonedInterviewTime } from './interview-time'
+import { EvaluationFields } from './evaluation-fields'
+import { criteriaLine, readEvaluation } from './evaluation-form'
+import { InterviewSection } from './interview-section'
+import { interviewWords } from './interview-words'
 
-const kinds = ['note', 'interview', 'feedback', 'offer', 'handoff'] as const
+const kinds = ['note', 'feedback', 'offer', 'handoff'] as const
 const statuses = ['draft', 'sent', 'accepted', 'declined'] as const
 type Kind = (typeof kinds)[number]
 type Props = {
   applicationId: string
   workspaceSlug: string
+  actorId: string
+  jobId: string
   ar: boolean
-  stage?: string
+  stage: string
   email?: string
 }
 
 export function HiringPanel({
   applicationId,
   workspaceSlug,
+  actorId,
+  jobId,
   ar,
   stage,
   email = ''
@@ -52,8 +58,17 @@ export function HiringPanel({
     accepted: ar ? 'مقبول' : 'Accepted',
     declined: ar ? 'مرفوض' : 'Declined'
   }
+  // A colleague may change the job's criteria; a refused save reloads them.
+  const criteriaQuery = useQuery({
+    queryKey: ['application-criteria', actorId, workspaceSlug, applicationId],
+    enabled: open && kind === 'feedback',
+    retry: false,
+    queryFn: () =>
+      loadCriteriaServerFn({ data: { workspaceSlug, about: { applicationId } } })
+  })
+  const criteria = criteriaQuery.data?.labels ?? []
   const handedOff = activities?.some((item) => item.kind === 'handoff')
-  const blocked = kind === 'handoff' && (handedOff || (stage && stage !== 'hired'))
+  const blocked = kind === 'handoff' && (handedOff || stage !== 'hired')
   const scope = { workspaceSlug, applicationId }
 
   const saveLabel = ar ? 'حفظ' : 'Save'
@@ -92,16 +107,7 @@ export function HiringPanel({
     const form = event.currentTarget
     const fields = new FormData(form)
     const detailsValue = fields.get('details')
-    const scheduled = fields.get('scheduledAt')
     const details = detailsValue instanceof File ? '' : (detailsValue ?? '').trim()
-    const scheduledAt =
-      kind === 'interview' && scheduled && !(scheduled instanceof File)
-        ? zonedInterviewTime(scheduled, viewerTimeZone())
-        : null
-    if (kind === 'interview' && !scheduledAt) {
-      setMessage('empty')
-      return
-    }
     if (!details && kind !== 'handoff') {
       setMessage('empty')
       return
@@ -115,15 +121,16 @@ export function HiringPanel({
         data: {
           ...scope,
           kind,
-          details,
-          scheduledAt: scheduledAt ?? '',
-          score: Number(fields.get('score')),
+          ...(kind === 'feedback'
+            ? readEvaluation(fields, criteria)
+            : { score: 0, criteria: [], details }),
           offerStatus: offerStatus ?? ''
         }
       })
     } catch {
       setBusy(false)
       setMessage('failed')
+      void criteriaQuery.refetch()
       return
     }
     form.reset()
@@ -176,6 +183,13 @@ export function HiringPanel({
                 </Button>
               </div>
             )}
+            <InterviewSection
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              application={{ id: applicationId, jobId, stage }}
+              email={email}
+              ar={ar}
+            />
             {activities && (
               <>
                 <form onSubmit={(event) => void save(event)}>
@@ -200,35 +214,13 @@ export function HiringPanel({
                         </Button>
                       ))}
                     </div>
-                    {kind === 'interview' && (
-                      <>
-                        <Label htmlFor={`${id}-date`}>
-                          {ar ? 'موعد المقابلة بتوقيت ' : 'Interview time in '}
-                          <bdi>{viewerTimeZone()}</bdi>
-                        </Label>
-                        <Input
-                          id={`${id}-date`}
-                          type="datetime-local"
-                          name="scheduledAt"
-                          required
-                        />
-                      </>
+                    {kind === 'feedback' && criteriaQuery.isSuccess && (
+                      <EvaluationFields labels={criteria} ar={ar} />
                     )}
-                    {kind === 'feedback' && (
-                      <>
-                        <Label htmlFor={`${id}-score`}>
-                          {ar ? 'التقييم من ١ إلى ٥' : 'Score from 1 to 5'}
-                        </Label>
-                        <Input
-                          id={`${id}-score`}
-                          name="score"
-                          type="number"
-                          min={1}
-                          max={5}
-                          step={1}
-                          required
-                        />
-                      </>
+                    {kind === 'feedback' && criteriaQuery.isError && (
+                      <p role="alert">
+                        {ar ? 'تعذر تحميل المعايير.' : 'Could not load the criteria.'}
+                      </p>
                     )}
                     {kind === 'offer' && (
                       <RadioGroup
@@ -256,17 +248,21 @@ export function HiringPanel({
                     )}
                     {!blocked && (
                       <>
-                        <Label htmlFor={`${id}-details`}>
-                          {kind === 'handoff' ? optionalLabel : detailsLabel}
-                        </Label>
-                        <Textarea
-                          key={kind}
-                          id={`${id}-details`}
-                          name="details"
-                          maxLength={2000}
-                          required={kind !== 'handoff'}
-                          dir="auto"
-                        />
+                        {kind !== 'feedback' && (
+                          <>
+                            <Label htmlFor={`${id}-details`}>
+                              {kind === 'handoff' ? optionalLabel : detailsLabel}
+                            </Label>
+                            <Textarea
+                              key={kind}
+                              id={`${id}-details`}
+                              name="details"
+                              maxLength={2000}
+                              required={kind !== 'handoff'}
+                              dir="auto"
+                            />
+                          </>
+                        )}
                         {message === 'empty' && (
                           <p role="alert">{ar ? 'أدخل التفاصيل.' : 'Enter details.'}</p>
                         )}
@@ -280,7 +276,9 @@ export function HiringPanel({
                         <Button
                           type="submit"
                           className="justify-self-start"
-                          disabled={busy}
+                          disabled={
+                            busy || (kind === 'feedback' && !criteriaQuery.isSuccess)
+                          }
                         >
                           {kind === 'handoff' ? labels.handoff : saveLabel}
                         </Button>
@@ -296,7 +294,6 @@ export function HiringPanel({
                   applicationId={applicationId}
                   email={email}
                   canShare={stage === 'offer'}
-                  onAttendance={() => void refresh()}
                 />
               </>
             )}
@@ -314,16 +311,14 @@ function ActivityList({
   workspaceSlug,
   applicationId,
   email,
-  canShare,
-  onAttendance
+  canShare
 }: {
   workspaceSlug: string
   applicationId: string
   email: string
   canShare: boolean
-  onAttendance: () => void
   activities: Array<HiringActivity>
-  labels: Record<Kind | (typeof statuses)[number], string>
+  labels: Record<HiringActivity['kind'] | (typeof statuses)[number], string>
   ar: boolean
 }) {
   const latestOffer = activities.find((item) => item.kind === 'offer')
@@ -353,6 +348,11 @@ function ActivityList({
             <div className="flex flex-wrap items-baseline gap-2">
               <strong>{labels[item.kind]}</strong>
               {status && <span>{labels[status]}</span>}
+              {item.interviewEvent && (
+                <span>
+                  {interviewWords[ar ? 'ar' : 'en'].events[item.interviewEvent]}
+                </span>
+              )}
               {item.score !== null && <bdi>{item.score}/5</bdi>}
               <time
                 dateTime={item.createdAt}
@@ -367,29 +367,13 @@ function ActivityList({
                 {dates.format(new Date(item.scheduledAt))}
               </time>
             )}
+            {item.criteria.length > 0 && (
+              <p dir="auto">{criteriaLine(item.criteria)}</p>
+            )}
             {item.details && (
               <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
                 {item.details}
               </p>
-            )}
-            {item.scheduledAt && (
-              <InterviewInvite
-                ar={ar}
-                id={item.id}
-                scheduledAt={item.scheduledAt}
-                createdAt={item.createdAt}
-                email={email}
-              />
-            )}
-            {item.scheduledAt && (
-              <InterviewAttendance
-                key={`${item.id}-${item.attended}`}
-                workspaceSlug={workspaceSlug}
-                applicationId={applicationId}
-                interview={item}
-                ar={ar}
-                onSaved={onAttendance}
-              />
             )}
             {latestOffer?.id === item.id &&
               (status === 'draft' || status === 'sent') &&

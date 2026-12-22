@@ -4,8 +4,11 @@ import { type StageAction } from '@/lib/server/recruitment'
 import { StageActionDialog } from './stage-action-dialog'
 import { asksForAction, type StageRequest } from './stage-action-words'
 
-/** `conflict`: someone else moved it first. `failed`: nothing was saved. */
-export type MoveOutcome = 'moved' | 'conflict' | 'failed'
+/**
+ * `conflict`: someone else moved it first. `busy`: an interviewer is taken then.
+ * `failed`: nothing was saved.
+ */
+export type MoveOutcome = 'moved' | 'conflict' | 'busy' | 'failed'
 
 /**
  * The one way to move an application, whichever control asked. A stage with an
@@ -13,10 +16,12 @@ export type MoveOutcome = 'moved' | 'conflict' | 'failed'
  * stage moves at once. `move` runs the server call and reports the outcome.
  */
 export function useStageMove<Item>({
+  workspaceSlug,
   ar,
   describe,
   move
 }: {
+  workspaceSlug: string
   ar: boolean
   describe: (item: Item) => Omit<StageRequest, 'stage'>
   move: (item: Item, to: string, action?: StageAction) => Promise<MoveOutcome>
@@ -35,11 +40,12 @@ export function useStageMove<Item>({
   }
   const dialog = (
     <StageActionDialog
+      workspaceSlug={workspaceSlug}
       ar={ar}
       request={asking && { ...describe(asking.item), stage: asking.stage }}
       onSave={async (action) => {
         if (!asking) {
-          return true
+          return 'closed'
         }
         const outcome = await move(asking.item, asking.stage, action)
         if (outcome === 'moved') {
@@ -48,8 +54,9 @@ export function useStageMove<Item>({
           // A postponed action opens or advances the follow-up.
           void client.invalidateQueries({ queryKey: ['follow-up'] })
           void client.invalidateQueries({ queryKey: ['recruitment-today'] })
+          void client.invalidateQueries({ queryKey: ['interviews'] })
         }
-        return outcome !== 'failed'
+        return outcome === 'busy' || outcome === 'failed' ? outcome : 'closed'
       }}
       onClose={() => setAsking(null)}
     />

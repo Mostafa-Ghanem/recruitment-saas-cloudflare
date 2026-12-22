@@ -16,6 +16,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
+import { bookSeededInterviewsSql } from './recruitment-interview-seed.mjs'
 
 const db = new DatabaseSync(':memory:')
 db.exec(`
@@ -33,7 +34,8 @@ for (const folder of [
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
   '20261212200000_recruitment_access',
-  '20261222200000_recruitment_follow_ups'
+  '20261222200000_recruitment_follow_ups',
+  '20261222500000_recruitment_interviews'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -61,6 +63,9 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (['./interviews', './interview-plan', './evaluations'].includes(specifier)) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './public-careers-cache') {
       // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
       return {
@@ -76,6 +81,8 @@ const hooks = registerHooks({
         './recruitment.effects',
         './recruitment-today.effects',
         './recruitment-today-window',
+        './interview-booking',
+        './evaluation-record',
         './zoned-day-boundary'
       ].includes(specifier)
     ) {
@@ -187,6 +194,7 @@ function activity(workspace, id, kind, at, actor = 'owner') {
     kind === 'feedback' ? 4 : null,
     kind === 'feedback' ? at : '2026-01-01T00:00:00.000Z'
   )
+  db.exec(bookSeededInterviewsSql)
 }
 // 41 interviews today, each already evaluated by the owner.
 const scheduledToday = []
@@ -323,9 +331,10 @@ const riyadhDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).
 )
 const interviews = db
   .prepare(
-    `SELECT DISTINCT a.id, h.scheduled_at AS at FROM recruitment_hiring_activities h
-    JOIN recruitment_applications a ON a.id=h.application_id
-    WHERE h.workspace_id='a' AND h.kind='interview' AND a.stage NOT IN ('rejected','withdrawn')`
+    `SELECT DISTINCT a.id, i.starts_at AS at FROM recruitment_interviews i
+    JOIN recruitment_interview_participants p ON p.interview_id=i.id
+    JOIN recruitment_applications a ON a.id=p.application_id
+    WHERE i.workspace_id='a' AND a.stage NOT IN ('rejected','withdrawn')`
   )
   .all()
 const riyadhIds = new Set(

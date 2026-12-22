@@ -1,10 +1,13 @@
 import { type AttendanceInput } from './interview-attendance'
 import { authorizedWorkspace } from './recruitment.effects'
 
-// Only an interview of this application, in this company, that already started.
-const startedInterview = `SELECT h.id FROM recruitment_hiring_activities h
-  WHERE h.workspace_id=? AND h.application_id=? AND h.id=? AND h.kind='interview'
-  AND h.scheduled_at<=?`
+// Only this candidate's place in an interview of this company that stands and
+// already started. The place's history entry carries the record.
+const startedInterview = `SELECT q.activity_id AS id
+  FROM recruitment_interview_participants q
+  JOIN recruitment_interviews i ON i.id=q.interview_id AND i.workspace_id=q.workspace_id
+  WHERE q.workspace_id=? AND q.application_id=? AND q.interview_id=?
+  AND i.state='scheduled' AND i.starts_at<=?`
 
 export async function recordAttendanceHandler(
   input: AttendanceInput
@@ -14,7 +17,7 @@ export async function recordAttendanceHandler(
     'recruit'
   )
   const now = new Date().toISOString()
-  const interview = [workspaceId, input.applicationId, input.activityId, now]
+  const interview = [workspaceId, input.applicationId, input.interviewId, now]
   let statement: D1PreparedStatement
   if (input.expected === null) {
     if (input.attended === null) {

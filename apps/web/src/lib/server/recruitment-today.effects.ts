@@ -4,6 +4,7 @@ import {
   dueFollowUpSql,
   interviewTodaySql,
   overdueFollowUpSql,
+  ownInterviewSql,
   pendingApprovalSql,
   pendingEvaluationSql,
   todayWindow
@@ -41,10 +42,12 @@ export async function loadRecruitmentTodayHandler(input: {
   const now = new Date().toISOString()
   const row = await db
     .prepare(`SELECT
-      (SELECT min(t.scheduled_at) FROM recruitment_applications a
-        JOIN recruitment_hiring_activities t ON t.application_id=a.id AND t.workspace_id=a.workspace_id
-        WHERE a.workspace_id=? AND a.stage NOT IN ('rejected','withdrawn') AND t.kind='interview'
-        AND t.scheduled_at>? AND t.scheduled_at<=? ${scope}) AS upcoming,
+      (SELECT min(t.starts_at) FROM recruitment_interviews t
+        JOIN recruitment_interview_participants q ON q.interview_id=t.id
+        JOIN recruitment_applications a ON a.workspace_id=q.workspace_id AND a.id=q.application_id
+        WHERE t.workspace_id=? AND a.stage NOT IN ('rejected','withdrawn')
+        AND t.state='scheduled' AND t.starts_at>? AND t.starts_at<=?
+        AND ${ownInterviewSql} ${scope}) AS upcoming,
       (SELECT count(*) FROM recruitment_applications a
         WHERE a.workspace_id=? AND ${interviewTodaySql} ${scope}) AS interviews,
       (SELECT count(*) FROM recruitment_applications a
@@ -59,13 +62,19 @@ export async function loadRecruitmentTodayHandler(input: {
       workspaceId,
       now,
       window.end,
+      evaluator,
+      evaluator,
       ...scopeArgs,
       workspaceId,
       window.start,
       window.end,
+      evaluator,
+      evaluator,
       ...scopeArgs,
       workspaceId,
       now,
+      evaluator,
+      evaluator,
       evaluator,
       evaluator,
       ...scopeArgs,

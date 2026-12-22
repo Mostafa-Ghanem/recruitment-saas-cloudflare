@@ -10,7 +10,8 @@ db.exec(
 for (const name of [
   '20261102173000_recruitment_mvp',
   '20261212180000_recruitment_hiring_activities',
-  '20261212200000_recruitment_access'
+  '20261212200000_recruitment_access',
+  '20261222500000_recruitment_interviews'
 ]) {
   db.exec(
     readFileSync(
@@ -38,22 +39,29 @@ const src = readFileSync(
   new URL('../apps/web/src/lib/server/recruitment-team.effects.ts', import.meta.url),
   'utf8'
 )
+const [, sameCriteriaSql] = readFileSync(
+  new URL('../apps/web/src/lib/server/evaluation-record.ts', import.meta.url),
+  'utf8'
+).match(/sameCriteriaSql = `([^`]+)`/)
 // A stale assignment, a different job or a different tenant must never allow feedback.
 // Restoring a snapshot must preserve the same visibility and feedback attribution.
 const feedbackSql = src
   .split('export async function evaluate(')[1]
   .split('.prepare(`')[1]
   .split('`')[0]
+  .replace(/\$\{sameCriteriaSql\}/, sameCriteriaSql)
 const feedback = db.prepare(feedbackSql)
-function submit(user, workspace, application) {
+function submit(user, workspace, application, criteria = []) {
   return feedback.run(
     crypto.randomUUID(),
     'Synthetic',
     4,
+    criteria.length ? JSON.stringify(criteria) : null,
     'now',
     user,
     workspace,
-    application
+    application,
+    JSON.stringify(criteria.map(({ label }) => label))
   ).changes
 }
 // The handler appends optional Today filters, then this order and page.
@@ -77,10 +85,17 @@ assert.equal(submit('u', 'a', '3'), 0)
 assert.equal(submit('u', 'b', '3'), 0)
 assert.equal(submit('v', 'a', '1'), 0)
 assert.equal(submit('u', 'a', '1'), 1)
+// An evaluation must score exactly the job's current criteria.
+db.exec("INSERT INTO recruitment_job_criteria VALUES('a','1','[\"Skills\"]',1,'now')")
+assert.equal(submit('u', 'a', '1'), 0)
+assert.equal(submit('u', 'a', '1', [{ label: 'Old', score: 4 }]), 0)
+assert.equal(submit('u', 'a', '1', [{ label: 'Skills', score: 4 }]), 1)
+db.exec('DELETE FROM recruitment_job_criteria')
 assert.equal(submit('v', 'b', '3'), 1)
-assert.equal(read()[0].submitted, 1)
+assert.equal(read()[0].submitted, 2)
 assert.deepEqual(Object.keys(read()[0]).toSorted(), [
   'id',
+  'labels',
   'name',
   'permission',
   'stage',

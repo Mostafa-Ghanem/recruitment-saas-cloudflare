@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect, test, type Locator } from '@playwright/test'
 import {
+  bookSeededInterviews,
   openLocalD1,
   recruitmentRoute,
   registerOwner,
@@ -124,6 +125,7 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
       activity(tx, `${noor}-design`, owner, 'feedback', 'Owner feedback', 4)
       activity(tx, `${noor}-design`, member, 'feedback', 'Interviewer feedback', 5)
       activity(tx, `${noor}-sales`, owner, 'note', 'Sales note')
+      bookSeededInterviews(tx)
     })
 
     // Owner: open from the list, see both applications and everything.

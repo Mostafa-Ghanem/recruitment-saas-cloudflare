@@ -20,7 +20,8 @@ for (const folder of [
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
   '20261222110000_recruitment_stage_actions',
-  '20261222200000_recruitment_follow_ups'
+  '20261222200000_recruitment_follow_ups',
+  '20261222500000_recruitment_interviews'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -45,6 +46,9 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (['./interviews', './interview-plan', './evaluations'].includes(specifier)) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './public-careers-cache') {
       // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
       return {
@@ -55,7 +59,14 @@ const hooks = registerHooks({
     if (mocks.has(specifier)) {
       return { shortCircuit: true, url: runtime }
     }
-    if (['./recruitment-today-window', './zoned-day-boundary'].includes(specifier)) {
+    if (
+      [
+        './recruitment-today-window',
+        './zoned-day-boundary',
+        './interview-booking',
+        './evaluation-record'
+      ].includes(specifier)
+    ) {
       return next(`${specifier}.ts`, context)
     }
     if (specifier === './recruitment-today') {
@@ -167,7 +178,7 @@ function approve(slug = workspaceSlug) {
   return convertHire({ ...scope, workspaceSlug: slug, startDate: '2027-01-03' })
 }
 function handoff() {
-  return add({ ...scope, kind: 'handoff', details: '' })
+  return add({ ...scope, kind: 'handoff', score: 0, criteria: [], details: '' })
 }
 await assert.rejects(handoff(), /unavailable/)
 await move('hired')

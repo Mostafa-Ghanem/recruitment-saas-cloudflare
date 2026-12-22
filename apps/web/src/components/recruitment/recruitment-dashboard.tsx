@@ -11,6 +11,7 @@ import { todayFilters } from '@/lib/server/recruitment-today'
 import { RecruitmentBoard, type BoardPosition } from './recruitment-board'
 import { CandidateProfile, type ProfileSibling } from './candidate-profile'
 import { StageEventNote } from './stage-event-note'
+import { InterviewCalendar } from './interview-calendar'
 import { useStageMove, type MoveOutcome } from './use-stage-move'
 import { RecruitmentJobDetailView } from './recruitment-job-detail'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
@@ -26,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/lib/button-variants'
 import {
   BriefcaseBusinessIcon,
+  CalendarDaysIcon,
   CirclePlusIcon,
   FileUserIcon,
   MapPinIcon,
@@ -51,6 +53,7 @@ import {
 import { WorkspaceShell } from '@/components/workspace-shell'
 
 type Tab = 'jobs' | 'candidates'
+type CandidateView = 'list' | 'board' | 'calendar'
 type Dialog = 'job' | 'candidate' | null
 type FormJob = {
   title: string
@@ -163,6 +166,7 @@ const words = {
     viewLabel: 'طريقة العرض',
     viewList: 'قائمة',
     viewBoard: 'لوحة',
+    viewCalendar: 'تقويم',
     openProfile: (name: string) => `افتح ملف ${name}`,
     stageConflict: 'لم تُحفظ المرحلة: غيّرها عضو آخر قبلك. عرضنا المرحلة الحالية.',
     publishRequirements:
@@ -259,6 +263,7 @@ const words = {
     viewLabel: 'View',
     viewList: 'List',
     viewBoard: 'Board',
+    viewCalendar: 'Calendar',
     openProfile: (name: string) => `Open ${name}'s profile`,
     stageConflict:
       'Stage not saved: someone else changed it first. Showing the current stage.',
@@ -319,8 +324,11 @@ export function RecruitmentDashboard({
   const navigate = useNavigate()
   const routeSearch = useSearch({ strict: false })
   const tab: Tab = routeSearch.tab === 'candidates' ? 'candidates' : 'jobs'
-  const view: 'list' | 'board' =
-    tab === 'candidates' && routeSearch.view === 'board' ? 'board' : 'list'
+  const view: CandidateView =
+    tab === 'candidates' &&
+    (routeSearch.view === 'board' || routeSearch.view === 'calendar')
+      ? routeSearch.view
+      : 'list'
   // A job's detail is its own URL inside the jobs tab (2D.5).
   const jobId = tab === 'jobs' && routeSearch.job ? routeSearch.job : null
   function showJob(id: string | null) {
@@ -336,7 +344,7 @@ export function RecruitmentDashboard({
       resetScroll: id !== null
     })
   }
-  function showView(nextTab: Tab, nextView: 'list' | 'board' = view) {
+  function showView(nextTab: Tab, nextView: CandidateView = view) {
     void navigate({
       to: '.',
       search: (previous) => ({
@@ -344,7 +352,7 @@ export function RecruitmentDashboard({
         tab: nextTab,
         action: undefined,
         job: undefined,
-        view: nextTab === 'candidates' && nextView === 'board' ? 'board' : undefined
+        view: nextTab === 'candidates' && nextView !== 'list' ? nextView : undefined
       }),
       resetScroll: false
     })
@@ -352,7 +360,7 @@ export function RecruitmentDashboard({
   function setTab(next: Tab) {
     showView(next)
   }
-  function setView(next: 'list' | 'board') {
+  function setView(next: CandidateView) {
     showView('candidates', next)
   }
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -547,8 +555,13 @@ export function RecruitmentDashboard({
 
   // The list's stage control asks for the target stage's action first.
   const stageMove = useStageMove<RecruitmentOverview['applications'][number]>({
+    workspaceSlug,
     ar: lang === 'ar',
-    describe: (app) => ({ name: app.full_name, jobTitle: app.job_title }),
+    describe: (app) => ({
+      applicationId: app.id,
+      name: app.full_name,
+      jobTitle: app.job_title
+    }),
     move: moveFromList
   })
 
@@ -569,12 +582,17 @@ export function RecruitmentDashboard({
           }
         }),
       false,
-      (move) => (move.ok ? t.saved : t.stageConflict)
+      (move) => {
+        if (move.ok) {
+          return t.saved
+        }
+        return move.reason === 'busy' ? t.failed : t.stageConflict
+      }
     )
     if (!result) {
       return 'failed'
     }
-    return result.ok ? 'moved' : 'conflict'
+    return result.ok ? 'moved' : result.reason
   }
 
   // The sidebar's "Hiring approvals" entry deep-links here with
@@ -718,6 +736,9 @@ export function RecruitmentDashboard({
   let heading: string = jobsTab ? t.jobs : t.applicants
   if (view === 'board') {
     heading = lang === 'ar' ? 'المسار' : 'Pipeline'
+  }
+  if (view === 'calendar') {
+    heading = lang === 'ar' ? 'المقابلات' : 'Interviews'
   }
   if (today) {
     heading = lang === 'ar' ? 'يومي' : 'My day'
@@ -925,7 +946,7 @@ export function RecruitmentDashboard({
                   {t.applicants}
                 </Button>
               </div>
-              {!today && !jobId && (
+              {!today && !jobId && view !== 'calendar' && (
                 <Label className="relative w-full sm:w-72">
                   <SearchIcon
                     aria-hidden
@@ -1161,7 +1182,8 @@ export function RecruitmentDashboard({
                           {(
                             [
                               ['list', t.viewList, ListIcon],
-                              ['board', t.viewBoard, KanbanIcon]
+                              ['board', t.viewBoard, KanbanIcon],
+                              ['calendar', t.viewCalendar, CalendarDaysIcon]
                             ] as const
                           ).map(([value, label, Icon]) => (
                             <Button
@@ -1181,7 +1203,15 @@ export function RecruitmentDashboard({
                             </Button>
                           ))}
                         </fieldset>
-                        {view === 'board' ? (
+                        {view === 'calendar' && (
+                          <InterviewCalendar
+                            workspaceSlug={workspaceSlug}
+                            actorId={actorId}
+                            ar={lang === 'ar'}
+                            onOpen={openProfile}
+                          />
+                        )}
+                        {view === 'board' && (
                           <RecruitmentBoard
                             key={term}
                             initial={boardPosition}
@@ -1205,7 +1235,8 @@ export function RecruitmentDashboard({
                             }}
                             onOpen={openProfile}
                           />
-                        ) : (
+                        )}
+                        {view === 'list' && (
                           <>
                             <div className="mb-4 flex flex-wrap gap-2">
                               {(
@@ -1389,6 +1420,8 @@ export function RecruitmentDashboard({
                                       workspaceSlug={workspaceSlug}
                                       applicationId={app.id}
                                       ar={lang === 'ar'}
+                                      actorId={actorId}
+                                      jobId={app.job_id}
                                       stage={app.stage}
                                     />
                                   </article>

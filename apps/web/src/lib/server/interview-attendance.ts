@@ -4,8 +4,9 @@ import { Schema } from 'effect'
 const Attended = Schema.NullOr(Schema.Boolean)
 const AttendanceInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
+  /** One candidate of the interview; each has their own record. */
   applicationId: Schema.NonEmptyString,
-  activityId: Schema.NonEmptyString,
+  interviewId: Schema.NonEmptyString,
   /** null clears a mistaken record, back to "not recorded". */
   attended: Attended,
   /** What the viewer saw; a newer answer by someone else wins. */

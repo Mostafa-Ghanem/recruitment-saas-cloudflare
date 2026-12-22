@@ -15,13 +15,20 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { rejectReasons, type StageAction } from '@/lib/server/recruitment'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
-import { calendarDay, zonedInterviewTime } from './interview-time'
+import { InterviewFields } from './interview-fields'
+import { readInterviewPlan } from './interview-plan'
+import { calendarDay } from './interview-time'
+import { interviewWords } from './interview-words'
 import {
   stageActionWords,
   type AskingStage,
   type StageActionWords,
   type StageRequest
 } from './stage-action-words'
+import { useInterviewOptions } from './use-interviews'
+
+/** `busy`: the interview's time is taken. Only `closed` ends the dialog. */
+export type StageSaveOutcome = 'closed' | 'busy' | 'failed'
 
 /**
  * The action of the stage an application is moving to. Nothing moves until it
@@ -29,15 +36,17 @@ import {
  * starts on the safe choice, so a stray keypress never rejects anyone.
  */
 export function StageActionDialog({
+  workspaceSlug,
   request,
   ar,
   onSave,
   onClose
 }: {
+  workspaceSlug: string
   request: StageRequest | null
   ar: boolean
-  /** Resolves false when nothing was saved, which keeps the entries on screen. */
-  onSave: (action: StageAction | undefined) => Promise<boolean>
+  /** Any outcome but `closed` keeps the entries on screen. */
+  onSave: (action: StageAction | undefined) => Promise<StageSaveOutcome>
   onClose: () => void
 }) {
   const start = useRef<HTMLDivElement>(null)
@@ -63,17 +72,18 @@ export function StageActionDialog({
       >
         {request && (
           <StageForm
-            key={request.stage + request.name}
+            key={request.stage + request.applicationId}
+            workspaceSlug={workspaceSlug}
             request={request}
             ar={ar}
             saving={saving}
             onSave={async (action) => {
               setSaving(true)
-              const saved = await onSave(action).finally(() => setSaving(false))
-              if (saved) {
+              const outcome = await onSave(action).finally(() => setSaving(false))
+              if (outcome === 'closed') {
                 onClose()
               }
-              return saved
+              return outcome
             }}
           />
         )}
@@ -91,7 +101,6 @@ function text(fields: FormData, key: string) {
 function readAction(
   stage: AskingStage,
   fields: FormData,
-  t: StageActionWords,
   lang: 'ar' | 'en'
 ): StageAction | undefined | null {
   const details = text(fields, 'stage-details')
@@ -110,22 +119,22 @@ function readAction(
   if (stage === 'offer') {
     return { kind: 'offer', details }
   }
-  const scheduledAt = zonedInterviewTime(text(fields, 'stage-time'), viewerTimeZone())
-  return scheduledAt
-    ? { kind: 'interview', scheduledAt, details: details || t.interview.fallback }
-    : null
+  const plan = readInterviewPlan(fields)
+  return plan && { kind: 'interview', plan }
 }
 
 function StageForm({
+  workspaceSlug,
   request,
   ar,
   saving,
   onSave
 }: {
+  workspaceSlug: string
   request: StageRequest
   ar: boolean
   saving: boolean
-  onSave: (action: StageAction | undefined) => Promise<boolean>
+  onSave: (action: StageAction | undefined) => Promise<StageSaveOutcome>
 }) {
   const t = ar ? stageActionWords.ar : stageActionWords.en
   const { stage, name } = request
@@ -141,7 +150,6 @@ function StageForm({
     const action = readAction(
       stage,
       new FormData(event.currentTarget),
-      t,
       ar ? 'ar' : 'en'
     )
     if (action === null) {
@@ -150,9 +158,10 @@ function StageForm({
     }
     submitted.current = true
     setError('')
-    if (!(await onSave(action))) {
+    const outcome = await onSave(action)
+    if (outcome !== 'closed') {
       submitted.current = false
-      setError(t.failed)
+      setError(t[outcome])
     }
   }
 
@@ -176,7 +185,13 @@ function StageForm({
       {rejecting && <RejectFields t={t} />}
       {stage === 'hired' && <HiredFields t={t} />}
       {(stage === 'interview' || stage === 'offer') && (
-        <TimedFields stage={stage} t={t} />
+        <TimedFields
+          workspaceSlug={workspaceSlug}
+          applicationId={request.applicationId}
+          stage={stage}
+          ar={ar}
+          t={t}
+        />
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -286,15 +301,20 @@ function HiredFields({ t }: { t: StageActionWords }) {
 
 /** Record it now, or postpone it, which always needs a date. */
 function TimedFields({
+  workspaceSlug,
+  applicationId,
   stage,
+  ar,
   t
 }: {
+  workspaceSlug: string
+  applicationId: string
+  ar: boolean
   stage: 'interview' | 'offer'
   t: StageActionWords
 }) {
   const id = useId()
   const [later, setLater] = useState(false)
-  const timeZone = viewerTimeZone()
   return (
     <>
       <RadioGroup
@@ -320,39 +340,50 @@ function TimedFields({
             name="stage-due"
             type="date"
             required
-            min={calendarDay(timeZone)}
+            min={calendarDay(viewerTimeZone())}
             max="2100-12-31"
           />
         </div>
       )}
       {!later && stage === 'interview' && (
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-time`}>
-            <span>
-              {t.interview.time} <bdi>{timeZone}</bdi>
-            </span>
-          </Label>
-          <Input
-            id={`${id}-time`}
-            name="stage-time"
-            type="datetime-local"
-            data-autofocus=""
-            required
-          />
-        </div>
+        <BookingFields
+          workspaceSlug={workspaceSlug}
+          applicationId={applicationId}
+          ar={ar}
+        />
       )}
-      {!later && (
+      {!later && stage === 'offer' && (
         <Label className="grid gap-1.5">
-          <span>{t[stage].details}</span>
+          <span>{t.offer.details}</span>
           <Textarea
             name="stage-details"
             dir="auto"
             maxLength={2000}
-            required={stage === 'offer'}
-            data-autofocus={stage === 'offer' ? '' : undefined}
+            required
+            data-autofocus=""
           />
         </Label>
       )}
+    </>
+  )
+}
+
+/** The interview fields, usable while the interviewers load or when they cannot. */
+function BookingFields({
+  workspaceSlug,
+  applicationId,
+  ar
+}: {
+  workspaceSlug: string
+  applicationId: string
+  ar: boolean
+}) {
+  const t = interviewWords[ar ? 'ar' : 'en']
+  const options = useInterviewOptions(workspaceSlug, { applicationId })
+  return (
+    <>
+      {options.isError && <p role="alert">{t.optionsFailed}</p>}
+      <InterviewFields ar={ar} t={t} interviewers={options.data?.interviewers ?? []} />
     </>
   )
 }

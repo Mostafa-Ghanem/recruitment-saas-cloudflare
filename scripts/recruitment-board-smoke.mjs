@@ -4,7 +4,8 @@
 // 2. The shared search filters one column but not its total.
 // 3. Another company's cards, or another stage's, appear in a column.
 // 4. A move from a stale stage overwrites a newer change made by someone else,
-//    or writes a history row for a move that did not happen.
+//    or writes a history row for a move that did not happen. A move to
+//    Interview saves without its slot, or takes an interviewer's busy one.
 // 5. An unknown stage or page is accepted.
 // 6. Members without recruiting access, or another company's owner, read or move cards.
 import assert from 'node:assert/strict'
@@ -28,7 +29,8 @@ for (const folder of [
   '20261212190000_recruitment_employees',
   '20261212200000_recruitment_access',
   '20261222110000_recruitment_stage_actions',
-  '20261222200000_recruitment_follow_ups'
+  '20261222200000_recruitment_follow_ups',
+  '20261222500000_recruitment_interviews'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -56,6 +58,9 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (['./interviews', './interview-plan', './evaluations'].includes(specifier)) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './public-careers-cache') {
       // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
       return {
@@ -70,6 +75,7 @@ const hooks = registerHooks({
       [
         './recruitment.effects',
         './recruitment-today-window',
+        './interview-booking',
         './zoned-day-boundary'
       ].includes(specifier)
     ) {
@@ -199,7 +205,15 @@ assert.equal(hired.total, 0)
 // stale expectation, or a racing colleague's older view, is refused.
 const target = screening.rows[0].id
 const scheduledAt = '2027-01-10T12:30:00.000Z'
-const interviewAction = { kind: 'interview', scheduledAt, details: 'Room 2' }
+const plan = {
+  startsAt: scheduledAt,
+  minutes: 45,
+  timeZone: 'Africa/Cairo',
+  mode: 'in_person',
+  details: 'Room 2',
+  interviewerIds: []
+}
+const interviewAction = { kind: 'interview', plan }
 // The server asks for the stage's own action, whichever screen sent the move.
 for (const [stage, action, message] of [
   ['interview', undefined, /needs its action/],
@@ -212,7 +226,24 @@ for (const [stage, action, message] of [
   ],
   ['rejected', { kind: 'reject', reason: 'other', note: '  ' }, /reason/],
   ['shortlisted', interviewAction, /does not belong/],
-  ['interview', { ...interviewAction, scheduledAt: '2027-01-10' }, /time/],
+  // Expanded years round-trip through toISOString but sort wrongly as text.
+  ...[
+    '2027-01-10',
+    '+010000-01-01T00:00:00.000Z',
+    '1999-12-31T23:59:59.999Z',
+    '2101-01-01T00:00:00.000Z',
+    '2030-01-01T12:00:00Z'
+  ].map((startsAt) => [
+    'interview',
+    { kind: 'interview', plan: { ...plan, startsAt } },
+    /time/
+  ]),
+  [
+    'interview',
+    { kind: 'interview', plan: { ...plan, timeZone: 'Mars/Olympus' } },
+    /zone/
+  ],
+  ['interview', { kind: 'interview', plan: { ...plan, minutes: 0 } }, /minutes/],
   ['interview', { kind: 'postpone', dueOn: '', lang: 'en' }, /date/],
   ['interview', { kind: 'postpone', dueOn: '2027-02-30', lang: 'en' }, /date/],
   ['interview', { kind: 'postpone', dueOn: '2020-01-01', lang: 'en' }, /date/],

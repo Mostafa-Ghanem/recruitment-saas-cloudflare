@@ -1,4 +1,5 @@
 /* oxlint-disable effect/noNewError, effect/noThrowStatement -- validated server function boundary */
+import { checkedEvaluation, sameCriteriaSql } from './evaluation-record'
 import { authorizedWorkspace } from './recruitment.effects'
 import {
   dueFollowUpSql,
@@ -113,7 +114,8 @@ export async function change(input: Assignment): Promise<AssignmentResult> {
   return saved?.meta.changes ? { ok: true } : { ok: false, reason: 'stale' }
 }
 const reviewSql = `SELECT a.id,c.full_name AS name,j.title,a.stage,r.permission,
- (SELECT count(*) FROM recruitment_hiring_activities h WHERE h.workspace_id=a.workspace_id AND h.application_id=a.id AND h.actor_user_id=m.userId AND h.kind='feedback') AS submitted
+ (SELECT count(*) FROM recruitment_hiring_activities h WHERE h.workspace_id=a.workspace_id AND h.application_id=a.id AND h.actor_user_id=m.userId AND h.kind='feedback') AS submitted,
+ coalesce((SELECT c.labels FROM recruitment_job_criteria c WHERE c.workspace_id=a.workspace_id AND c.job_id=a.job_id),'[]') AS labels
  FROM workspace_members m JOIN recruitment_access r ON r.member_id=m.id AND r.workspace_id=m.workspaceId
  JOIN recruitment_applications a ON a.workspace_id=r.workspace_id AND a.job_id=r.job_id
  JOIN recruitment_jobs j ON j.workspace_id=a.workspace_id AND j.id=a.job_id
@@ -135,10 +137,16 @@ export async function list(
   if (options.filter === 'today') {
     const window = await todayWindow(options.timeZone ?? '')
     filterSql = `AND ${interviewTodaySql}`
-    filterArgs = [window.start, window.end]
+    filterArgs = [window.start, window.end, actorUserId, actorUserId]
   } else if (options.filter === 'evaluation') {
     filterSql = `AND ${pendingEvaluationSql}`
-    filterArgs = [new Date().toISOString(), actorUserId, actorUserId]
+    filterArgs = [
+      new Date().toISOString(),
+      actorUserId,
+      actorUserId,
+      actorUserId,
+      actorUserId
+    ]
   } else if (options.filter) {
     const window = await todayWindow(options.timeZone ?? '')
     filterSql = `AND ${options.filter === 'due' ? dueFollowUpSql : overdueFollowUpSql}`
@@ -156,38 +164,37 @@ export async function list(
       stage: string
       permission: string
       submitted: number
+      labels: string
     }>()
-  return rows.results
+  return rows.results.map((row) => {
+    const criteria: Array<string> = JSON.parse(row.labels)
+    return Object.assign(row, { criteria })
+  })
 }
 export async function evaluate(input: Review) {
   const { db, workspaceId, actorUserId } = await authorizedWorkspace(
     input.workspaceSlug,
     'entry'
   )
-  if (
-    !Number.isInteger(input.score) ||
-    input.score < 1 ||
-    input.score > 5 ||
-    !input.details.trim() ||
-    input.details.length > 2000
-  ) {
-    throw new Error('Invalid review')
-  }
+  const evaluation = checkedEvaluation(input)
   const row = await db
-    .prepare(`INSERT INTO recruitment_hiring_activities(id,workspace_id,application_id,actor_user_id,kind,details,score,created_at)
- SELECT ?,a.workspace_id,a.id,m.userId,'feedback',?,?,?
+    .prepare(`INSERT INTO recruitment_hiring_activities(id,workspace_id,application_id,actor_user_id,kind,details,score,criteria,created_at)
+ SELECT ?,a.workspace_id,a.id,m.userId,'feedback',?,?,?,?
  FROM workspace_members m JOIN recruitment_access r ON r.member_id=m.id AND r.workspace_id=m.workspaceId
  JOIN recruitment_applications a ON a.workspace_id=r.workspace_id AND a.job_id=r.job_id
  WHERE m.userId=? AND m.workspaceId=? AND m.role='member' AND a.id=?
- AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview'))`)
+ AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview'))
+ AND ${sameCriteriaSql}`)
     .bind(
       crypto.randomUUID(),
-      input.details.trim(),
-      input.score,
+      evaluation.details,
+      evaluation.score,
+      evaluation.criteria,
       new Date().toISOString(),
       actorUserId,
       workspaceId,
-      input.applicationId
+      input.applicationId,
+      evaluation.labels
     )
     .run()
   if (row.meta.changes !== 1) {

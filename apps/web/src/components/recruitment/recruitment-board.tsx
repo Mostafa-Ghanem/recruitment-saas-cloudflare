@@ -359,8 +359,13 @@ function useBoardMoves({
   const [pending, setPending] = useState<Record<string, Pending>>({})
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
   const stageMove = useStageMove<RecruitmentApplication>({
+    workspaceSlug,
     ar,
-    describe: (app) => ({ name: app.full_name, jobTitle: app.job_title }),
+    describe: (app) => ({
+      applicationId: app.id,
+      name: app.full_name,
+      jobTitle: app.job_title
+    }),
     move
   })
 
@@ -381,6 +386,7 @@ function useBoardMoves({
     let text = t.moved(app.full_name, stageLabels.get(to) ?? to)
     let failed = false
     let conflict = false
+    let busy = false
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary: a failed save returns the card and is announced
     try {
       const result = await moveRecruitmentApplicationServerFn({
@@ -394,8 +400,9 @@ function useBoardMoves({
       })
       if (!result.ok) {
         failed = true
-        conflict = true
-        text = t.conflict(app.full_name)
+        busy = result.reason === 'busy'
+        conflict = !busy
+        text = busy ? t.error(app.full_name) : t.conflict(app.full_name)
       }
     } catch {
       failed = true
@@ -422,6 +429,9 @@ function useBoardMoves({
       settle()
       await onMoved()
       return 'moved'
+    }
+    if (busy) {
+      return 'busy'
     }
     return conflict ? 'conflict' : 'failed'
   }

@@ -40,10 +40,14 @@ import {
   type CandidateProfileEmployee
 } from '@/lib/server/recruitment-profile'
 import { ContactPanel } from './contact-panel'
+import { criteriaLine } from './evaluation-form'
 import { FollowUpPanel } from './follow-up-panel'
 import { ApplicationSteps } from './application-steps'
+import { InterviewSection } from './interview-section'
+import { interviewWords } from './interview-words'
 import { RecruitmentCv } from './recruitment-cv'
 import { StageEventNote } from './stage-event-note'
+import { TestResults } from './test-results'
 import { useStageMove, type MoveOutcome } from './use-stage-move'
 
 /** One row of the list the profile was opened from, in its on-screen order. */
@@ -95,7 +99,7 @@ const copy = {
     applied: 'تاريخ التقديم',
     history: 'سجل المراحل',
     publicForm: 'من نموذج التقديم',
-    interviews: 'المقابلات',
+    interviews: 'سجل المقابلات',
     scheduled: 'الموعد',
     feedback: 'التقييمات',
     yours: 'تقييمك',
@@ -136,7 +140,7 @@ const copy = {
       new: 'طلب جديد لم يُراجع. ابدأ الفرز.',
       screening: 'قيد المراجعة. قرّر إن كان يدخل القائمة المختصرة.',
       shortlisted: 'في القائمة المختصرة. انقله إلى المقابلة.',
-      interviewNone: 'لم تُجدول مقابلة بعد. جدولها من نشاط التوظيف في قائمة المرشحين.',
+      interviewNone: 'لا توجد مقابلة محددة. حددها من قسم المقابلات بالأسفل.',
       interviewWaiting: 'بانتظار تقييمات المقابلة.',
       interviewReady: (count: string) => `وصلت التقييمات (${count}). قرّر تقديم عرض.`,
       offerAccepted: 'قُبل العرض. سجّل التعيين.',
@@ -187,7 +191,7 @@ const copy = {
     applied: 'Applied',
     history: 'Stage history',
     publicForm: 'from the application form',
-    interviews: 'Interviews',
+    interviews: 'Interview history',
     scheduled: 'Scheduled for',
     feedback: 'Feedback',
     yours: 'Your feedback',
@@ -229,7 +233,7 @@ const copy = {
       screening: 'In screening. Decide whether to shortlist.',
       shortlisted: 'Shortlisted. Move to interview.',
       interviewNone:
-        'No interview scheduled yet. Schedule it from the hiring activity in the candidate list.',
+        'No interview is scheduled. Book it from the Interviews section below.',
       interviewWaiting: 'Waiting for interview feedback.',
       interviewReady: (count: string) =>
         `Feedback is in (${count}). Decide on an offer.`,
@@ -313,9 +317,7 @@ function recruiterStep(
         }
       }
       return {
-        text: activitiesOf('interview').length
-          ? t.steps.interviewWaiting
-          : t.steps.interviewNone,
+        text: application.interviews ? t.steps.interviewWaiting : t.steps.interviewNone,
         to: 'offer'
       }
     }
@@ -392,9 +394,12 @@ function useProfileMove(workspaceSlug: string, t: Copy) {
           ...(action && { action })
         }
       })
-      outcome = result.ok ? 'moved' : 'conflict'
+      outcome = result.ok ? 'moved' : result.reason
       if (!result.ok) {
-        next = { text: t.conflict, failed: true }
+        next = {
+          text: result.reason === 'busy' ? t.moveFailed : t.conflict,
+          failed: true
+        }
       } else if (to === 'rejected') {
         next = { text: t.rejected, failed: false }
       } else {
@@ -494,8 +499,10 @@ export function CandidateProfile({
     data?.applications.find((application) => application.id === shownId) ??
     data?.applications[0]
   const stageMove = useStageMove<CandidateProfileApplication>({
+    workspaceSlug,
     ar,
     describe: (application) => ({
+      applicationId: application.id,
       name: data?.person.fullName ?? '',
       jobTitle: application.jobTitle
     }),
@@ -648,6 +655,9 @@ export function CandidateProfile({
                         : null
                     }
                     workspaceSlug={workspaceSlug}
+                    actorId={actorId}
+                    recruiter={data.access === 'admin' || data.access === 'recruiter'}
+                    email={data.person.email}
                     ar={ar}
                     t={t}
                   />
@@ -976,12 +986,18 @@ function ApplicationSection({
   application,
   employee,
   workspaceSlug,
+  actorId,
+  recruiter,
+  email,
   ar,
   t
 }: {
   application: CandidateProfileApplication
   employee: CandidateProfileEmployee | null
   workspaceSlug: string
+  actorId: string
+  recruiter: boolean
+  email: string | null
   ar: boolean
   t: Copy
 }) {
@@ -1047,6 +1063,21 @@ function ApplicationSection({
           </ol>
         </div>
       )}
+      <InterviewSection
+        workspaceSlug={workspaceSlug}
+        actorId={actorId}
+        application={application}
+        email={email}
+        ar={ar}
+      />
+      {recruiter && (
+        <TestResults
+          workspaceSlug={workspaceSlug}
+          actorId={actorId}
+          applicationId={application.id}
+          ar={ar}
+        />
+      )}
       {groups.map(([key, items]) =>
         items.length === 0 ? null : (
           <div key={key} className="grid gap-2">
@@ -1060,6 +1091,11 @@ function ApplicationSection({
                     )}
                     {item.score !== null && (
                       <bdi className="font-medium">{item.score}/5</bdi>
+                    )}
+                    {item.interviewEvent && (
+                      <Badge variant="outline">
+                        {interviewWords[ar ? 'ar' : 'en'].events[item.interviewEvent]}
+                      </Badge>
                     )}
                     {item.offerStatus && (
                       <Badge variant="outline">
@@ -1079,6 +1115,11 @@ function ApplicationSection({
                       <time dateTime={item.scheduledAt}>
                         {dates.format(new Date(item.scheduledAt))}
                       </time>
+                    </p>
+                  )}
+                  {item.criteria.length > 0 && (
+                    <p dir="auto" className="text-muted-foreground">
+                      {criteriaLine(item.criteria)}
                     </p>
                   )}
                   {item.details && (

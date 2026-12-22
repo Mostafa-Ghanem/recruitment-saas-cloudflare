@@ -1,9 +1,10 @@
 import { useId } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Label } from '@/components/ui/label'
-import { type HiringActivity } from '@/lib/server/hiring'
 import { recordAttendanceServerFn } from '@/lib/server/interview-attendance'
+import { type Interview } from '@/lib/server/interviews'
 import { requisitionField } from './requisition-words'
+import { showsInterviews } from './use-interviews'
 
 const words = {
   ar: {
@@ -12,7 +13,7 @@ const words = {
     yes: 'حضر',
     no: 'لم يحضر',
     upcoming: 'يُسجل الحضور بعد موعد المقابلة.',
-    stale: 'سجّل زميل نتيجة أخرى. حدّث السجل لعرضها.',
+    stale: 'سجّل زميل نتيجة أخرى. القائمة تعرضها الآن.',
     failed: 'تعذر الحفظ. لم يتغير شيء.'
   },
   en: {
@@ -21,26 +22,27 @@ const words = {
     yes: 'Attended',
     no: 'Did not attend',
     upcoming: 'Attendance is recorded after the interview time.',
-    stale: 'A colleague recorded another answer. Reopen the activity to see it.',
+    stale: 'A colleague recorded another answer. The list now shows it.',
     failed: 'Could not save. Nothing changed.'
   }
 }
 
 const values = { yes: true, no: false, none: null }
 
-/** Remounted per stored answer, so an answer saved elsewhere replaces this one. */
+/** One candidate's attendance at one interview. */
 export function InterviewAttendance({
   workspaceSlug,
-  applicationId,
   interview,
-  ar,
-  onSaved
+  person,
+  named,
+  ar
 }: {
   workspaceSlug: string
-  applicationId: string
-  interview: HiringActivity
+  interview: Pick<Interview, 'id' | 'upcoming'>
+  person: Interview['participants'][number]
+  /** Says who, when several candidates share the interview. */
+  named: boolean
   ar: boolean
-  onSaved: () => void
 }) {
   const t = words[ar ? 'ar' : 'en']
   const id = useId()
@@ -50,29 +52,30 @@ export function InterviewAttendance({
       recordAttendanceServerFn({
         data: {
           workspaceSlug,
-          applicationId,
-          activityId: interview.id,
+          applicationId: person.applicationId,
+          interviewId: interview.id,
           attended,
-          expected: interview.attended === null ? null : interview.attended === 1
+          expected: person.attended === null ? null : person.attended === 1
         }
       }),
-    onSuccess: (saved) => {
-      if (saved) {
-        onSaved()
-      }
-    },
-    onSettled: () => client.invalidateQueries({ queryKey: ['recruitment-report'] })
+    // Reloaded after a refusal too, so a colleague's newer answer shows.
+    onSettled: async () => {
+      await client.invalidateQueries({ predicate: showsInterviews })
+      await client.invalidateQueries({ queryKey: ['recruitment-report'] })
+    }
   })
   if (interview.upcoming) {
     return <p className="text-muted-foreground">{t.upcoming}</p>
   }
   let stored: keyof typeof values = 'none'
-  if (interview.attended !== null) {
-    stored = interview.attended === 1 ? 'yes' : 'no'
+  if (person.attended !== null) {
+    stored = person.attended === 1 ? 'yes' : 'no'
   }
   return (
     <div className="grid gap-1">
-      <Label htmlFor={id}>{t.label}</Label>
+      <Label htmlFor={id}>
+        {t.label} {named && <bdi>{person.name}</bdi>}
+      </Label>
       <select
         id={id}
         className={requisitionField}

@@ -106,15 +106,17 @@ export async function loadRecruitmentReportHandler(
         .bind(...cohort.args, workspaceId, workspaceId)
         .first<RecruitmentReport['firstAction']>(),
       db
+        // Each candidate's place counts once, wherever the interview was moved to.
         .prepare(`WITH ${cohort.sql}
           SELECT SUM(t.attended=1) AS attended,SUM(t.attended=0) AS absent,
-          SUM(t.attended IS NULL AND h.scheduled_at<=?) AS unrecorded,
-          SUM(t.attended IS NULL AND h.scheduled_at>?) AS upcoming
-          FROM cohort c CROSS JOIN recruitment_hiring_activities h
-            ON h.workspace_id=c.workspace_id AND h.application_id=c.id
+          SUM(t.attended IS NULL AND i.starts_at<=?) AS unrecorded,
+          SUM(t.attended IS NULL AND i.starts_at>?) AS upcoming
+          FROM cohort c CROSS JOIN recruitment_interview_participants q
+            ON q.workspace_id=c.workspace_id AND q.application_id=c.id
+          CROSS JOIN recruitment_interviews i ON i.id=q.interview_id
           LEFT JOIN recruitment_interview_attendance t
-            ON t.activity_id=h.id AND t.workspace_id=h.workspace_id
-          WHERE h.kind='interview'`)
+            ON t.activity_id=q.activity_id AND t.workspace_id=q.workspace_id
+          WHERE i.state='scheduled'`)
         .bind(...cohort.args, now, now)
         .first<InterviewRow>(),
       // The newest offer record of each application is its answer.
@@ -190,7 +192,8 @@ export async function loadTeamReportHandler(
           ON h.workspace_id=c.workspace_id AND h.application_id=c.id
         WHERE h.actor_user_id IS NOT NULL AND h.from_stage IS NOT NULL
         UNION ALL
-        SELECT h.actor_user_id,c.id,h.kind,0
+        SELECT h.actor_user_id,c.id,CASE WHEN h.interview_event<>'booked'
+          THEN 'interview-change' ELSE h.kind END,0
         FROM cohort c CROSS JOIN recruitment_hiring_activities h
           ON h.workspace_id=c.workspace_id AND h.application_id=c.id
         WHERE h.actor_user_id NOT LIKE 'candidate:%'

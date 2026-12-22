@@ -46,6 +46,8 @@ const stageActionsMigration = fileURLToPath(
   )
 )
 db.exec(readFileSync(stageActionsMigration, 'utf8'))
+// A move checks for the interview it may book; none is booked here.
+db.exec('CREATE TABLE recruitment_interviews(id TEXT PRIMARY KEY)')
 
 function addJob(id, workspaceId, status = 'draft') {
   db.prepare(`INSERT INTO recruitment_jobs
@@ -129,7 +131,7 @@ const move = db.prepare(statements[1][1])
 const audit = db.prepare(statements[2][1])
 for (const target of ['interview', 'offer']) {
   db.exec('BEGIN')
-  move.run(target, 'now', 'workspace-a', 'valid', 'new')
+  move.run(target, 'now', 'workspace-a', 'valid', 'new', null, null)
   audit.run(
     target,
     'new',

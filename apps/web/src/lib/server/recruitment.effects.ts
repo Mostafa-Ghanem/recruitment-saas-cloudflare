@@ -5,6 +5,13 @@ import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-conte
 import { runWorkspaceCapabilities } from '../capabilities'
 import { requireRequestSession } from './auth'
 import { requireWorkspaceAccess, requireWorkspacePermission } from './authorize'
+import {
+  bookingStatements,
+  checkedPlan,
+  closingStatements,
+  interviewersBusy,
+  type CheckedPlan
+} from './interview-booking'
 import { purgePublicCareers } from './public-careers-cache'
 import {
   type MoveApplicationInput,
@@ -133,10 +140,10 @@ export async function loadRecruitmentHandler(input: {
     filterArgs = [window.day, null, null]
   } else if (window) {
     filterSql = `AND ${interviewTodaySql}`
-    filterArgs = [window.start, window.end]
+    filterArgs = [window.start, window.end, null, null]
   } else if (stage === 'evaluation') {
     filterSql = `AND ${pendingEvaluationSql}`
-    filterArgs = [new Date().toISOString(), null, null]
+    filterArgs = [new Date().toISOString(), null, null, null, null]
   }
   type CountRow = {
     jobs_count: number
@@ -452,11 +459,8 @@ type StageRecord = {
   reason: string | null
   note: string
   dueOn: string | null
-  activity: {
-    kind: 'interview' | 'offer' | 'handoff'
-    details: string
-    scheduledAt: string | null
-  } | null
+  activity: { kind: 'offer' | 'handoff'; details: string } | null
+  interview: CheckedPlan | null
 }
 const ACTION_STAGES: Record<StageAction['kind'], ReadonlyArray<string>> = {
   reject: ['rejected'],
@@ -468,7 +472,13 @@ const ACTION_STAGES: Record<StageAction['kind'], ReadonlyArray<string>> = {
 
 /** Checks the action against its stage, whichever screen sent the move. */
 function stageRecord(stage: string, action: StageAction | undefined): StageRecord {
-  const record: StageRecord = { reason: null, note: '', dueOn: null, activity: null }
+  const record: StageRecord = {
+    reason: null,
+    note: '',
+    dueOn: null,
+    activity: null,
+    interview: null
+  }
   if (!action) {
     if (stage === 'rejected' || stage === 'interview' || stage === 'offer') {
       throw new Error('Validation: this stage needs its action')
@@ -498,25 +508,18 @@ function stageRecord(stage: string, action: StageAction | undefined): StageRecor
       return { ...record, dueOn: action.dueOn }
     }
     case 'interview': {
-      const details = clean(action.details, 2000)
-      if (!details || !isStoredInstant(action.scheduledAt)) {
-        throw new Error('Validation: the interview needs a time')
-      }
-      return {
-        ...record,
-        activity: { kind: 'interview', details, scheduledAt: action.scheduledAt }
-      }
+      return { ...record, interview: checkedPlan(action.plan) }
     }
     case 'offer': {
       const details = clean(action.details, 2000)
       if (!details) {
         throw new Error('Validation: write the offer terms')
       }
-      return { ...record, activity: { kind: 'offer', details, scheduledAt: null } }
+      return { ...record, activity: { kind: 'offer', details } }
     }
     case 'handoff': {
       const details = clean(action.details, 2000)
-      return { ...record, activity: { kind: 'handoff', details, scheduledAt: null } }
+      return { ...record, activity: { kind: 'handoff', details } }
     }
   }
 }
@@ -532,10 +535,10 @@ export async function moveRecruitmentApplicationHandler(
     throw new Error('Validation: unsupported recruitment stage')
   }
   const application = await db
-    .prepare(`SELECT stage FROM recruitment_applications
+    .prepare(`SELECT stage,job_id FROM recruitment_applications
     WHERE workspace_id=? AND id=? LIMIT 1`)
     .bind(workspaceId, input.applicationId)
-    .first<{ stage: string }>()
+    .first<{ stage: string; job_id: string }>()
   if (!application) {
     throw new Error('Application not found in this workspace')
   }
@@ -545,18 +548,49 @@ export async function moveRecruitmentApplicationHandler(
   if (application.stage === input.stage) {
     return { ok: true }
   }
-  const { reason, note, dueOn, activity } = stageRecord(input.stage, input.action)
+  const { reason, note, dueOn, activity, interview } = stageRecord(
+    input.stage,
+    input.action
+  )
 
   const now = new Date().toISOString()
   // The conditional update is optimistic: simultaneous edits cannot silently
   // both claim the same old stage. A D1 batch is one transaction, and each
   // INSERT runs only when the statement before it wrote its row, so the stage,
   // its history and its activity are saved together, once, or not at all.
+  const historyId = crypto.randomUUID()
+  const interviewId = crypto.randomUUID()
+  const changeId = crypto.randomUUID()
+  // The interview claims its slot first, and the stage moves only with it.
+  const booking =
+    interview &&
+    bookingStatements(db, {
+      interviewId,
+      changeId,
+      workspaceId,
+      jobId: application.job_id,
+      actorUserId,
+      now,
+      round: null,
+      plan: interview,
+      applicationIds: [input.applicationId],
+      fromStage: application.stage
+    })
+  const update = db
+    .prepare(`UPDATE recruitment_applications
+      SET stage=?,updated_at=? WHERE workspace_id=? AND id=? AND stage=?
+      AND (? IS NULL OR EXISTS (SELECT 1 FROM recruitment_interviews WHERE id=?))`)
+    .bind(
+      input.stage,
+      now,
+      workspaceId,
+      input.applicationId,
+      application.stage,
+      booking ? interviewId : null,
+      interviewId
+    )
   const statements = [
-    db
-      .prepare(`UPDATE recruitment_applications
-      SET stage=?,updated_at=? WHERE workspace_id=? AND id=? AND stage=?`)
-      .bind(input.stage, now, workspaceId, input.applicationId, application.stage),
+    update,
     db
       .prepare(`INSERT INTO recruitment_stage_history
       (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at,
@@ -564,7 +598,7 @@ export async function moveRecruitmentApplicationHandler(
       SELECT ?,workspace_id,id,?,?,?,?,?,?,? FROM recruitment_applications
       WHERE workspace_id=? AND id=? AND stage=? AND changes()=1`)
       .bind(
-        crypto.randomUUID(),
+        historyId,
         application.stage,
         input.stage,
         actorUserId,
@@ -582,9 +616,8 @@ export async function moveRecruitmentApplicationHandler(
     statements.push(
       db
         .prepare(`INSERT INTO recruitment_hiring_activities
-        (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,
-         offer_status,created_at)
-        SELECT ?,workspace_id,id,?,?,?,?,?,? FROM recruitment_applications
+        (id,workspace_id,application_id,actor_user_id,kind,details,offer_status,created_at)
+        SELECT ?,workspace_id,id,?,?,?,?,? FROM recruitment_applications
         WHERE workspace_id=? AND id=? AND changes()=1
         ON CONFLICT(workspace_id,application_id) WHERE kind='handoff' DO NOTHING`)
         .bind(
@@ -592,7 +625,6 @@ export async function moveRecruitmentApplicationHandler(
           actorUserId,
           activity.kind,
           activity.details,
-          activity.scheduledAt,
           activity.kind === 'offer' ? 'draft' : null,
           now,
           workspaceId,
@@ -629,11 +661,26 @@ export async function moveRecruitmentApplicationHandler(
         )
     )
   }
-  const [update] = await db.batch(statements)
-  if (!update || update.meta.changes === 0) {
-    return { ok: false, reason: 'conflict' }
+  if (input.stage === 'rejected' || input.stage === 'withdrawn') {
+    statements.push(
+      ...closingStatements(db, {
+        historyId,
+        workspaceId,
+        applicationId: input.applicationId,
+        actorUserId,
+        now
+      })
+    )
   }
-  return { ok: true }
+  const results = await db.batch(
+    booking ? [booking.claim, ...statements, ...booking.record] : statements
+  )
+  if (results[booking ? 1 : 0]?.meta.changes) {
+    return { ok: true }
+  }
+  const busy =
+    interview && (await interviewersBusy(db, interviewId, workspaceId, interview))
+  return { ok: false, reason: busy ? 'busy' : 'conflict' }
 }
 
 /** Only company owners/admins can enable intake, and only with HTTPS privacy URL. */

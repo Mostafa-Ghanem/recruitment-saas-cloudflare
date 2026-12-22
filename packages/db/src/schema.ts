@@ -28,6 +28,7 @@ import {
   primaryKey,
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -1629,6 +1630,16 @@ export const recruitmentHiringActivities = sqliteTable(
     scheduledAt: text('scheduled_at'),
     score: integer('score'),
     offerStatus: text('offer_status'),
+    /** Interview entries are history; the current time is on the interview. */
+    interviewId: text('interview_id').references(
+      (): AnySQLiteColumn => recruitmentInterviews.id,
+      { onDelete: 'cascade' }
+    ),
+    interviewEvent: text('interview_event', {
+      enum: ['booked', 'rescheduled', 'cancelled']
+    }),
+    /** An evaluation's score per criterion, as JSON with the wording scored. */
+    criteria: text('criteria'),
     createdAt: isoCreatedAt()
   },
   (table) => [
@@ -1642,6 +1653,9 @@ export const recruitmentHiringActivities = sqliteTable(
       table.applicationId,
       table.createdAt
     ),
+    index('recruitment_hiring_interview_idx')
+      .on(table.interviewId)
+      .where(sql`interview_id IS NOT NULL`),
     uniqueIndex('recruitment_hiring_handoff_uidx')
       .on(table.workspaceId, table.applicationId)
       .where(sql`kind = 'handoff'`)
@@ -1660,6 +1674,138 @@ export const recruitmentInterviewAttendance = sqliteTable(
     recordedByUserId: text('recorded_by_user_id').notNull(),
     recordedAt: text('recorded_at').notNull()
   }
+)
+
+/**
+ * A scheduled interview: one slot for one candidate, or several of one job.
+ * Instants are UTC; `timeZone` is where the time was agreed. `changeId` names
+ * the save that wrote the current revision.
+ */
+export const recruitmentInterviews = sqliteTable(
+  'recruitment_interviews',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    jobId: text('job_id').notNull(),
+    round: integer('round').notNull(),
+    startsAt: text('starts_at').notNull(),
+    endsAt: text('ends_at').notNull(),
+    timeZone: text('time_zone').notNull(),
+    mode: text('mode', { enum: ['in_person', 'phone', 'video'] }).notNull(),
+    details: text('details').notNull().default(''),
+    state: text('state', { enum: ['scheduled', 'cancelled'] })
+      .notNull()
+      .default('scheduled'),
+    revision: integer('revision').notNull().default(1),
+    changeId: text('change_id').notNull(),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_interviews_workspace_job_fk',
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    index('recruitment_interviews_calendar_idx').on(
+      table.workspaceId,
+      table.state,
+      table.startsAt
+    ),
+    index('recruitment_interviews_job_idx').on(table.workspaceId, table.jobId)
+  ]
+)
+
+/** `activityId` is the candidate's own "booked" entry in the application history. */
+export const recruitmentInterviewParticipants = sqliteTable(
+  'recruitment_interview_participants',
+  {
+    interviewId: text('interview_id')
+      .notNull()
+      .references(() => recruitmentInterviews.id, { onDelete: 'cascade' }),
+    applicationId: text('application_id').notNull(),
+    workspaceId: text('workspace_id').notNull(),
+    activityId: text('activity_id')
+      .notNull()
+      .references(() => recruitmentHiringActivities.id, { onDelete: 'cascade' })
+  },
+  (table) => [
+    primaryKey({ columns: [table.interviewId, table.applicationId] }),
+    foreignKey({
+      name: 'recruitment_interview_participants_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_interview_participants_application_idx').on(
+      table.workspaceId,
+      table.applicationId
+    ),
+    uniqueIndex('recruitment_interview_participants_activity_uidx').on(table.activityId)
+  ]
+)
+
+export const recruitmentInterviewInterviewers = sqliteTable(
+  'recruitment_interview_interviewers',
+  {
+    interviewId: text('interview_id')
+      .notNull()
+      .references(() => recruitmentInterviews.id, { onDelete: 'cascade' }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => workspaceMembers.id, { onDelete: 'cascade' })
+  },
+  (table) => [
+    primaryKey({ columns: [table.interviewId, table.memberId] }),
+    index('recruitment_interview_interviewers_member_idx').on(table.memberId)
+  ]
+)
+
+/** What a job's evaluations are scored on: a JSON array of labels, in order. */
+export const recruitmentJobCriteria = sqliteTable(
+  'recruitment_job_criteria',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    jobId: text('job_id').notNull(),
+    labels: text('labels').notNull(),
+    revision: integer('revision').notNull().default(1),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.jobId] }),
+    foreignKey({
+      name: 'recruitment_job_criteria_workspace_job_fk',
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/** A named test and its result, entered by hand. */
+export const recruitmentTestResults = sqliteTable(
+  'recruitment_test_results',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    name: text('name').notNull(),
+    score: real('score').notNull(),
+    maxScore: real('max_score').notNull(),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_test_results_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_test_results_application_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    )
+  ]
 )
 
 /** The next action owed on an application. One open task each; history stays. */

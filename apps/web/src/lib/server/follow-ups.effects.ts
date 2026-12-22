@@ -7,21 +7,11 @@ import {
   type OpenFollowUp,
   type SaveFollowUpInput
 } from './follow-ups'
-import { assignedSql, todayWindow } from './recruitment-today-window'
+import { assignedSql, eligibleMemberSql, todayWindow } from './recruitment-today-window'
 import { authorizedWorkspace, clean } from './recruitment.effects'
 
 /** The same refusal for other companies, missing rows and unassigned viewers. */
 const NOT_FOUND = 'Application not found in this workspace'
-
-/**
- * Who may own a task on a job: whoever administers recruitment, a recruiter, or
- * someone assigned to that job, since nobody else can open the application.
- * Expects `m` to be a workspace_members row of the authorized workspace.
- */
-const eligibleOwnerSql = `(m.role IN ('owner','admin') OR EXISTS (
-  SELECT 1 FROM recruitment_access r
-  WHERE r.member_id=m.id AND r.workspace_id=m.workspaceId
-  AND (r.permission='recruiter' OR r.job_id=?)))`
 
 /** A real calendar day, so text comparison with the viewer's day is exact. */
 export function calendarDay(value: string): string {
@@ -84,7 +74,7 @@ export async function loadFollowUpHandler(
       .all<FollowUpBoard['closed'][number]>(),
     db
       .prepare(`SELECT m.id,u.name FROM workspace_members m JOIN user u ON u.id=m.userId
-        WHERE m.workspaceId=? AND ${eligibleOwnerSql} ORDER BY u.name,m.id LIMIT 200`)
+        WHERE m.workspaceId=? AND ${eligibleMemberSql('?')} ORDER BY u.name,m.id LIMIT 200`)
       .bind(workspaceId, application.job_id)
       .all<{ id: string; name: string }>()
   ])
@@ -118,7 +108,7 @@ export async function saveFollowUpHandler(
   if (input.ownerMemberId) {
     const owner = await db
       .prepare(`SELECT m.id FROM workspace_members m
-        WHERE m.workspaceId=? AND m.id=? AND ${eligibleOwnerSql}`)
+        WHERE m.workspaceId=? AND m.id=? AND ${eligibleMemberSql('?')}`)
       .bind(workspaceId, input.ownerMemberId, application.job_id)
       .first()
     if (!owner) {

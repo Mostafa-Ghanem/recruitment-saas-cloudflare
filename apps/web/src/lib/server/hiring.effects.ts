@@ -1,6 +1,6 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack server function validation follows recruitment.effects.ts. */
 import { type HiringActivity, type HiringApplication, type HiringInput } from './hiring'
-import { isStoredInstant } from './recruitment-today-window'
+import { checkedEvaluation, sameCriteriaSql } from './evaluation-record'
 import { authorizedWorkspace } from './recruitment.effects'
 
 export async function loadHiringActivitiesHandler(
@@ -8,17 +8,19 @@ export async function loadHiringActivitiesHandler(
 ): Promise<Array<HiringActivity>> {
   const { db, workspaceId } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const result = await db
-    .prepare(`SELECT h.id,h.kind,h.details,h.scheduled_at AS scheduledAt,
-      h.score,h.offer_status AS offerStatus,t.attended,h.scheduled_at>? AS upcoming,
-      h.created_at AS createdAt
-      FROM recruitment_hiring_activities h
-      LEFT JOIN recruitment_interview_attendance t
-        ON t.activity_id=h.id AND t.workspace_id=h.workspace_id
-      WHERE h.workspace_id=? AND h.application_id=?
-      ORDER BY h.created_at DESC,h.rowid DESC LIMIT 100`)
-    .bind(new Date().toISOString(), workspaceId, input.applicationId)
-    .all<HiringActivity>()
-  return result.results
+    .prepare(`SELECT id,kind,details,scheduled_at AS scheduledAt,
+      interview_event AS interviewEvent,score,criteria AS scored,offer_status AS offerStatus,created_at AS createdAt
+      FROM recruitment_hiring_activities
+      WHERE workspace_id=? AND application_id=?
+      ORDER BY created_at DESC,rowid DESC LIMIT 100`)
+    .bind(workspaceId, input.applicationId)
+    .all<Omit<HiringActivity, 'criteria'> & { scored: string | null }>()
+  return result.results.map((row) => {
+    const criteria: HiringActivity['criteria'] = row.scored
+      ? JSON.parse(row.scored)
+      : []
+    return Object.assign(row, { criteria })
+  })
 }
 
 export async function addHiringActivityHandler(input: HiringInput): Promise<void> {
@@ -27,16 +29,11 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
     'recruit'
   )
   const details = input.details.trim()
-  const { kind, scheduledAt, score, offerStatus } = input
+  const { kind, offerStatus } = input
   if (details.length > 2000 || (!details && kind !== 'handoff')) {
     throw new Error('Invalid activity details')
   }
-  if (kind === 'interview' && !isStoredInstant(scheduledAt)) {
-    throw new Error('Invalid interview time')
-  }
-  if (kind === 'feedback' && (!Number.isInteger(score) || score < 1 || score > 5)) {
-    throw new Error('Invalid interview score')
-  }
+  const evaluation = kind === 'feedback' ? checkedEvaluation(input) : null
   if (
     kind === 'offer' &&
     !['draft', 'sent', 'accepted', 'declined'].includes(offerStatus)
@@ -48,24 +45,27 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
   // append in one statement, even when two people request a handoff at once.
   const result = await db
     .prepare(`INSERT INTO recruitment_hiring_activities
-      (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,
-       score,offer_status,created_at)
-      SELECT ?,workspace_id,id,?,?,?,?,?,?,?
-      FROM recruitment_applications
-      WHERE workspace_id=? AND id=? AND (? <> 'handoff' OR stage='hired')
+      (id,workspace_id,application_id,actor_user_id,kind,details,
+       score,criteria,offer_status,created_at)
+      SELECT ?,a.workspace_id,a.id,?,?,?,?,?,?,?
+      FROM recruitment_applications a
+      WHERE a.workspace_id=? AND a.id=? AND (? <> 'handoff' OR a.stage='hired')
+      AND (? <> 'feedback' OR ${sameCriteriaSql})
       ON CONFLICT(workspace_id,application_id) WHERE kind='handoff' DO NOTHING`)
     .bind(
       crypto.randomUUID(),
       actorUserId,
       kind,
       details,
-      kind === 'interview' ? scheduledAt : null,
-      kind === 'feedback' ? score : null,
+      evaluation?.score ?? null,
+      evaluation?.criteria ?? null,
       kind === 'offer' ? offerStatus : null,
       new Date().toISOString(),
       workspaceId,
       input.applicationId,
-      kind
+      kind,
+      kind,
+      evaluation?.labels ?? '[]'
     )
     .run()
   if (result.meta.changes !== 1) {

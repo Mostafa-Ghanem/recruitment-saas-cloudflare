@@ -1,7 +1,10 @@
 import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { type Interview } from '@/lib/server/interviews'
 import { issueOfferLink } from '@/lib/server/offer-links'
+import { interviewHours } from './interview-time'
+import { interviewWords } from './interview-words'
 
 type Recipient = { email: string; ar: boolean }
 
@@ -15,45 +18,46 @@ function stamp(date: Date) {
 }
 
 export function InterviewInvite({
-  scheduledAt,
-  createdAt,
-  id,
+  interview,
   email,
   ar
-}: Recipient & { createdAt: string; scheduledAt: string; id: string }) {
-  const start = new Date(scheduledAt)
-  const end = new Date(start.getTime() + 30 * 60_000)
+}: Recipient & { interview: Interview }) {
+  const t = interviewWords[ar ? 'ar' : 'en']
+  const { startsAt, endsAt, timeZone, details } = interview
   const title = ar ? 'مقابلة عمل' : 'Job interview'
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//HireFlow//Interview//EN',
     'BEGIN:VEVENT',
-    `UID:${id}@hireflow.invalid`,
-    `DTSTAMP:${stamp(new Date(createdAt))}`,
-    `DTSTART:${stamp(start)}`,
-    `DTEND:${stamp(end)}`,
+    `UID:${interview.id}@hireflow.invalid`,
+    // A calendar that imported an earlier time replaces it with this one.
+    `SEQUENCE:${interview.revision}`,
+    `DTSTAMP:${stamp(new Date(interview.updatedAt))}`,
+    `DTSTART:${stamp(new Date(startsAt))}`,
+    `DTEND:${stamp(new Date(endsAt))}`,
     `SUMMARY:${title}`,
     'END:VEVENT',
     'END:VCALENDAR',
     ''
   ]
   const href = `data:text/calendar;charset=utf-8,${encodeURIComponent(lines.join('\r\n'))}`
+  const when = `${interviewHours(interview, timeZone, ar)} (${timeZone})`
   const draft = emailDraft(
     email,
     title,
-    `${
-      ar
-        ? 'ندعوك لمقابلة مدتها ٣٠ دقيقة في الموعد التالي بتوقيت UTC'
-        : 'We invite you to a 30-minute interview at'
-    } ${start.toUTCString()}`
+    [
+      ar ? 'ندعوك لمقابلة في الموعد التالي:' : 'We invite you to an interview:',
+      when,
+      details
+    ].join('\r\n')
   )
   return (
     <div className="flex flex-wrap gap-3 text-primary-ink underline">
       <a href={href} download="interview.ics">
-        {ar ? 'تنزيل موعد التقويم (٣٠ دقيقة)' : 'Download calendar event (30 min)'}
+        {t.download}
       </a>
-      <a href={draft}>{ar ? 'تجهيز بريد الدعوة' : 'Draft invitation email'}</a>
+      <a href={draft}>{t.draft}</a>
     </div>
   )
 }

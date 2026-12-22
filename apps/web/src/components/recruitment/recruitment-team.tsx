@@ -2,12 +2,13 @@ import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { RecruitmentToday } from './recruitment-today'
+import { EvaluationFields } from './evaluation-fields'
+import { readEvaluation } from './evaluation-form'
+import { InterviewCalendar } from './interview-calendar'
 import { CandidateProfile } from './candidate-profile'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
 import { todayFilters, type TodayFilter } from '@/lib/server/recruitment-today'
-import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import { WorkspaceShell } from '@/components/workspace-shell'
 import { reviews, evaluateCandidate, type Review } from '@/lib/server/recruitment-team'
 
@@ -21,10 +22,6 @@ const stages = new Map<string, [string, string]>([
   ['rejected', ['مرفوض', 'Rejected']],
   ['withdrawn', ['انسحب', 'Withdrawn']]
 ])
-function field(fields: FormData, key: string) {
-  const value = fields.get(key)
-  return value instanceof File ? '' : (value ?? '')
-}
 export function ReviewQueue({
   workspaceSlug,
   actorId,
@@ -58,7 +55,9 @@ export function ReviewQueue({
       void queue.refetch()
       void client.invalidateQueries({ queryKey: ['recruitment-today'] })
       void client.invalidateQueries({ queryKey: ['candidate-profile'] })
-    }
+    },
+    // The criteria may have changed since the form was shown.
+    onError: () => void queue.refetch()
   })
   return (
     <WorkspaceShell
@@ -152,8 +151,7 @@ export function ReviewQueue({
                     {
                       workspaceSlug,
                       applicationId: row.id,
-                      score: Number(fields.get('score')),
-                      details: field(fields, 'details')
+                      ...readEvaluation(fields, row.criteria)
                     },
                     { onSuccess: () => form.reset() }
                   )
@@ -178,34 +176,16 @@ export function ReviewQueue({
                   {stages.get(row.stage)?.[ar ? 0 : 1] ?? '—'} ·{' '}
                   {ar ? 'تقييماتك' : 'Your reviews'} {row.submitted}
                 </p>
-                <Label>
-                  {ar ? 'الدرجة من ٥' : 'Rating out of 5'}{' '}
-                  <select
-                    className="rounded-sm border bg-background p-2"
-                    name="score"
-                    defaultValue=""
-                    required
-                  >
-                    <option value="">—</option>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </Label>
-                <Textarea
-                  aria-label={ar ? 'التقييم' : 'Feedback'}
-                  name="details"
-                  maxLength={2000}
-                  required
-                />
+                <EvaluationFields labels={row.criteria} ar={ar} />
                 <Button disabled={save.isPending} type="submit">
                   {ar ? 'تسجيل التقييم' : 'Submit feedback'}
                 </Button>
                 {save.variables?.applicationId === row.id && (
                   <output>
-                    {save.isError && (ar ? 'تعذر الحفظ' : 'Save failed')}
+                    {save.isError &&
+                      (ar
+                        ? 'تعذر الحفظ. ربما تغيّرت المعايير أو صلاحيتك، راجع النموذج وأعد المحاولة.'
+                        : 'Save failed. The criteria or your access may have changed; check the form and try again.')}
                     {save.isSuccess && (ar ? 'تم الحفظ' : 'Saved')}
                   </output>
                 )}
@@ -221,6 +201,16 @@ export function ReviewQueue({
               {ar ? 'التالي' : 'Next'}
             </Button>
           </>
+        )}
+        {enabled && (
+          <div className="rounded-xl border bg-card p-4">
+            <InterviewCalendar
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={ar}
+              onOpen={setProfileId}
+            />
+          </div>
         )}
         {!enabled && (
           <p>

@@ -46,7 +46,7 @@ export type RequisitionResult =
 const Slug = { workspaceSlug: Schema.NonEmptyString }
 
 const ListInput = Schema.Struct({ ...Slug, page: Schema.Number })
-export const RequisitionFields = Schema.Struct({
+const RequisitionFields = Schema.Struct({
   ...Slug,
   requisitionId: Schema.optional(Schema.NonEmptyString),
   revision: Schema.optional(Schema.Number),

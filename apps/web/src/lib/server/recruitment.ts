@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { InterviewPlan } from './interview-plan'
 
 /**
  * Recruitment ATS first slice. Client-safe functions: business logic and
@@ -45,8 +46,11 @@ export const rejectReasons = [
 ] as const
 export type RejectReason = (typeof rejectReasons)[number]
 
-/** A move names the stage the viewer saw; a newer change by someone else wins. */
-export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
+/**
+ * A move names the stage the viewer saw; a newer change by someone else wins.
+ * `busy`: the interview's time is taken, so neither it nor the move was saved.
+ */
+export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' | 'busy' }
 
 export type RecruitmentApplication = {
   id: string
@@ -139,8 +143,7 @@ const StageActionInput = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal('interview'),
-    scheduledAt: Schema.String,
-    details: Schema.String
+    plan: InterviewPlan
   }),
   Schema.Struct({ kind: Schema.Literal('offer'), details: Schema.String }),
   /** Interview or offer details come later, by this calendar day. */

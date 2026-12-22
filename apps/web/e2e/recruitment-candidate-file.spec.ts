@@ -9,6 +9,7 @@ import {
   type TestInfo
 } from '@playwright/test'
 import {
+  bookSeededInterviews,
   openLocalD1,
   recruitmentRoute,
   registerOwner,
@@ -203,6 +204,7 @@ async function withFile(
         null,
         at(22)
       )
+      bookSeededInterviews(tx)
     })
     await run({ a, app, baseURL, db, mobile, ownerContext, page, stageOf })
   } finally {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect, test, type Page } from '@playwright/test'
 import {
+  bookSeededInterviews,
   horizontalOverflow,
   openLocalD1,
   recruitmentRoute,
@@ -235,6 +236,18 @@ test('the report counts each application once, sums its visits and never guesses
         new Date(Date.now() + 2 * 86_400_000).toISOString(),
         null
       ])
+      activity(tx, 'refused', ['interview', colleague, day(15, 12), day(15, 14), null])
+      bookSeededInterviews(tx)
+      // One was cancelled and one moved: neither is another interview.
+      tx.prepare(
+        "UPDATE recruitment_interviews SET state='cancelled' WHERE workspace_id=? AND starts_at=?"
+      ).run(a, day(15, 14))
+      tx.prepare(
+        `INSERT INTO recruitment_hiring_activities
+        (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,interview_id,interview_event,created_at)
+        SELECT ?,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,interview_id,'rescheduled',created_at
+        FROM recruitment_hiring_activities WHERE workspace_id=? AND scheduled_at=?`
+      ).run(crypto.randomUUID(), a, day(17, 11))
       // Half a day after "waiting" was submitted, before its first move.
       tx.prepare(
         "INSERT INTO recruitment_contact_attempts(id,workspace_id,application_id,actor_user_id,channel,outcome,created_at) VALUES(?,?,?,?,'phone','reached','2026-05-01T09:00:00.000Z')"
@@ -287,7 +300,7 @@ test('the report counts each application once, sums its visits and never guesses
       /Omar Owner\s*3\s*8\s*0\s*3\s*0\s*1$/
     )
     await expect(team.getByRole('row', { name: /^Rana Recruiter/ })).toHaveText(
-      /Rana Recruiter\s*1\s*1\s*1\s*1\s*0\s*0$/
+      /Rana Recruiter\s*2\s*1\s*1\s*2\s*0\s*0$/
     )
     await expect(team.getByRole('row')).toHaveCount(3)
 
@@ -317,9 +330,9 @@ test('the report counts each application once, sums its visits and never guesses
     await card.getByRole('button', { name: 'متابعة طلب التوظيف' }).click()
     const attendance = card.getByLabel('هل حضر المرشح؟')
     await expect(attendance).toHaveCount(2)
-    await expect(attendance.first()).toHaveValue('none')
-    await attendance.first().selectOption('yes')
-    await expect(attendance.first()).toHaveValue('yes')
+    await expect(attendance.nth(1)).toHaveValue('none')
+    await attendance.nth(1).selectOption('yes')
+    await expect(attendance.nth(1)).toHaveValue('yes')
     // A colleague answered the other one meanwhile: theirs stays.
     await seedInTransaction(db, (tx) => {
       tx.prepare(
@@ -328,8 +341,9 @@ test('the report counts each application once, sums its visits and never guesses
         WHERE workspace_id=? AND scheduled_at=?`
       ).run(owner, a, day(13, 11))
     })
-    await attendance.nth(1).selectOption('yes')
+    await attendance.first().selectOption('yes')
     await expect(card.getByRole('alert')).toContainText('سجّل زميل نتيجة أخرى')
+    await expect(attendance.first()).toHaveValue('no')
     expect(
       await db
         .prepare(
