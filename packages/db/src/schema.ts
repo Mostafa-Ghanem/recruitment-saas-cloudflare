@@ -1685,6 +1685,35 @@ export const recruitmentFollowUps = sqliteTable(
   ]
 )
 
+/** Contact outcomes a recruiter reported; opening a link records nothing. */
+export const recruitmentContactAttempts = sqliteTable(
+  'recruitment_contact_attempts',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    actorUserId: text('actor_user_id').notNull(),
+    channel: text('channel', { enum: ['phone', 'whatsapp'] }).notNull(),
+    outcome: text('outcome', {
+      enum: ['reached', 'no_answer', 'wrong_number', 'call_later']
+    }).notNull(),
+    callBackOn: text('call_back_on'),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_contact_attempts_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_contact_attempts_application_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    )
+  ]
+)
+
 export const recruitmentAccess = sqliteTable(
   'recruitment_access',
   {

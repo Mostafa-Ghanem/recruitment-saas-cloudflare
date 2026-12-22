@@ -36,6 +36,7 @@ import {
   type CandidateProfileApplication,
   type CandidateProfileEmployee
 } from '@/lib/server/recruitment-profile'
+import { ContactPanel } from './contact-panel'
 import { FollowUpPanel } from './follow-up-panel'
 import { ApplicationSteps } from './application-steps'
 import { RecruitmentCv } from './recruitment-cv'
@@ -639,12 +640,27 @@ export function CandidateProfile({
                   />
                 )}
               </div>
-              <ContactCard
-                person={data.person}
-                recruiter={data.access === 'admin' || data.access === 'recruiter'}
-                ar={ar}
-                t={t}
-              />
+              <div className="grid min-w-0 content-start gap-5">
+                <ContactCard
+                  person={data.person}
+                  recruiter={data.access === 'admin' || data.access === 'recruiter'}
+                  ar={ar}
+                  t={t}
+                />
+                {/* The server sends the phone to recruiters and administrators only. */}
+                {selected && data.person.phone && (
+                  <ContactPanel
+                    key={selected.id}
+                    workspaceSlug={workspaceSlug}
+                    actorId={actorId}
+                    applicationId={selected.id}
+                    name={data.person.fullName}
+                    job={selected.jobTitle}
+                    phone={data.person.phone}
+                    ar={ar}
+                  />
+                )}
+              </div>
             </div>
           )}
         </div>
