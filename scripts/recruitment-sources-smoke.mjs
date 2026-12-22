@@ -3,7 +3,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { registerHooks } from 'node:module'
 
 const db = new DatabaseSync(':memory:')
-db.exec(`CREATE TABLE recruitment_applications(
+db.exec(`CREATE TABLE recruitment_campaign_spend(
+    workspace_id,source,campaign,starts_on,ends_on);
+  INSERT INTO recruitment_campaign_spend VALUES
+    ('a','Email','WINTER ','2026-05-31','2026-06-30'),
+    ('b','email','Summer','2026-05-01','2026-05-31');
+  CREATE TABLE recruitment_applications(
     workspace_id,utm_source,utm_campaign,stage,id,job_id,
     created_at DEFAULT '2026-05-10T10:00:00.000Z');
   INSERT INTO recruitment_applications(workspace_id,utm_source,utm_campaign,stage) VALUES
@@ -77,8 +82,14 @@ assert.deepEqual(
     applications: 4,
     interviewing: 1,
     hired: 1,
-    rejected: 1
+    rejected: 1,
+    spend: 1
   }
+)
+// Another company's spend never marks this company's campaign.
+assert.equal(
+  [...first.rows, ...second.rows].find((row) => row.campaign === 'Summer')?.spend,
+  0
 )
 const readRecruitmentSourcesResult52 = await read('b', 0)
 assert.equal(readRecruitmentSourcesResult52.rows[0].applications, 1)

@@ -1808,6 +1808,28 @@ export const recruitmentTestResults = sqliteTable(
   ]
 )
 
+/** Hand-entered campaign cost. Currencies are kept apart, never converted. */
+export const recruitmentCampaignSpend = sqliteTable(
+  'recruitment_campaign_spend',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    source: text('source').notNull(),
+    campaign: text('campaign').notNull().default(''),
+    currency: text('currency', { enum: ['EGP', 'SAR'] }).notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    startsOn: text('starts_on').notNull(),
+    endsOn: text('ends_on').notNull(),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    index('recruitment_campaign_spend_period_idx').on(table.workspaceId, table.startsOn)
+  ]
+)
+
 /** The next action owed on an application. One open task each; history stays. */
 export const recruitmentFollowUps = sqliteTable(
   'recruitment_follow_ups',

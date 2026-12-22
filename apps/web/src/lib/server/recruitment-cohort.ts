@@ -11,7 +11,9 @@ export function campaignKeySql(column: string): string {
 }
 
 /** The chosen days as UTC instants, in the viewer's time zone. */
-async function periodBounds(input: Pick<ReportFilters, 'from' | 'to' | 'timeZone'>) {
+export async function periodBounds(
+  input: Pick<ReportFilters, 'from' | 'to' | 'timeZone'>
+) {
   const [start, end] = await Effect.runPromise(
     Effect.all([
       zonedDayBoundary(input.from, 'start', input.timeZone),
@@ -48,3 +50,24 @@ export async function reportCohort(input: ReportFilters, workspaceId: string) {
     ]
   }
 }
+
+function rank(column: string) {
+  return `CASE ${column} WHEN 'screening' THEN 1 WHEN 'shortlisted' THEN 2
+    WHEN 'interview' THEN 3 WHEN 'offer' THEN 4 WHEN 'hired' THEN 5 ELSE 0 END`
+}
+
+/**
+ * How far each application got at any time, once each. `recorded` needs the
+ * event that created it: without it, earlier stages are unknown, not absent.
+ */
+export const reachSql = `reach AS (
+  SELECT c.id,c.stage,c.created_at,
+    COALESCE(MAX(h.from_stage IS NULL AND h.id IS NOT NULL),0) AS recorded,
+    MAX(${rank('c.stage')},COALESCE(MAX(${rank('h.to_stage')}),0),
+      COALESCE(MAX(${rank('h.from_stage')}),0)) AS furthest,
+    MAX(CASE WHEN h.to_stage='hired' THEN h.created_at END) AS hired_at,
+    MIN(CASE WHEN h.from_stage IS NOT NULL AND h.actor_user_id IS NOT NULL
+      THEN h.created_at END) AS moved_at
+  FROM cohort c LEFT JOIN recruitment_stage_history h
+    ON h.workspace_id=c.workspace_id AND h.application_id=c.id
+  GROUP BY c.id)`

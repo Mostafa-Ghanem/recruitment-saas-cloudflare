@@ -289,10 +289,10 @@ test('the report counts each application once, sums its visits and never guesses
     const sources = report.locator('[data-report=sources]')
     await expect(sources.getByRole('row')).toHaveCount(4)
     await expect(sources.getByRole('row', { name: /linkedin/i })).toHaveText(
-      /2\s*0\s*0\s*1\s*50\.0%$/
+      /2\s*0\s*0\s*1\s*50\.0%Not recorded$/
     )
     await expect(sources.getByRole('row', { name: 'No source recorded' })).toHaveText(
-      /1\s*0\s*1\s*0\s*0\.0%$/
+      /1\s*0\s*1\s*0\s*0\.0%—$/
     )
 
     const team = report.locator('[data-report=team]')
@@ -390,7 +390,7 @@ test('the report counts each application once, sums its visits and never guesses
       ).run(`${a}-sales`, member)
     })
     await asRecruiter.locator('select[name=report-source]').selectOption('=linkedin')
-    await expect(asRecruiter.getByRole('alert')).toContainText('تعذر تحميل التقرير')
+    await expect(asRecruiter.getByText('تعذر تحميل التقرير.')).toBeVisible()
     await expect(asRecruiter.locator('[data-step]')).toHaveCount(0)
     await phone.goto(recruitmentRoute(a))
     await waitForHydration(phone)

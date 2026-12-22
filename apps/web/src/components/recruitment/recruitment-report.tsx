@@ -10,6 +10,7 @@ import {
 } from '@/lib/server/recruitment-report'
 import { isReportPeriod } from '@/lib/report-period'
 import { viewerTimeZone } from '@/lib/viewer-time-zone'
+import { CampaignCosts } from './campaign-costs'
 import { RecruitmentSources } from './recruitment-sources'
 import { ReportResults } from './report-results'
 import { ReportTeam } from './report-team'
@@ -79,6 +80,7 @@ export function RecruitmentReport({
             actorId={actorId}
             admin={admin}
             t={t}
+            ar={ar}
           />
         )}
       </div>
@@ -91,12 +93,14 @@ function ReportBody({
   onFilters,
   actorId,
   admin,
+  ar,
   t
 }: {
   filters: ReportFilters
   onFilters: (filters: ReportFilters) => void
   actorId: string
   admin: boolean
+  ar: boolean
   t: ReportWords
 }) {
   const valid = isReportPeriod(filters.from, filters.to)
@@ -135,6 +139,10 @@ function ReportBody({
           />
           {admin && <ReportTeam filters={filters} actorId={actorId} t={t} />}
         </>
+      )}
+      {/* Money may be spent while nobody applied, so this needs no applications. */}
+      {valid && (report.data || !report.isError) && (
+        <CampaignCosts filters={filters} actorId={actorId} ar={ar} />
       )}
     </div>
   )

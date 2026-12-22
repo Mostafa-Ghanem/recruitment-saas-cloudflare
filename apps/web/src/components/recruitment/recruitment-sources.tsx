@@ -2,9 +2,20 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { type ReportFilters } from '@/lib/server/recruitment-report'
-import { loadRecruitmentSources } from '@/lib/server/recruitment-sources'
+import {
+  loadRecruitmentSources,
+  type RecruitmentSource
+} from '@/lib/server/recruitment-sources'
 import { ReportTable } from './report-table'
 import { type ReportWords } from './report-words'
+
+/** Without a source there is nothing to have paid for; "—" says so. */
+function spendText(t: ReportWords, row: RecruitmentSource) {
+  if (!row.source) {
+    return '—'
+  }
+  return row.spend ? t.recorded : t.notRecorded
+}
 
 /** The report's applications by source and campaign. Keyed by its filters. */
 export function RecruitmentSources({
@@ -38,7 +49,8 @@ export function RecruitmentSources({
             t.interviewing,
             t.rejected,
             t.hired,
-            t.hireRate
+            t.hireRate,
+            t.spend
           ]}
           rows={report.data.rows.map((row) => ({
             key: JSON.stringify([row.source, row.campaign]),
@@ -49,7 +61,8 @@ export function RecruitmentSources({
               row.interviewing,
               row.rejected,
               row.hired,
-              `${((row.hired * 100) / row.applications).toFixed(1)}%`
+              `${((row.hired * 100) / row.applications).toFixed(1)}%`,
+              spendText(t, row)
             ]
           }))}
         />

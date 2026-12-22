@@ -9,6 +9,8 @@ export type RecruitmentSource = {
   interviewing: number
   hired: number
   rejected: number
+  /** Whether spend is recorded for this campaign inside the period. */
+  spend: 0 | 1
 }
 
 const SourceInput = Schema.Struct({ ...ReportFilters.fields, page: Schema.Number })
