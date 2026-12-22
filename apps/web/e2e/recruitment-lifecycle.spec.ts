@@ -142,6 +142,7 @@ for (const variant of variants) {
       await expect(page.locator(`section[dir=${variant.dir}]`).first()).toBeVisible()
 
       // 1. Job: create a draft, then publish it.
+      await waitForHydration(page)
       await page.getByRole('button', { name: t.newJob }).first().click()
       const jobDialog = page.locator('dialog[open]')
       await jobDialog.locator('input[name=job-title]').fill(jobTitle)
