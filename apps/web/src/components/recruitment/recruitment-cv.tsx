@@ -14,7 +14,7 @@ export function RecruitmentCv({
   workspaceSlug: string
   ar: boolean
 }) {
-  const [status, setStatus] = useState<{ bytes: number; ready: boolean }>()
+  const [status, setStatus] = useState<{ bytes: number; ready: boolean; scan: string }>()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -39,7 +39,7 @@ export function RecruitmentCv({
           cv: file ? await readCv(file) : ''
         }
       })
-      setStatus({ bytes: result.bytes, ready: result.ready })
+      setStatus({ scan: result.scan, bytes: result.bytes, ready: result.ready })
       if (action === 'download' && result.cv) {
         const link = document.createElement('a')
         const url = URL.createObjectURL(
@@ -79,9 +79,17 @@ export function RecruitmentCv({
       </Button>
       {status && status.bytes > 0 && (
         <>
-          <Button type="button" disabled={busy} onClick={() => void act('download')}>
-            {ar ? 'تنزيل' : 'Download'} PDF ({Math.ceil(status.bytes / 1024)} KB)
-          </Button>
+          {status.scan === 'clean' || status.scan === 'external' ? (
+            <Button type="button" disabled={busy} onClick={() => void act('download')}>
+              {ar ? 'تنزيل' : 'Download'} PDF ({Math.ceil(status.bytes / 1024)} KB)
+            </Button>
+          ) : (
+            <span role="status">
+              {status.scan === 'blocked'
+                ? ar ? 'الملف معزول' : 'File quarantined'
+                : ar ? 'بانتظار الفحص. اضغط السيرة الذاتية للتحديث.' : 'Scan pending. Click CV to refresh.'}
+            </span>
+          )}
           <Button
             type="button"
             disabled={busy}

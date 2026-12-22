@@ -1,0 +1,16 @@
+name = "hireflow-defender"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+preview_urls = false
+
+[vars]
+WORKSPACE_ID = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "REPLACE"
+database_id = "REPLACE"
+
+[[r2_buckets]]
+binding = "CVS"
+bucket_name = "REPLACE"

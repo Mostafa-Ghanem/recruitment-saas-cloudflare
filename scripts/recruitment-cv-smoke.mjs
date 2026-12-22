@@ -14,7 +14,8 @@ for (const folder of [
   '20261102173000_recruitment_mvp',
   '20261102202000_recruitment_application_uniqueness',
   '20261102213000_recruitment_public_intake',
-  '20261212182000_recruitment_cvs'
+  '20261212182000_recruitment_cvs',
+  '20261222160000_recruitment_defender'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -84,7 +85,7 @@ const pdf = btoa('%PDF-1.4\nsynthetic document\n%%EOF')
 await assert.rejects(call('upload', 'a', pdf))
 env.RECRUITMENT_CV_BUCKET = {
   put: (key, value) => objects.set(key, value),
-  get: (key) => ({ arrayBuffer: () => objects.get(key).buffer }),
+  get: (key) => ({ size: objects.get(key).length, body: objects.get(key), arrayBuffer: () => objects.get(key).buffer }),
   delete: (key) => objects.delete(key)
 }
 env.RECRUITMENT_CV_SCAN_URL = 'https://scanner.invalid/'
@@ -109,5 +110,57 @@ assert.equal(callResult93.bytes, 0)
 // hiring managers lack (the board smoke proves that refusal).
 assert.ok(levels.length >= 10)
 assert.deepEqual(new Set(levels), new Set(['recruit']))
+const { default: scanner } = await import('../tools/defender/worker.mjs')
+const agent = {
+  DB: context.db,
+  CVS: env.RECRUITMENT_CV_BUCKET,
+  WORKSPACE_ID: 'a',
+  AGENT_TOKEN: 'x'.repeat(48)
+}
+function post(path, headers = {}, config = agent) {
+  return scanner.fetch(new Request('https://test.invalid/' + path, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + agent.AGENT_TOKEN, ...headers }
+  }), config)
+}
+function verdict(response, value) {
+  return {
+    'X-Lease': response.headers.get('X-Lease'),
+    'X-Digest': response.headers.get('X-Digest'),
+    'X-Verdict': value
+  }
+}
+env.RECRUITMENT_CV_SCAN_URL = 'defender://local/a'
+globalThis.fetch = () => assert.fail('local mode must never call external scanner')
+assert.equal((await call('upload', 'a', pdf)).scan, 'pending')
+await assert.rejects(call('download'))
+assert.equal((await post('claim', { Authorization: 'wrong' })).status, 403)
+assert.equal((await post('claim', {}, { ...agent, WORKSPACE_ID: 'b' })).status, 204)
+const first = await post('claim')
+assert.equal(first.status, 200)
+assert.equal(btoa(await first.text()), pdf)
+assert.equal((await post('claim')).status, 204)
+const clean = verdict(first, 'clean')
+assert.equal((await post('result', { ...clean, 'X-Digest': '0'.repeat(64) })).status, 409)
+db.exec('UPDATE recruitment_cvs SET scan_after=0')
+assert.equal((await post('result', clean)).status, 409)
+const second = await post('claim')
+assert.equal((await post('result', clean)).status, 409)
+assert.equal((await post('result', verdict(second, 'blocked'))).status, 204)
+await assert.rejects(call('download'))
+await call('delete')
+await call('upload', 'a', pdf)
+const third = await post('claim')
+await call('delete')
+await call('upload', 'a', pdf)
+assert.equal((await post('result', verdict(third, 'clean'))).status, 409)
+const fourth = await post('claim')
+const accepted = verdict(fourth, 'clean')
+assert.equal((await post('result', accepted)).status, 204)
+assert.equal((await post('result', accepted)).status, 409)
+assert.equal((await call('download')).cv, pdf)
+objects.values().next().value[6] ^= 1
+await assert.rejects(call('download'))
+await call('delete')
 db.close()
 console.log('CV smoke passed')

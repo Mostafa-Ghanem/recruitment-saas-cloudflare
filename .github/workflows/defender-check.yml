@@ -1,0 +1,25 @@
+name: HireFlow Defender checks
+on:
+  push:
+    branches: [codex/hireflow-defender-local]
+permissions:
+  contents: read
+jobs:
+  agent:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - working-directory: tools/defender
+        run: |
+          go test -v ./...
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          go build -o "$env:RUNNER_TEMP/hireflow-defender.exe" .

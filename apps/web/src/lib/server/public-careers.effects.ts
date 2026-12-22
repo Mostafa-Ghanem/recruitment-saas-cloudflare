@@ -99,7 +99,8 @@ export async function loadPublicCareersHandler(
           enabled: true,
           cvEnabled: Boolean(
             env.RECRUITMENT_CV_BUCKET &&
-            env.RECRUITMENT_CV_SCAN_URL?.startsWith('https://') &&
+            (env.RECRUITMENT_CV_SCAN_URL?.startsWith('https://') ||
+              env.RECRUITMENT_CV_SCAN_URL === `defender://local/${encodeURIComponent(workspace.id)}`) &&
             env.RECRUITMENT_CV_SCAN_TOKEN?.trim()
           ),
           siteKey: env.TURNSTILE_SITE_KEY || '',

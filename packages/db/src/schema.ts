@@ -1557,9 +1557,14 @@ export const recruitmentCvs = sqliteTable(
     applicationId: text('application_id').notNull(),
     objectKey: text('object_key').notNull().unique(),
     bytes: integer('bytes').notNull(),
+    scanState: text('scan_state').notNull().default('pending'),
+    scanDigest: text('scan_digest'),
+    scanLease: text('scan_lease'),
+    scanAfter: integer('scan_after').notNull().default(0),
     createdAt: isoCreatedAt()
   },
   (t) => [
+    index('recruitment_cv_queue').on(t.workspaceId, t.scanState, t.scanAfter, t.createdAt),
     primaryKey({ columns: [t.workspaceId, t.applicationId] }),
     foreignKey({
       columns: [t.workspaceId, t.applicationId],
