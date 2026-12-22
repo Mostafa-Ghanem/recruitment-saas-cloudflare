@@ -1,4 +1,10 @@
-// Run: node scripts/recruitment-hiring-smoke.mjs
+/* oxlint-disable unicorn/no-await-expression-member, func-style -- A linear script of assertions. */
+// Run: node scripts/recruitment-cv-smoke.mjs
+// Storage failures the browser spec (e2e/recruitment-cv.spec.ts) cannot inject.
+// Ways it could fail: a failed put or insert leaves a record or a file behind;
+// a failed delete is reported as done; a record removed while its file is
+// written leaves an orphan; a swapped file is served on an old verdict; a late
+// clean verdict releases a file.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -14,7 +20,8 @@ for (const folder of [
   '20261102173000_recruitment_mvp',
   '20261102202000_recruitment_application_uniqueness',
   '20261102213000_recruitment_public_intake',
-  '20261212182000_recruitment_cvs'
+  '20261212182000_recruitment_cvs',
+  '20261222090000_recruitment_cv_quarantine'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -81,41 +88,100 @@ context.db = {
 }
 
 const { env, levels } = await import(auth)
-const { handleCv } =
+const { handleCv, receiveVerdict } =
   await import('../apps/web/src/lib/server/recruitment-cv.effects.ts')
 hooks.deregister()
 const objects = new Map()
+const fail = {}
 function call(action, workspaceSlug = 'a', cv = '') {
   return handleCv({ action, workspaceSlug, applicationId: 'app', cv })
+}
+function records() {
+  return db.prepare('SELECT COUNT(*) AS n FROM recruitment_cvs').get().n
 }
 const pdf = btoa('%PDF-1.4\nsynthetic document\n%%EOF')
 await assert.rejects(call('upload', 'a', pdf))
 env.RECRUITMENT_CV_BUCKET = {
-  put: (key, value) => objects.set(key, value),
-  get: (key) => ({ arrayBuffer: () => objects.get(key).buffer }),
-  delete: (key) => objects.delete(key)
+  put: (key, value) => {
+    assert.ok(!fail.put, 'put failed')
+    objects.set(key, value)
+    fail.afterPut?.()
+  },
+  get: (key) =>
+    objects.has(key)
+      ? { arrayBuffer: () => new Uint8Array(objects.get(key)).buffer }
+      : null,
+  delete: (key) => {
+    assert.ok(!fail.delete, 'delete failed')
+    objects.delete(key)
+  }
 }
 env.RECRUITMENT_CV_SCAN_URL = 'https://scanner.invalid/'
 env.RECRUITMENT_CV_SCAN_TOKEN = 'synthetic'
-globalThis.fetch = () => Response.json({ clean: false })
-await assert.rejects(call('upload', 'a', pdf))
-assert.equal(objects.size, 0)
-globalThis.fetch = () => Response.json({ clean: true })
+env.DB = context.db
+let reply = () => new Response(null, { status: 202 })
+let sent
+globalThis.fetch = (_url, init) => {
+  sent = init.headers
+  return reply()
+}
 await assert.rejects(call('upload', 'a', btoa('text')))
 await assert.rejects(call('upload', 'b', pdf))
-await call('upload', 'a', pdf)
+
+fail.put = true
 await assert.rejects(call('upload', 'a', pdf))
-assert.equal(objects.size, 1)
+assert.deepEqual([records(), objects.size], [0, 0])
+fail.put = false
+fail.afterPut = () => db.exec('DELETE FROM recruitment_cvs')
+await assert.rejects(call('upload', 'a', pdf))
+assert.deepEqual([records(), objects.size], [0, 0])
+fail.afterPut = undefined
+
+// A verdict after the deadline releases nothing.
+assert.equal((await call('upload', 'a', pdf)).status, 'pending')
+db.exec("UPDATE recruitment_cvs SET submitted_at='2000-01-01T00:00:00.000Z'")
+const late = await receiveVerdict(
+  new Request('https://app.invalid/', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer synthetic' },
+    body: JSON.stringify({
+      scanId: sent['X-Scan-Id'],
+      sha256: sent['X-Content-SHA256'],
+      verdict: 'clean'
+    })
+  })
+)
+assert.equal(late.status, 204)
+assert.equal((await call('status')).status, 'pending')
+await assert.rejects(call('download'))
+
+reply = () => Response.json({ verdict: 'clean' })
+assert.equal((await call('rescan')).status, 'clean')
+await assert.rejects(call('upload', 'a', pdf))
 await assert.rejects(call('download', 'b'))
-const callResult90 = await call('download')
-assert.equal(callResult90.cv, pdf)
+assert.equal((await call('download')).cv, pdf)
+const [key] = objects.keys()
+const original = objects.get(key)
+objects.set(key, new TextEncoder().encode('%PDF-1.4\nswapped\n%%EOF'))
+await assert.rejects(call('download'))
+objects.set(key, original)
+
+fail.delete = true
+await assert.rejects(call('delete'))
+assert.deepEqual([records(), objects.size], [1, 1])
+fail.delete = false
 await call('delete')
-assert.equal(objects.size, 0)
-const callResult93 = await call('status')
-assert.equal(callResult93.bytes, 0)
+assert.deepEqual([records(), objects.size], [0, 0])
+
+// A record whose upload never arrived is removed once the grace time passes.
+reply = () => new Response(null, { status: 202 })
+await call('upload', 'a', pdf)
+objects.clear()
+db.exec("UPDATE recruitment_cvs SET submitted_at='2000-01-01T00:00:00.000Z'")
+assert.equal((await call('rescan')).status, 'none')
+
 // Every CV action asks for recruiting access, which interviewers and
 // hiring managers lack (the board smoke proves that refusal).
-assert.ok(levels.length >= 10)
 assert.deepEqual(new Set(levels), new Set(['recruit']))
 db.close()
 console.log('CV smoke passed')

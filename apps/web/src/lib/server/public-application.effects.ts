@@ -1,7 +1,7 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError, effect/noTryCatch -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
 import { env } from 'cloudflare:workers'
 import { Schema } from 'effect'
-import { stageCv } from './recruitment-cv.effects'
+import { prepareCv, scanCv, storeCv } from './recruitment-cv.effects'
 import { PRIVACY_NOTICE_VERSION, PROCESSING_TERMS_VERSION } from '../privacy-versions'
 import { phoneSpellings } from '../recruitment-phone'
 import { currentRequest } from '../request-context'
@@ -276,7 +276,7 @@ export async function submitPublicApplicationHandler(
       )
   ]
   const attachment = input.cv
-    ? await stageCv(db, job.workspace_id, applicationId, input.cv)
+    ? await prepareCv(db, job.workspace_id, applicationId, input.cv)
     : null
   if (attachment) {
     statements.push(attachment.insert)
@@ -291,16 +291,28 @@ export async function submitPublicApplicationHandler(
       WHERE workspace_id=? AND job_id=? AND submission_key=? LIMIT 1`)
       .bind(job.workspace_id, jobId, key)
       .first<{ id: string }>()
-    if (attachment && retry?.id !== applicationId) {
-      await attachment.discard()
-    }
-    if (retry) {
+    if (retry && retry.id !== applicationId) {
       return {
         outcome: 'already_submitted',
         reference: retry.id.slice(0, 8).toUpperCase()
       }
     }
-    throw new Error('Could not save your request. Refresh the security check and retry')
+    // Our own id means the batch committed after all: carry on with the file.
+    if (!retry) {
+      throw new Error(
+        'Could not save your request. Refresh the security check and retry'
+      )
+    }
   }
-  return { outcome: 'submitted', reference: applicationId.slice(0, 8).toUpperCase() }
+  const reference = applicationId.slice(0, 8).toUpperCase()
+  if (attachment) {
+    // The application stands even if its optional CV cannot be kept.
+    try {
+      await storeCv(db, attachment)
+    } catch {
+      return { outcome: 'submitted_without_cv', reference }
+    }
+    await scanCv(db, job.workspace_id, applicationId)
+  }
+  return { outcome: 'submitted', reference }
 }

@@ -1,7 +1,8 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, typescript/no-base-to-string -- A preload that reads whatever fetch is given. */
+/* oxlint-disable effect/noThrowStatement, anti-slop/no-runtime-typeof, typescript/no-base-to-string -- A preload that reads whatever fetch is given. */
 // Preloaded into the E2E server only, by the configured run of
 // recruitment-privacy.spec.ts: stands in for Turnstile verification and the CV
-// scanner. A Turnstile token passes when it starts with "ok".
+// scanner. A Turnstile token passes when it starts with "ok". A file holding
+// "scan:<what>" gets that verdict (clean without it), error, timeout or later.
 const real = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : (input.url ?? String(input))
@@ -17,7 +18,19 @@ globalThis.fetch = async (input, init) => {
     })
   }
   if (url.startsWith('https://scan.invalid/')) {
-    return Response.json({ clean: true })
+    // The synthetic file says what the scanner should do with it.
+    const [, verdict = 'clean'] =
+      /scan:(\w+)/.exec(new TextDecoder().decode(init.body)) ?? []
+    if (verdict === 'error') {
+      return new Response('down', { status: 500 })
+    }
+    if (verdict === 'timeout') {
+      throw new DOMException('timed out', 'TimeoutError')
+    }
+    if (verdict === 'later') {
+      return new Response(null, { status: 202 })
+    }
+    return Response.json({ verdict })
   }
   return real(input, init)
 }

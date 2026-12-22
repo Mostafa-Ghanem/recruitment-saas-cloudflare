@@ -1932,10 +1932,20 @@ export const recruitmentCvs = sqliteTable(
     applicationId: text('application_id').notNull(),
     objectKey: text('object_key').notNull().unique(),
     bytes: integer('bytes').notNull(),
-    createdAt: isoCreatedAt()
+    createdAt: isoCreatedAt(),
+    status: text('status', { enum: ['pending', 'clean', 'rejected'] })
+      .notNull()
+      .default('pending'),
+    sha256: text('sha256').notNull().default(''),
+    scanId: text('scan_id').notNull().default(''),
+    submittedAt: text('submitted_at').notNull().default(''),
+    scannedAt: text('scanned_at')
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.applicationId] }),
+    uniqueIndex('recruitment_cvs_scan_id_uq')
+      .on(t.scanId)
+      .where(sql`${t.scanId}<>''`),
     foreignKey({
       columns: [t.workspaceId, t.applicationId],
       foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]

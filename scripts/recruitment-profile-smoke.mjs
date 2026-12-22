@@ -36,6 +36,7 @@ for (const folder of [
   '20261102213000_recruitment_public_intake',
   '20261212180000_recruitment_hiring_activities',
   '20261212182000_recruitment_cvs',
+  '20261222090000_recruitment_cv_quarantine',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
   '20261212200000_recruitment_access',
@@ -157,7 +158,7 @@ db.exec(`
     ('h3','a','app2',NULL,'new','rec','2026-03-02T00:00:00.000Z'),
     ('h4','a','app2','new','hired','rec','2026-03-06T00:00:00.000Z'),
     ('hb','b','appb',NULL,'new',NULL,'2026-03-04T00:00:00.000Z');
-  INSERT INTO recruitment_cvs VALUES ('a','app2','a/synthetic.pdf',1024,'2026-03-02');
+  INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at) VALUES ('a','app2','a/synthetic.pdf',1024,'2026-03-02');
   INSERT INTO hr_employees(id,workspace_id,application_id,candidate_id,full_name,email,phone,title,department,start_date,approved_by,created_at)
     VALUES ('e1','a','app2','c1','Synthetic Person','person@example.invalid','+201000000000','Job two','Ops','2027-01-03','owner','2026-03-07');
 `)

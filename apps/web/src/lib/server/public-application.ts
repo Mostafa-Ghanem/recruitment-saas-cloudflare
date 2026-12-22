@@ -25,7 +25,7 @@ const SubmitApplicationInput = Schema.Struct({
 export type PublicApplyInput = typeof SubmitApplicationInput.Type
 
 export type PublicApplyResult = {
-  outcome: 'submitted' | 'already_submitted'
+  outcome: 'submitted' | 'submitted_without_cv' | 'already_submitted'
   reference: string
 }
 

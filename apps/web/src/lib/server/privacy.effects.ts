@@ -637,15 +637,26 @@ export async function exportPerson(input: VerifiedInput): Promise<{ json: string
   }
   const rows = await db
     .prepare(`SELECT a.id,j.title AS job,a.stage,a.utm_source,a.utm_medium,a.utm_campaign,
-      a.utm_content,a.created_at,v.object_key
+      a.utm_content,a.created_at,v.object_key,v.status AS cv_status
       FROM recruitment_applications a
       JOIN recruitment_jobs j ON j.id=a.job_id AND j.workspace_id=a.workspace_id
       LEFT JOIN recruitment_cvs v ON v.workspace_id=a.workspace_id AND v.application_id=a.id
       WHERE a.workspace_id=? AND a.candidate_id=?`)
     .bind(workspaceId, id)
-    .all<Record<string, string> & { id: string; object_key: string | null }>()
+    .all<
+      Record<string, string> & {
+        id: string
+        object_key: string | null
+        cv_status: string | null
+      }
+    >()
   const applications = []
-  for (const { id: applicationId, object_key: key, ...application } of rows.results) {
+  for (const {
+    id: applicationId,
+    object_key: key,
+    cv_status: cvStatus,
+    ...application
+  } of rows.results) {
     const records = []
     for (const [name, sql] of Object.entries(perApplication)) {
       const found = await all(
@@ -655,7 +666,8 @@ export async function exportPerson(input: VerifiedInput): Promise<{ json: string
       records.push([name, found] as const)
     }
     let cvPdfBase64 = ''
-    if (key) {
+    // A file that has not passed the scan is never handed out, only reported.
+    if (key && cvStatus === 'clean') {
       const file = key.startsWith(`${encodeURIComponent(workspaceId)}/`)
         ? await env.RECRUITMENT_CV_BUCKET?.get(key)
         : null
@@ -667,6 +679,7 @@ export async function exportPerson(input: VerifiedInput): Promise<{ json: string
     applications.push({
       ...application,
       ...Object.fromEntries(records),
+      cvStatus: cvStatus ?? 'none',
       cvPdfBase64
     })
   }

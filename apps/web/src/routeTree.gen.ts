@@ -29,6 +29,7 @@ import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as KnowledgeChangelogRouteImport } from './routes/_knowledge.changelog'
 import { Route as AccountNotificationsRouteImport } from './routes/account_.notifications'
+import { Route as ApiRecruitmentCvVerdictRouteImport } from './routes/api.recruitment-cv-verdict'
 import { Route as ApiSupportConfigRouteImport } from './routes/api.support-config'
 import { Route as CareersWorkspaceSlugRouteImport } from './routes/careers.$workspaceSlug'
 import { Route as DemoSectionRouteImport } from './routes/demo_.$section'
@@ -154,6 +155,11 @@ const KnowledgeChangelogRoute = KnowledgeChangelogRouteImport.update({
 const AccountNotificationsRoute = AccountNotificationsRouteImport.update({
   id: '/account_/notifications',
   path: '/account/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRecruitmentCvVerdictRoute = ApiRecruitmentCvVerdictRouteImport.update({
+  id: '/api/recruitment-cv-verdict',
+  path: '/api/recruitment-cv-verdict',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSupportConfigRoute = ApiSupportConfigRouteImport.update({
@@ -320,6 +326,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
   '/changelog': typeof KnowledgeChangelogRoute
   '/account/notifications': typeof AccountNotificationsRoute
+  '/api/recruitment-cv-verdict': typeof ApiRecruitmentCvVerdictRoute
   '/api/support-config': typeof ApiSupportConfigRoute
   '/careers/$workspaceSlug': typeof CareersWorkspaceSlugRoute
   '/demo/$section': typeof DemoSectionRoute
@@ -366,6 +373,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
   '/changelog': typeof KnowledgeChangelogRoute
   '/account/notifications': typeof AccountNotificationsRoute
+  '/api/recruitment-cv-verdict': typeof ApiRecruitmentCvVerdictRoute
   '/api/support-config': typeof ApiSupportConfigRoute
   '/careers/$workspaceSlug': typeof CareersWorkspaceSlugRoute
   '/demo/$section': typeof DemoSectionRoute
@@ -414,6 +422,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
   '/_knowledge/changelog': typeof KnowledgeChangelogRoute
   '/account_/notifications': typeof AccountNotificationsRoute
+  '/api/recruitment-cv-verdict': typeof ApiRecruitmentCvVerdictRoute
   '/api/support-config': typeof ApiSupportConfigRoute
   '/careers/$workspaceSlug': typeof CareersWorkspaceSlugRoute
   '/demo_/$section': typeof DemoSectionRoute
@@ -463,6 +472,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/changelog'
     | '/account/notifications'
+    | '/api/recruitment-cv-verdict'
     | '/api/support-config'
     | '/careers/$workspaceSlug'
     | '/demo/$section'
@@ -509,6 +519,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/changelog'
     | '/account/notifications'
+    | '/api/recruitment-cv-verdict'
     | '/api/support-config'
     | '/careers/$workspaceSlug'
     | '/demo/$section'
@@ -556,6 +567,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/_knowledge/changelog'
     | '/account_/notifications'
+    | '/api/recruitment-cv-verdict'
     | '/api/support-config'
     | '/careers/$workspaceSlug'
     | '/demo_/$section'
@@ -604,6 +616,7 @@ export interface RootRouteChildren {
   WorkspacesRoute: typeof WorkspacesRouteWithChildren
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRouteWithChildren
   AccountNotificationsRoute: typeof AccountNotificationsRoute
+  ApiRecruitmentCvVerdictRoute: typeof ApiRecruitmentCvVerdictRoute
   ApiSupportConfigRoute: typeof ApiSupportConfigRoute
   CareersWorkspaceSlugRoute: typeof CareersWorkspaceSlugRoute
   DemoSectionRoute: typeof DemoSectionRoute
@@ -756,6 +769,13 @@ declare module '@tanstack/react-router' {
       path: '/account/notifications'
       fullPath: '/account/notifications'
       preLoaderRoute: typeof AccountNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/recruitment-cv-verdict': {
+      id: '/api/recruitment-cv-verdict'
+      path: '/api/recruitment-cv-verdict'
+      fullPath: '/api/recruitment-cv-verdict'
+      preLoaderRoute: typeof ApiRecruitmentCvVerdictRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/support-config': {
@@ -1047,6 +1067,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRouteWithChildren,
   AccountNotificationsRoute: AccountNotificationsRoute,
+  ApiRecruitmentCvVerdictRoute: ApiRecruitmentCvVerdictRoute,
   ApiSupportConfigRoute: ApiSupportConfigRoute,
   CareersWorkspaceSlugRoute: CareersWorkspaceSlugRoute,
   DemoSectionRoute: DemoSectionRoute,

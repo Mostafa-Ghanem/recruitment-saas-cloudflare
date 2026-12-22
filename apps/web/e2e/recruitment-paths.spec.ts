@@ -183,11 +183,11 @@ for (const path of paths) {
           .all(slug)
         expect(applications).toHaveLength(path.people.length)
         const firstId = String(applications.find((row) => row.full_name === first)?.id)
-        // An attached CV record. This local Worker has no CV storage, so the
+        // A cleared CV record with no file behind it, so the
         // download itself can only be seen to be asked for and refused.
         await db
           .prepare(
-            "INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at) VALUES(?,?,?,1024,'2026-01-01')"
+            "INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at,status) VALUES(?,?,?,1024,'2026-01-01','clean')"
           )
           .run(slug, firstId, `${slug}/synthetic.pdf`)
 

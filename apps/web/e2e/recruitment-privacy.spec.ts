@@ -234,19 +234,13 @@ test('an administrator handles consent terms, requests, retention and deletion',
         "INSERT INTO recruitment_consents VALUES(?,?,'v','https://x.example',?)"
       ).run(a, erase, long)
       // A correct key with no object behind it; removing it succeeds.
-      tx.prepare('INSERT INTO recruitment_cvs VALUES(?,?,?,10,?)').run(
-        a,
-        erase,
-        `${a}/${erase}.pdf`,
-        long
-      )
+      tx.prepare(
+        "INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at,status) VALUES(?,?,?,10,?,'clean')"
+      ).run(a, erase, `${a}/${erase}.pdf`, long)
       // A key outside the company's own folder is never removed.
-      tx.prepare('INSERT INTO recruitment_cvs VALUES(?,?,?,10,?)').run(
-        a,
-        broken,
-        `elsewhere/${broken}.pdf`,
-        long
-      )
+      tx.prepare(
+        "INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at,status) VALUES(?,?,?,10,?,'clean')"
+      ).run(a, broken, `elsewhere/${broken}.pdf`, long)
       tx.prepare(
         "INSERT INTO recruitment_job_invitations(workspace_id,job_id,candidate_id,invited_by_user_id,created_at) VALUES(?,?,?,'u',?)"
       ).run(a, `${a}-job`, `${erase}-candidate`, long)
@@ -316,7 +310,9 @@ test('an administrator handles consent terms, requests, retention and deletion',
       .click()
     await expect(requests).toContainText('Completed')
     await db
-      .prepare('INSERT INTO recruitment_cvs VALUES(?,?,?,10,?)')
+      .prepare(
+        "INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at,status) VALUES(?,?,?,10,?,'clean')"
+      )
       .run(a, erase, `${a}/${erase}.pdf`, long)
 
     // Deletion: preview, verified identity, and everything about them goes.

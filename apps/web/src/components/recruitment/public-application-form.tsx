@@ -50,6 +50,7 @@ export function PublicApplicationForm({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reference, setReference] = useState('')
+  const [cvLost, setCvLost] = useState(false)
   const [alreadySubmitted, setAlreadySubmitted] = useState(false)
   const [turnstileResetKey, setTurnstileResetKey] = useState(0)
   const submissionKey = useRef<string | null>(null)
@@ -107,6 +108,7 @@ export function PublicApplicationForm({
         }
       })
       setAlreadySubmitted(result.outcome === 'already_submitted')
+      setCvLost(result.outcome === 'submitted_without_cv')
       setReference(result.reference)
     } catch {
       setError(
@@ -139,6 +141,13 @@ export function PublicApplicationForm({
             {reference}
           </strong>
         </p>
+        {cvLost && (
+          <p role="alert" className="mt-2 text-sm">
+            {ar
+              ? 'وصل طلبك لكن تعذر حفظ السيرة الذاتية. قد تطلبها الشركة منك لاحقًا.'
+              : 'Your application arrived, but the CV could not be saved. The company may ask you for it later.'}
+          </p>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">
           {ar
             ? 'لا يعني استلام الطلب قبولك في الوظيفة.'
