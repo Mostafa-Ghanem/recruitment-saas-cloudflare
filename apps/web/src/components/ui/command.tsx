@@ -133,7 +133,7 @@ function CommandDialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="bg-overlay/80 supports-backdrop-filter:backdrop-blur-xs fixed inset-0 isolate z-50" />
-        <DialogPrimitive.Popup className="command-popup bg-background border-border fixed left-1/2 z-50 flex w-full max-w-dialog-inset -translate-x-1/2 flex-col overflow-hidden rounded-none border sm:max-w-lg">
+        <DialogPrimitive.Popup className="command-popup bg-background border-border fixed left-1/2 z-50 flex w-full max-w-dialog-inset -translate-x-1/2 flex-col overflow-hidden rounded-xl border sm:max-w-lg">
           {/* The popup needs an accessible name; the visible input is not a
              Title. Base UI already sets role=dialog + aria-modal on the
              popup. */}

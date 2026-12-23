@@ -18,6 +18,7 @@ Before changing auth HTTP handling, session reads, workspace authentication gate
 - Declare one input Effect Schema in the client-safe module. TanStack strips `.validator(Schema.decodeUnknownSync(X))`; tree-shaking removes Schema and `effect`, checked by the bundle guard's Schema markers. `typeof X.Type` types stub and handler; handlers never re-decode.
 - Component-less API routes (`api.auth.$.ts`) may import `.effects.ts` directly; routes with components may not.
 - Organization-plugin mutations pass a `CapabilityBindings` binding per call, never module env.
+- `/careers/$workspaceSlug` payloads sit in the edge cache for 60 s (`lib/server/public-careers-cache.ts`), but only for anonymous GETs. A mutation that changes what that page shows calls `purgePublicCareers` after its write. Purges are colo-local, so other colos lag by up to the TTL.
 - The UI gates by permission, never role name (`viewerCan`): an unreadable section is absent, an unpermitted action shows a reason, and the server re-checks.
 - Browser decodes stay plain shape probes (`pickOptionalStrings`, `impersonation.ts`); Effect Schema would ship unconditionally.
 

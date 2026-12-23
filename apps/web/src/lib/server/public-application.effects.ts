@@ -1,6 +1,11 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError, effect/noTryCatch -- TanStack's promise-returning server-function boundary serializes validation failures as thrown errors. The Effect permission gate executes before D1 access. */
+import { CANDIDATE_ROOM, roomArgs } from './recruitment-limits'
+import { recruitmentLimits } from './recruitment-plan-limits'
 import { env } from 'cloudflare:workers'
 import { Schema } from 'effect'
+import { prepareCv, scanCv, storeCv } from './recruitment-cv.effects'
+import { PRIVACY_NOTICE_VERSION, PROCESSING_TERMS_VERSION } from '../privacy-versions'
+import { phoneSpellings } from '../recruitment-phone'
 import { currentRequest } from '../request-context'
 import { type PublicApplyInput, type PublicApplyResult } from './public-application'
 
@@ -94,6 +99,11 @@ async function applyThrottle(
   const key = [...new Uint8Array(keyBytes)]
     .map((x) => x.toString(16).padStart(2, '0'))
     .join('')
+  // An expired code of an address is not kept.
+  await db
+    .prepare('DELETE FROM recruitment_apply_rate_limits WHERE expires_at <= ?')
+    .bind(now)
+    .run()
   const row = await db
     .prepare(`INSERT INTO recruitment_apply_rate_limits (key,hits,expires_at)
     VALUES (?,1,?)
@@ -150,15 +160,19 @@ export async function submitPublicApplicationHandler(
   ) {
     throw new Error('Please enter your name and a valid phone number or email')
   }
+  if (input.consentVersion !== PRIVACY_NOTICE_VERSION) {
+    throw new Error('Please agree to the current privacy notice')
+  }
   const db = env.DB
   const job = await db
     .prepare(`SELECT j.id,j.workspace_id,s.privacy_policy_url
     FROM recruitment_jobs j JOIN workspaces w ON w.id=j.workspace_id
     JOIN recruitment_application_settings s ON s.workspace_id=w.id
+    JOIN recruitment_privacy_settings p ON p.workspace_id=w.id AND p.terms_version=?
     WHERE w.slug=? AND w.suspensionStatus='active' AND j.id=? AND j.status='published'
       AND s.accept_applications=1 AND s.privacy_policy_url <> ''
     LIMIT 1`)
-    .bind(workspaceSlug, jobId)
+    .bind(PROCESSING_TERMS_VERSION, workspaceSlug, jobId)
     .first<{ id: string; workspace_id: string; privacy_policy_url: string }>()
   if (!job || !validPrivacyUrl(job.privacy_policy_url)) {
     throw new Error('Applications for this job are unavailable')
@@ -184,9 +198,15 @@ export async function submitPublicApplicationHandler(
   const existing = await db
     .prepare(`SELECT id,full_name FROM recruitment_candidates
     WHERE workspace_id=? AND
-      ((? <> '' AND email=?) OR (? <> '' AND phone=? AND full_name=?))
+      ((? <> '' AND email=?) OR (phone IN (SELECT value FROM json_each(?)) AND full_name=?))
     LIMIT 1`)
-    .bind(job.workspace_id, email, email, phone, phone, fullName)
+    .bind(
+      job.workspace_id,
+      email,
+      email,
+      JSON.stringify(phoneSpellings(phone)),
+      fullName
+    )
     .first<{ id: string; full_name: string }>()
   // Email accounts can be shared by families: do not silently expose or merge
   // another person's record if the name does not match.
@@ -216,14 +236,26 @@ export async function submitPublicApplicationHandler(
     input.utmCampaign,
     input.utmContent
   ].map((value) => trim(value, 120, 'campaign source'))
+  const limits = await recruitmentLimits(job.workspace_id)
+  // At the plan ceiling no candidate row is written, so the application's
+  // foreign key fails the whole batch.
   const statements: Array<ReturnType<typeof db.prepare>> = [
     ...(existing
       ? []
       : [
           db
             .prepare(`INSERT INTO recruitment_candidates
-        (id,workspace_id,full_name,email,phone,created_at) VALUES (?,?,?,?,?,?)`)
-            .bind(candidateId, job.workspace_id, fullName, email, phone, now)
+        (id,workspace_id,full_name,email,phone,created_at)
+        SELECT ?,?,?,?,?,? WHERE ${CANDIDATE_ROOM}`)
+            .bind(
+              candidateId,
+              job.workspace_id,
+              fullName,
+              email,
+              phone,
+              now,
+              ...roomArgs(limits.candidates, job.workspace_id)
+            )
         ]),
     db
       .prepare(`INSERT INTO recruitment_applications
@@ -244,8 +276,25 @@ export async function submitPublicApplicationHandler(
       .prepare(`INSERT INTO recruitment_stage_history
       (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at)
       VALUES (?,?,?,NULL,'new',NULL,?)`)
-      .bind(crypto.randomUUID(), job.workspace_id, applicationId, now)
+      .bind(crypto.randomUUID(), job.workspace_id, applicationId, now),
+    db
+      .prepare(`INSERT INTO recruitment_consents
+      (workspace_id,application_id,notice_version,policy_url,consented_at)
+      VALUES (?,?,?,?,?)`)
+      .bind(
+        job.workspace_id,
+        applicationId,
+        input.consentVersion,
+        job.privacy_policy_url,
+        now
+      )
   ]
+  const attachment = input.cv
+    ? await prepareCv(db, job.workspace_id, applicationId, input.cv)
+    : null
+  if (attachment) {
+    statements.push(attachment.insert)
+  }
   // Cloudflare D1 batch is transactional; if candidate/app/history creation
   // races with a unique index, it fails together instead of creating orphans.
   try {
@@ -256,13 +305,38 @@ export async function submitPublicApplicationHandler(
       WHERE workspace_id=? AND job_id=? AND submission_key=? LIMIT 1`)
       .bind(job.workspace_id, jobId, key)
       .first<{ id: string }>()
-    if (retry) {
+    if (retry && retry.id !== applicationId) {
       return {
         outcome: 'already_submitted',
         reference: retry.id.slice(0, 8).toUpperCase()
       }
     }
-    throw new Error('Could not save your request. Refresh the security check and retry')
+    // Our own id means the batch committed after all: carry on with the file.
+    if (!retry) {
+      const full =
+        !existing &&
+        !(await db
+          .prepare(`SELECT 1 WHERE ${CANDIDATE_ROOM}`)
+          .bind(...roomArgs(limits.candidates, job.workspace_id))
+          .first())
+      // The public learns nothing about the company's plan.
+      if (full) {
+        throw new Error('Applications for this job are unavailable')
+      }
+      throw new Error(
+        'Could not save your request. Refresh the security check and retry'
+      )
+    }
   }
-  return { outcome: 'submitted', reference: applicationId.slice(0, 8).toUpperCase() }
+  const reference = applicationId.slice(0, 8).toUpperCase()
+  if (attachment) {
+    // The application stands even if its optional CV cannot be kept.
+    try {
+      await storeCv(db, attachment)
+    } catch {
+      return { outcome: 'submitted_without_cv', reference }
+    }
+    await scanCv(db, job.workspace_id, applicationId)
+  }
+  return { outcome: 'submitted', reference }
 }

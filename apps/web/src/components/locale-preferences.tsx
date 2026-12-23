@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useServerAction } from '@/hooks/use-server-action'
 import * as m from '@b2b-saas-starter/i18n/messages'
-import { getLocale, setLocale } from '@b2b-saas-starter/i18n/runtime'
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { isLocale } from '@b2b-saas-starter/i18n/locale'
 import { Panel } from '@/components/page/panel'
 import { Button } from '@/components/ui/button'
@@ -17,7 +17,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useClientValue } from '@/lib/client-only-value'
-import { presentationSettings } from '@/lib/i18n'
+import { presentationSettings, selectDisplayLocale } from '@/lib/i18n'
 import { hasEditedForms, trackFormEdits } from '@/lib/unsaved-form'
 import {
   AlertDialog,
@@ -47,6 +47,7 @@ export function LocaleBootstrap() {
         m.shell_save_error()
       ).then((result) => {
         if (result.ok) {
+          document.documentElement.dataset.timeZone = timeZone
           document.documentElement.dataset.needsTimeZone = 'false'
         }
         return null
@@ -71,7 +72,7 @@ export function LocalePreferences() {
         if (locale === getLocale()) {
           window.location.reload()
         } else {
-          await setLocale(locale)
+          await selectDisplayLocale(locale)
         }
       }
     }
@@ -117,11 +118,11 @@ export function LocalePreferences() {
                 <SelectTrigger
                   id={`${id}-language`}
                   aria-labelledby={`${id}-language-label`}
-                  className="w-full pr-3 text-base sm:text-sm"
+                  className="w-full pe-3 text-base sm:text-sm"
                 >
                   <SelectValue>
                     <LocaleFlag locale={field.state.value} />
-                    {field.state.value === 'nb' ? 'Norsk' : 'English'}
+                    {field.state.value === 'ar' ? 'العربية' : 'English'}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -130,9 +131,9 @@ export function LocalePreferences() {
                       <LocaleFlag locale="en" />
                       English
                     </SelectItem>
-                    <SelectItem value="nb">
-                      <LocaleFlag locale="nb" />
-                      Norsk
+                    <SelectItem value="ar">
+                      <LocaleFlag locale="ar" />
+                      العربية
                     </SelectItem>
                   </SelectGroup>
                 </SelectContent>

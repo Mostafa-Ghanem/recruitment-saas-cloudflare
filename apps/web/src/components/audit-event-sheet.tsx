@@ -24,7 +24,7 @@ export function AuditEventLink({ event }: { readonly event: AuditEvent }) {
       search={(previous) => ({ ...previous, event: event.id })}
       state={{ auditEventOpened: true }}
       resetScroll={false}
-      className="inline-flex min-h-11 items-center rounded-md text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9"
+      className="inline-flex min-h-11 items-center rounded-md text-primary-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9"
       aria-label={m.inspect_audit_event({
         event: auditEventLabel(event.eventType),
         time: formatDateTime(event.createdAt)

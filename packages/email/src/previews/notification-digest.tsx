@@ -7,7 +7,7 @@ export default function Preview(props: Parameters<typeof NotificationDigestEmail
 Preview.PreviewProps = {
   ...NotificationDigestEmail.PreviewProps,
   recipientName: 'Anne-Sofie Østergård-Hansen',
-  locale: 'nb',
+  locale: 'ar',
   items: [
     {
       id: 'not_preview_nb',

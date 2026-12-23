@@ -40,7 +40,7 @@ import { type Invitation } from '@b2b-saas-starter/capabilities/governance/works
  * Real clock on purpose: plain `it`, not `it.effect`.
  */
 const INVITEE = 'invitee@example.com'
-const BOKMAL_RECIPIENT = 'martin@example.com'
+const ARABIC_RECIPIENT = 'martin@example.com'
 
 const env = vi.hoisted(() => {
   const outbox: Array<EmailMessage> = []
@@ -146,12 +146,12 @@ describe('sendInvitationHandler', () => {
   it('uses the saved recipient locale for an invitation email', async () => {
     const sent = await sendInvitationHandler({
       workspaceSlug: 'starter-lab',
-      email: BOKMAL_RECIPIENT,
+      email: ARABIC_RECIPIENT,
       role: 'member'
     })
     expect(sent.status).toBe('logged')
-    expect(env.outbox[0]?.subject).toBe('Du er invitert til Starter Lab')
-    expect(JSON.stringify(env.outbox[0]?.element)).toContain('Bli med i Starter Lab')
+    expect(env.outbox[0]?.subject).toBe('دعوة للانضمام إلى Starter Lab')
+    expect(JSON.stringify(env.outbox[0]?.element)).toContain('الانضمام إلى Starter Lab')
   })
 
   it('reports a failed send without losing the invitation', async () => {

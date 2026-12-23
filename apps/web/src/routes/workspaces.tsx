@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute } from '@tanstack/react-router'
+import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending } from '@/components/route-pending'
 import { requireSession } from '@/lib/server/auth'
 import { loadWorkspaceDirectoryServerFn } from '@/lib/server/workspace-directory'
@@ -23,7 +23,24 @@ export const Route = createFileRoute('/workspaces')({
   // the context provider below instead of a payload prop on every page.
   // The read itself lives behind the server fn in lib/server, so the route
   // tree stays free of the capabilities graph.
-  loader: () => loadWorkspaceDirectoryServerFn(),
+  loader: async ({ location }) => {
+    const directory = await loadWorkspaceDirectoryServerFn()
+    // Never guess a company or intercept the explicit workspace picker.
+    if (
+      location.pathname === '/workspaces' &&
+      new URLSearchParams(location.searchStr).get('landing') === 'today' &&
+      directory.length === 1 &&
+      directory[0]
+    ) {
+      throw redirect({
+        to: '/workspaces/$workspaceSlug',
+        params: { workspaceSlug: directory[0].workspace.slug },
+        search: { view: 'today' },
+        replace: true
+      })
+    }
+    return directory
+  },
   pendingComponent: RoutePending,
   component: WorkspacesLayout
 })

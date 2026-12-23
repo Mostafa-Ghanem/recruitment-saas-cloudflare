@@ -30,6 +30,7 @@
   "email_delivery_invitation": "Arbeidsområdeinvitasjon",
   "email_delivery_notification": "Varsel",
   "email_delivery_digest": "Varselsammendrag",
+  "email_delivery_recruitment": "Rekruttering",
   "email_delivery_warning": "Kontroller mottakeradressen før du sender mislykkede e-poster på nytt. Blokkerte adresser må vurderes hos e-postleverandøren. Appen kan ikke tvinge gjennom levering.",
   "email_delivery_restart_recovery": "Start ny tilbakestilling av passord",
   "email_delivery_restart_verification": "Send ny bekreftelsesmelding",

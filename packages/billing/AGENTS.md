@@ -20,4 +20,6 @@ Stripe lifecycle, checkout recovery, seat billing, and resource entitlements (AD
 - Cancellation retains the customer for invoice history. Restricting product access must preserve authorized billing recovery.
 - `workspaceDeletionAllowed` refuses nonterminal subscriptions, pending/created checkout claims, unresolved synchronization or held leases, and unresolved provider events, even when Stripe is unconfigured. Local checkout expiry alone is not provider evidence. D1 deletion-fence triggers serialize this decision with billing claims and leases; keep their predicates aligned with the Live gate.
 
+Recruitment reuses `Plan.limits` (`openJobs`, `candidates`, placeholder numbers): the web worker reads `currentPlanForWorkspace` at request time and puts the ceiling inside the writing statement (`apps/web/src/lib/server/recruitment-limits.ts`). Records above a lower ceiling are never hidden or deleted.
+
 Resource selection invariants live in [resource-entitlements](src/resource-entitlements.AGENTS.md). Package tests cover provider and pure decision logic; capabilities retains D1 and application-composition tests. Seed billing reads a supplied members effect so it observes the same mutable roster as invitations and membership.

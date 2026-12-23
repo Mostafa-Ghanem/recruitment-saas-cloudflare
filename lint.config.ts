@@ -503,6 +503,8 @@ const { lint = {} } = defineConfig({
       // Legacy standalone static UX prototype is not part of the typed SaaS app.
       // Its own Node syntax check remains in recruitment smoke verification.
       'preview/worker.js',
+      // Phase 2D.1 design prototype: static browser script with synthetic data only.
+      'preview/prototype-2d/**',
       'packages/i18n/src/generated/**',
       'packages/i18n/.generated/**'
     ],

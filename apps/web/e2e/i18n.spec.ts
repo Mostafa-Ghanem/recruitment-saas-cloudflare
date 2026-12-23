@@ -19,29 +19,26 @@ test('switches public language, keeps it through navigation and refresh, and exp
     'href',
     /^https?:\/\/[^/]+\/$/u
   )
-  await expect(page.locator('link[rel="alternate"][hreflang="nb"]')).toHaveAttribute(
+  await expect(page.locator('link[rel="alternate"][hreflang="ar"]')).toHaveAttribute(
     'href',
-    /\/no$/u
+    /\/ar$/u
   )
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
-  await page.getByRole('option', { name: 'Norsk' }).click()
-  await expect(page).toHaveURL(/\/no\/?(?:#faq)?$/u)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+  await page.getByRole('option', { name: 'العربية' }).click()
+  await expect(page).toHaveURL(/\/ar\/?(?:#faq)?$/u)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
     'href',
     /^https?:\/\/[^/]+\/(?:#faq)?$/u
   )
-  await page
-    .getByRole('link', { name: /dokumentasjon/iu })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/\/no\/docs\/getting-started\/quickstart$/u)
+  await page.getByRole('link', { name: 'الدليل', exact: true }).first().click()
+  await expect(page).toHaveURL(/\/ar\/docs\/getting-started\/quickstart$/u)
   await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   await expect(
-    page.getByRole('combobox', { name: 'Språk', exact: true })
-  ).toContainText('Norsk')
-  await page.getByRole('combobox', { name: 'Språk', exact: true }).click()
+    page.getByRole('combobox', { name: 'اللغة', exact: true })
+  ).toContainText('العربية')
+  await page.getByRole('combobox', { name: 'اللغة', exact: true }).click()
   await page.getByRole('option', { name: 'English' }).click()
   await expect(page).toHaveURL(/\/docs\/getting-started\/quickstart$/u)
   expect(new URL(page.url()).pathname).toBe('/docs/getting-started/quickstart')
@@ -53,18 +50,18 @@ test('warns before a language switch discards form edits', async ({ page }) => {
   await page.locator('form[data-hydrated="true"]').waitFor()
   await page.getByRole('textbox', { name: /email/iu }).fill('draft@example.com')
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
-  await page.getByRole('option', { name: 'Norsk' }).click()
+  await page.getByRole('option', { name: 'العربية' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByRole('textbox', { name: /email/iu })).toHaveValue(
     'draft@example.com'
   )
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
-  await page.getByRole('option', { name: 'Norsk' }).click()
+  await page.getByRole('option', { name: 'العربية' }).click()
   await page.getByRole('button', { name: 'Switch language', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   await expect(page).toHaveURL(/\/sign-in$/u)
-  await expect(page.getByRole('textbox', { name: /e-post/iu })).toHaveValue('')
+  await expect(page.getByRole('textbox', { name: 'البريد الإلكتروني' })).toHaveValue('')
 })
 
 test('public English URLs override browser language while private routes use it', async ({
@@ -72,7 +69,7 @@ test('public English URLs override browser language while private routes use it'
   baseURL
 }) => {
   const context = await browser.newContext({
-    locale: 'nb-NO',
+    locale: 'ar-EG',
     baseURL: baseURL ?? 'http://localhost:3071'
   })
   const page = await context.newPage()
@@ -81,7 +78,7 @@ test('public English URLs override browser language while private routes use it'
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await context.clearCookies()
   await page.goto('/sign-in')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
   await expect(page).toHaveURL(/\/sign-in$/u)
   await context.close()
 })
@@ -110,11 +107,11 @@ test('saved account language and time zone override browser preferences in a new
     await page.goto('/account')
     await page.locator('html[data-authenticated="true"]').waitFor()
     await page.locator('form').getByRole('combobox', { name: 'Language' }).click()
-    await page.getByRole('option', { name: 'Norsk' }).click()
-    await page.locator('input[name="timeZone"]').fill('Europe/Oslo')
+    await page.getByRole('option', { name: 'العربية' }).click()
+    await page.locator('input[name="timeZone"]').fill('Africa/Cairo')
     await page.getByRole('button', { name: 'Save preferences', exact: true }).click()
-    await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
-    await expect(page.locator('html')).toHaveAttribute('data-time-zone', 'Europe/Oslo')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar')
+    await expect(page.locator('html')).toHaveAttribute('data-time-zone', 'Africa/Cairo')
 
     const secondContext = await browser.newContext({
       baseURL,
@@ -133,19 +130,19 @@ test('saved account language and time zone override browser preferences in a new
       )
       const secondPage = await secondContext.newPage()
       await secondPage.goto('/account')
-      await expect(secondPage.locator('html')).toHaveAttribute('lang', 'nb')
+      await expect(secondPage.locator('html')).toHaveAttribute('lang', 'ar')
       await expect(secondPage.locator('html')).toHaveAttribute(
         'data-time-zone',
-        'Europe/Oslo'
+        'Africa/Cairo'
       )
       await expect(
-        secondPage.locator('form').getByRole('combobox', { name: 'Språk' })
-      ).toContainText('Norsk')
+        secondPage.locator('form').getByRole('combobox', { name: 'اللغة' })
+      ).toContainText('العربية')
       await expect(secondPage.locator('input[name="timeZone"]')).toHaveValue(
-        'Europe/Oslo'
+        'Africa/Cairo'
       )
       await secondPage.screenshot({
-        path: testInfo.outputPath('account-nb.png'),
+        path: testInfo.outputPath('account-ar.png'),
         fullPage: true
       })
     } finally {
@@ -159,20 +156,20 @@ test('saved account language and time zone override browser preferences in a new
       .locator('header [data-slot="select-trigger"]:enabled')
       .waitFor({ state: 'attached' })
     await page.locator('#delete-account-password').fill(isolatedAccountPassword)
-    await page.getByRole('button', { name: /^(Delete account|Slett konto)$/ }).click()
+    await page.getByRole('button', { name: /^(Delete account|حذف الحساب)$/ }).click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', {
-        name: /^(Yes, delete my account|Ja, slett kontoen min)$/
+        name: /^(Yes, delete my account|نعم، احذف حسابي)$/
       })
       .click()
     // Signup alone does not record recent authentication. The refused deletion
     // must return here for a deliberate retry after verifying the password.
     await page.waitForURL(/\/verify-authentication/)
     await page.locator('form[data-hydrated="true"]').waitFor()
-    await page.getByLabel(/^(Password|Passord)$/).fill(isolatedAccountPassword)
+    await page.getByLabel(/^(Password|كلمة المرور)$/).fill(isolatedAccountPassword)
     await page
-      .getByRole('button', { name: /^(Confirm password|Bekreft passord)$/ })
+      .getByRole('button', { name: /^(Confirm password|تأكيد كلمة المرور)$/ })
       .click()
     await page.waitForURL(/\/account$/)
     await page
@@ -180,26 +177,26 @@ test('saved account language and time zone override browser preferences in a new
       .waitFor({ state: 'attached' })
     await expect(page.locator('#delete-account-password')).toBeVisible()
     await page.locator('#delete-account-password').fill(isolatedAccountPassword)
-    await page.getByRole('button', { name: /^(Delete account|Slett konto)$/ }).click()
+    await page.getByRole('button', { name: /^(Delete account|حذف الحساب)$/ }).click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', {
-        name: /^(Yes, delete my account|Ja, slett kontoen min)$/
+        name: /^(Yes, delete my account|نعم، احذف حسابي)$/
       })
       .click()
     await page.waitForURL(/\/sign-in/)
   }
 })
 
-test('the language picker works in the Norwegian mobile menu', async ({ page }) => {
+test('the language picker works in the Arabic mobile menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/no/')
+  await page.goto('/ar/')
   await page
     .locator('header [data-slot="select-trigger"]:enabled')
     .waitFor({ state: 'attached' })
-  await page.getByRole('button', { name: 'Åpne meny', exact: true }).click()
+  await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.getByRole('combobox', { name: 'Språk', exact: true }).click()
+  await page.getByRole('combobox', { name: 'اللغة', exact: true }).click()
   await page.getByRole('option', { name: 'English' }).click()
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/u)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')

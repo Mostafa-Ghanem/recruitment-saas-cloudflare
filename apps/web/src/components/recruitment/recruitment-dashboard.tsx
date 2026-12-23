@@ -1,23 +1,46 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
+import { causeMessage } from '@/lib/cause-message'
+import { PendingHires } from './pending-hires'
+import { RecruitmentPlan } from './recruitment-plan'
+import { RecruitmentCv } from './recruitment-cv'
+import { RecruitmentReport } from './recruitment-report'
+import { Requisitions } from './requisitions'
+import { CandidateImport } from './candidate-import'
+import { TalentPool } from './talent-pool'
+import { RecruitmentMail } from './recruitment-mail'
+import { loadRequisitionsServerFn } from '@/lib/server/requisitions'
+import { HiringPanel } from './hiring-panel'
+import { FollowUpLine } from './follow-up-line'
+import { RecruitmentToday, type TodayMetric } from './recruitment-today'
+import { todayFilters } from '@/lib/server/recruitment-today'
+import { RecruitmentBoard, type BoardPosition } from './recruitment-board'
+import { CandidateProfile, type ProfileSibling } from './candidate-profile'
+import { StageEventNote } from './stage-event-note'
+import { InterviewCalendar } from './interview-calendar'
+import { useStageMove, type MoveOutcome } from './use-stage-move'
+import { RecruitmentJobDetailView } from './recruitment-job-detail'
+import { viewerTimeZone } from '@/lib/viewer-time-zone'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
-import { causeMessage } from '@/lib/cause-message'
 import { cn } from '@/lib/utils'
-import { useRouter } from '@tanstack/react-router'
+import { buttonVariants } from '@/lib/button-variants'
 import {
   BriefcaseBusinessIcon,
-  CheckCircle2Icon,
+  CalendarDaysIcon,
   CirclePlusIcon,
-  Clock3Icon,
   FileUserIcon,
   MapPinIcon,
   SearchIcon,
   UsersRoundIcon,
   XIcon,
   ArrowUpRightIcon,
-  SparklesIcon
+  KanbanIcon,
+  ListIcon
 } from 'lucide-react'
 import {
   addRecruitmentCandidateServerFn,
@@ -25,15 +48,16 @@ import {
   editRecruitmentJobServerFn,
   moveRecruitmentApplicationServerFn,
   updateRecruitmentJobStatusServerFn,
-  saveRecruitmentApplicationSettingsServerFn,
   loadRecruitmentApplicationHistoryServerFn,
+  loadRecruitmentServerFn,
   type RecruitmentStageEvent,
+  type StageAction,
   type RecruitmentOverview
 } from '@/lib/server/recruitment'
 import { WorkspaceShell } from '@/components/workspace-shell'
 
-type Lang = 'ar' | 'en'
 type Tab = 'jobs' | 'candidates'
+type CandidateView = 'list' | 'board' | 'calendar'
 type Dialog = 'job' | 'candidate' | null
 type FormJob = {
   title: string
@@ -71,8 +95,8 @@ const initialCandidate: FormCandidate = {
 const words = {
   ar: {
     eyebrow: 'مساحة العمل / إدارة المواهب',
-    title: 'التوظيف ببساطة',
-    intro: 'كل وظيفة وكل مرشح في مكان واحد، بدون خطوات معقدة.',
+    title: 'إدارة التوظيف',
+    intro: 'تابع الوظائف وطلبات التوظيف من التقديم حتى التعيين.',
     newJob: 'وظيفة جديدة',
     editJob: 'تعديل الوظيفة',
     saveChanges: 'حفظ التعديلات',
@@ -86,13 +110,14 @@ const words = {
     all: 'الكل',
     live: 'منشورة',
     draft: 'مسودات',
+    draftBadge: 'مسودة',
     closed: 'مغلقة',
     publish: 'نشر الوظيفة',
     unpublish: 'إيقاف النشر',
     closeJob: 'إغلاق الوظيفة',
-    emptyJobs: 'لسه ما أضفتش أي وظيفة',
-    emptyJobsBody: 'ابدأ بإضافة أول وظيفة، وبعدين تقدر تنشرها وتربط بها المرشحين.',
-    emptyCandidates: 'مفيش مرشحين لسه',
+    emptyJobs: 'لا توجد وظائف بعد',
+    emptyJobsBody: 'أضف وظيفة لنشرها وربط المرشحين بها.',
+    emptyCandidates: 'لا يوجد مرشحون بعد',
     emptyCandidatesBody: 'أضف أول مرشح واختر الوظيفة المتقدم لها.',
     jobTitle: 'المسمى الوظيفي',
     department: 'القسم',
@@ -113,12 +138,12 @@ const words = {
     saveCandidate: 'إضافة المرشح',
     quickJob: 'إنشاء وظيفة',
     quickCandidate: 'مرشح جديد',
-    jobHint: 'المسمى الوظيفي فقط مطلوب. تقدر تكمل باقي التفاصيل بعدين.',
-    candidateHint: 'الاسم وطريقة واحدة للتواصل كفاية.',
+    jobHint: 'أدخل المسمى الوظيفي. يمكنك استكمال التفاصيل لاحقًا.',
+    candidateHint: 'أدخل الاسم ورقم الهاتف أو البريد الإلكتروني.',
     saved: 'تم الحفظ بنجاح',
     alreadyExists: 'المرشح متقدم بالفعل للوظيفة، لم يتم تكرار طلبه.',
     failed: 'تعذر حفظ التغيير. حاول مرة أخرى.',
-    noMatches: 'مفيش نتائج مطابقة',
+    noMatches: 'لا توجد نتائج مطابقة',
     apply: 'طلب توظيف',
     chooseJob: 'اختر الوظيفة',
     open: 'مفتوحة',
@@ -138,23 +163,36 @@ const words = {
     attentionStale: 'طلبات متأخرة أكثر من 48 ساعة',
     attentionInterviews: 'في مرحلة المقابلة',
     candidateFilterAll: 'كل المراحل',
+    filterToday: 'مقابلات اليوم',
+    filterEvaluation: 'بانتظار التقييم',
+    filterOverdue: 'متابعات متأخرة',
+    filterDue: 'متابعات اليوم',
+    viewLabel: 'طريقة العرض',
+    viewList: 'قائمة',
+    viewBoard: 'لوحة',
+    viewCalendar: 'تقويم',
+    openProfile: (name: string) => `افتح ملف ${name}`,
+    stageConflict: 'لم تُحفظ المرحلة: غيّرها عضو آخر قبلك. عرضنا المرحلة الحالية.',
     publishRequirements:
       'قبل نشر الوظيفة، أضف المدينة ووصفًا وظيفيًا واضحًا لا يقل عن 80 حرفًا. يمكنك حفظها كمسودة الآن.',
     privacyTitle: 'إعدادات استقبال التقديمات',
+    rolesTitle: 'أدوار فريق التوظيف',
+    settingsMoved: 'الإعدادات وأدوار الفريق',
+    settingsMovedBody:
+      'استقبال الطلبات العام وأدوار التوظيف في صفحة «الإعدادات والفريق».',
     privacyBody:
       'لن يظهر نموذج التقديم حتى تضيف سياسة الخصوصية وتفعّل الاستقبال وتكتمل حماية الموقع.',
     privacyUrlLabel: 'رابط سياسة الخصوصية للشركة (HTTPS)',
     privacyEnable: 'السماح باستقبال طلبات التوظيف',
-    privacyConfigured: 'حماية التقديم مهيّأة على السيرفر',
-    privacyNotConfigured: 'حماية التقديم لم تُفعّل بعد على السيرفر — سيظل النموذج مغلقًا.',
+    privacyConfigured: 'حماية التقديم مهيّأة على الخادم',
+    privacyNotConfigured: 'حماية التقديم لم تُفعّل بعد على الخادم — سيظل النموذج مغلقًا.',
     privacySave: 'حفظ إعدادات التقديم',
-    previewOnly: 'الحماية والتفعيل إلزاميان قبل استقبال بيانات حقيقية.',
-    switchLanguage: 'English'
+    previewOnly: 'الحماية والتفعيل إلزاميان قبل استقبال بيانات حقيقية.'
   },
   en: {
     eyebrow: 'Workspace / Talent',
-    title: 'Hiring made simple',
-    intro: 'All your jobs and applicants in one clear place.',
+    title: 'Recruitment',
+    intro: 'Track job openings and applications from submission to hire.',
     newJob: 'New job',
     editJob: 'Edit job',
     saveChanges: 'Save changes',
@@ -168,6 +206,7 @@ const words = {
     all: 'All',
     live: 'Published',
     draft: 'Drafts',
+    draftBadge: 'Draft',
     closed: 'Closed',
     publish: 'Publish job',
     unpublish: 'Unpublish',
@@ -221,9 +260,23 @@ const words = {
     attentionStale: 'Waiting over 48 hours',
     attentionInterviews: 'In interview stage',
     candidateFilterAll: 'All stages',
+    filterToday: "Today's interviews",
+    filterEvaluation: 'Pending evaluation',
+    filterOverdue: 'Overdue follow-ups',
+    filterDue: 'Follow-ups due today',
+    viewLabel: 'View',
+    viewList: 'List',
+    viewBoard: 'Board',
+    viewCalendar: 'Calendar',
+    openProfile: (name: string) => `Open ${name}'s profile`,
+    stageConflict:
+      'Stage not saved: someone else changed it first. Showing the current stage.',
     publishRequirements:
       'Add a location and a clear job description (at least 80 characters) before publishing. You can save a draft now.',
     privacyTitle: 'Application settings',
+    rolesTitle: 'Recruitment roles',
+    settingsMoved: 'Settings and team roles',
+    settingsMovedBody: 'Public intake and recruitment roles live in Settings & team.',
     privacyBody:
       'Public application forms stay hidden until your privacy policy, company opt-in and security keys are configured.',
     privacyUrlLabel: 'Company privacy policy URL (HTTPS)',
@@ -233,19 +286,18 @@ const words = {
       'Public intake is not configured on the server. Applications will remain disabled.',
     privacySave: 'Save application settings',
     previewOnly:
-      'Security and opt-in are mandatory before receiving real candidate details.',
-    switchLanguage: 'العربية'
+      'Security and opt-in are mandatory before receiving real candidate details.'
   }
 } as const
 
 const pill =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+  'bg-background text-foreground hover:bg-muted inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const primary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-wait disabled:opacity-60'
 const field =
   'w-full min-h-11 rounded-xl border border-border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-primary/60'
 const fieldLabel = 'mb-2 block text-sm font-medium text-foreground'
-const historyDateAr = new Intl.DateTimeFormat('ar-SA', {
+const historyDateAr = new Intl.DateTimeFormat('ar-u-ca-gregory', {
   dateStyle: 'medium',
   timeStyle: 'short',
   timeZone: 'UTC'
@@ -259,35 +311,106 @@ const historyDateEn = new Intl.DateTimeFormat('en', {
 // oxlint-disable-next-line react-doctor/no-giant-component -- P0 coordinator: split job, candidate and settings panels into separate modules before general availability.
 export function RecruitmentDashboard({
   workspaceSlug,
+  actorId,
   data,
   systemRole
 }: {
   workspaceSlug: string
+  actorId: string
   data: RecruitmentOverview
   systemRole?: string | null
 }) {
-  const router = useRouter()
-  const [lang, setLang] = useState<Lang>('ar')
+  const queryClient = useQueryClient()
+  const lang = getLocale()
   const t = words[lang]
-  const [tab, setTab] = useState<Tab>('jobs')
+  // The tab, the candidate view and the approvals panel live in the URL, so
+  // the sidebar can deep-link to them and Back/Forward retrace them.
+  const navigate = useNavigate()
+  const routeSearch = useSearch({ strict: false })
+  const tab: Tab = routeSearch.tab === 'candidates' ? 'candidates' : 'jobs'
+  const view: CandidateView =
+    tab === 'candidates' &&
+    (routeSearch.view === 'board' || routeSearch.view === 'calendar')
+      ? routeSearch.view
+      : 'list'
+  // A job's detail is its own URL inside the jobs tab (2D.5).
+  const jobId = tab === 'jobs' && routeSearch.job ? routeSearch.job : null
+  function showJob(id: string | null) {
+    void navigate({
+      to: '.',
+      search: (previous) => ({
+        ...previous,
+        tab: 'jobs',
+        action: undefined,
+        view: undefined,
+        job: id ?? undefined
+      }),
+      resetScroll: id !== null
+    })
+  }
+  function showView(nextTab: Tab, nextView: CandidateView = view) {
+    void navigate({
+      to: '.',
+      search: (previous) => ({
+        ...previous,
+        tab: nextTab,
+        action: undefined,
+        job: undefined,
+        view: nextTab === 'candidates' && nextView !== 'list' ? nextView : undefined
+      }),
+      resetScroll: false
+    })
+  }
+  function setTab(next: Tab) {
+    showView(next)
+  }
+  function setView(next: CandidateView) {
+    showView('candidates', next)
+  }
   const [dialog, setDialog] = useState<Dialog>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [candidateStage, setCandidateStage] = useState('all')
+  const [hiresOpen, setHiresOpen] = useState(false)
+  const [hiresRequest, setHiresRequest] = useState(0)
+  const [profileId, setProfileId] = useState<string | null>(null)
+  // The rows the profile was opened from, in screen order, for previous/next.
+  const [profileSiblings, setProfileSiblings] = useState<ReadonlyArray<ProfileSibling>>(
+    []
+  )
+  // Where the profile was opened from, so closing it returns the reader there.
+  const profileOrigin = useRef<{ scroll: number; trigger: HTMLElement | null }>({
+    scroll: 0,
+    trigger: null
+  })
   const [job, setJob] = useState<FormJob>(initialJob)
   const [editingJobId, setEditingJobId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<FormCandidate>(initialCandidate)
   const [busy, setBusy] = useState(false)
-  const [privacyDraft, setPrivacyDraft] = useState<string | null>(null)
-  const [acceptDraft, setAcceptDraft] = useState<boolean | null>(null)
-  const privacyUrl = privacyDraft ?? data.settings.privacyPolicyUrl
-  const acceptApplications = acceptDraft ?? data.settings.acceptApplications
+  const templates = useQuery({
+    queryKey: ['requisitions', actorId, workspaceSlug, 0],
+    enabled: dialog === 'job' && !editingJobId,
+    retry: false,
+    queryFn: () => loadRequisitionsServerFn({ data: { workspaceSlug, page: 0 } })
+  })
   const modalRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (dialog && modalRef.current && !modalRef.current.open) {
-      modalRef.current.showModal()
+    const modal = modalRef.current
+    if (dialog && modal && !modal.open) {
+      modal.showModal()
+      // showModal() runs after React has mounted the form, so it moves focus to
+      // the first control (Close); hand it to the field the form starts with.
+      modal.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     }
   }, [dialog])
+  // Close through the element before unmounting it: the browser returns focus
+  // to the control that opened the dialog only inside close(). Clear the state
+  // in the same handler, not from the `close` event, which arrives a task later
+  // and would shut a dialog reopened in between.
+  function closeDialog() {
+    modalRef.current?.close()
+    setDialog(null)
+  }
   const [openHistoryId, setOpenHistoryId] = useState<string | null>(null)
   const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null)
   const [historyItems, setHistoryItems] = useState<
@@ -296,56 +419,221 @@ export function RecruitmentDashboard({
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
-  const filteredJobs = data.jobs.filter(
-    (item) =>
-      (filter === 'all' || item.status === filter) &&
-      [item.title, item.department, item.location]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase())
-  )
-  const filteredApplications = data.applications.filter(
-    (item) =>
-      (candidateStage === 'all' ||
-        item.stage === candidateStage ||
-        (candidateStage === 'stale' &&
-          item.stage === 'new' &&
-          item.created_at < data.staleBefore)) &&
-      [item.full_name, item.phone, item.email, item.job_title]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase())
-  )
+  const [boardPosition, setBoardPosition] = useState<BoardPosition>({
+    search: '',
+    pages: {},
+    left: 0,
+    tops: {}
+  })
+  const [page, setPage] = useState(0)
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 280)
+    return () => clearTimeout(timer)
+  }, [search])
+  const jobsTab = tab === 'jobs'
+  const activeFilter = jobsTab ? filter : candidateStage
+  const browsing = page > 0 || term !== '' || activeFilter !== 'all'
+  // The board loads its own columns; the list query waits until the list shows.
+  const listing = jobId ? false : jobsTab || view === 'list'
+  const results = useQuery({
+    queryKey: [
+      'recruitment-browser',
+      actorId,
+      workspaceSlug,
+      tab,
+      page,
+      term,
+      activeFilter
+    ],
+    enabled: browsing && listing,
+    retry: false,
+    gcTime: 0,
+    queryFn: () =>
+      loadRecruitmentServerFn({
+        data: {
+          workspaceSlug,
+          search: term,
+          status: jobsTab ? filter : 'all',
+          stage: jobsTab ? 'all' : candidateStage,
+          jobPage: jobsTab ? page : 0,
+          applicantPage: jobsTab ? 0 : page,
+          timeZone: viewerTimeZone()
+        }
+      })
+  })
+  const visible = browsing ? results.data : data
+  const filteredJobs = visible?.jobs ?? []
+  const filteredApplications = visible?.applications ?? []
+  const hasMore = jobsTab ? visible?.moreJobs : visible?.moreApplications
+
+  // Refreshes the route's own query instead of calling router.invalidate():
+  // a router reload re-renders the route, and TanStack Router then scrolls
+  // the window to the top, pulling the page away mid-task (seen in a drag
+  // right after an earlier move).
+  async function refreshOverview() {
+    await queryClient.invalidateQueries({
+      queryKey: ['recruitment', actorId, workspaceSlug]
+    })
+  }
 
   async function act<Result>(
     action: () => Promise<Result>,
     close = false,
     getNotice?: (result: Result) => string
-  ) {
+  ): Promise<Result | undefined> {
+    let result: Result | undefined
     setBusy(true)
     setError('')
     setNotice('')
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary converts server failures to accessible notices
     try {
-      const result = await action()
-      await router.invalidate()
+      const saved = await action()
+      result = saved
+      await refreshOverview()
+      await queryClient.invalidateQueries({ queryKey: ['recruitment-today'] })
+      await queryClient.invalidateQueries({ queryKey: ['candidate-profile'] })
+      await queryClient.invalidateQueries({ queryKey: ['recruitment-job'] })
+      await queryClient.invalidateQueries({ queryKey: ['recruitment-plan'] })
+      if (browsing && listing) {
+        await results.refetch()
+      }
       setHistoryItems({})
-      setNotice(getNotice ? getNotice(result) : t.saved)
+      setNotice(getNotice ? getNotice(saved) : t.saved)
       if (close) {
-        setDialog(null)
+        closeDialog()
         setJob(initialJob)
         setEditingJobId(null)
         setCandidate(initialCandidate)
       }
     } catch (error_) {
+      const message = causeMessage(error_, t.failed)
       setError(
-        causeMessage(error_, t.failed).includes('PUBLISH_DETAILS_REQUIRED')
-          ? t.publishRequirements
-          : t.failed
+        message.includes('PUBLISH_DETAILS_REQUIRED') ? t.publishRequirements : message
       )
     } finally {
       setBusy(false)
     }
+    return result
+  }
+
+  function openProfile(
+    applicationId: string,
+    siblings?: ReadonlyArray<ProfileSibling>
+  ) {
+    profileOrigin.current = {
+      scroll: window.scrollY,
+      trigger:
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
+    setProfileSiblings(
+      siblings ??
+        filteredApplications.map((app) => ({ id: app.id, name: app.full_name }))
+    )
+    setProfileId(applicationId)
+  }
+
+  // Closing returns to where the reader is now: the opener when they stayed on
+  // the same candidate, or the row of the candidate they stepped to, so the
+  // list, its filters, page and board columns are exactly as they left them.
+  function closeProfile() {
+    const current = profileId
+    setProfileId(null)
+    const { scroll, trigger } = profileOrigin.current
+    requestAnimationFrame(() => {
+      const row =
+        current && trigger?.dataset.profileTrigger !== current
+          ? document.querySelector<HTMLElement>(
+              `[data-profile-trigger="${CSS.escape(current)}"]`
+            )
+          : null
+      if (row) {
+        row.scrollIntoView({ block: 'nearest' })
+        row.focus({ preventScroll: true })
+        return
+      }
+      window.scrollTo({ top: scroll })
+      trigger?.focus({ preventScroll: true })
+    })
+  }
+
+  // The list's stage control asks for the target stage's action first.
+  const stageMove = useStageMove<RecruitmentOverview['applications'][number]>({
+    workspaceSlug,
+    ar: lang === 'ar',
+    describe: (app) => ({
+      applicationId: app.id,
+      name: app.full_name,
+      jobTitle: app.job_title
+    }),
+    move: moveFromList
+  })
+
+  async function moveFromList(
+    app: RecruitmentOverview['applications'][number],
+    stage: string,
+    action?: StageAction
+  ): Promise<MoveOutcome> {
+    const result = await act(
+      () =>
+        moveRecruitmentApplicationServerFn({
+          data: {
+            workspaceSlug,
+            applicationId: app.id,
+            stage,
+            expectedStage: app.stage,
+            ...(action && { action })
+          }
+        }),
+      false,
+      (move) => {
+        if (move.ok) {
+          return t.saved
+        }
+        return move.reason === 'busy' ? t.failed : t.stageConflict
+      }
+    )
+    if (!result) {
+      return 'failed'
+    }
+    return result.ok ? 'moved' : result.reason
+  }
+
+  // The sidebar's "Hiring approvals" entry deep-links here with
+  // `?action=hires` (and scrolls to the panel through its hash): the URL
+  // opens the pending-hires panel, and closing it drops the action again.
+  const approvalsRequested = routeSearch.action === 'hires'
+  function changeHiresOpen(next: boolean) {
+    setHiresOpen(next)
+    if (!next && approvalsRequested) {
+      void navigate({
+        to: '.',
+        search: (previous) => ({ ...previous, action: undefined }),
+        resetScroll: false
+      })
+    }
+  }
+
+  // The debounced term clears too, so the list matches the metric at once.
+  function clearSearch() {
+    setSearch('')
+    setTerm('')
+  }
+
+  function openToday(metric: TodayMetric) {
+    if (metric === 'approvals') {
+      setHiresOpen(true)
+      setHiresRequest((count) => count + 1)
+      requestAnimationFrame(() =>
+        document.querySelector('#ats-hires')?.scrollIntoView({ block: 'start' })
+      )
+      return
+    }
+    showView('candidates', 'list')
+    setCandidateStage(todayFilters[metric])
+    setPage(0)
+    clearSearch()
+    document.querySelector('#ats-list')?.scrollIntoView({ block: 'start' })
   }
 
   async function toggleHistory(applicationId: string) {
@@ -373,14 +661,17 @@ export function RecruitmentDashboard({
     }
   }
 
-  function openDialog(type: Exclude<Dialog, null>) {
+  function openDialog(type: Exclude<Dialog, null>, selectedJobId?: string) {
     setError('')
     if (type === 'job') {
       setEditingJobId(null)
       setJob(initialJob)
     }
     if (type === 'candidate') {
-      setCandidate({ ...initialCandidate, jobId: data.jobs[0]?.id ?? '' })
+      setCandidate({
+        ...initialCandidate,
+        jobId: selectedJobId ?? data.jobs[0]?.id ?? ''
+      })
     }
     setDialog(type)
   }
@@ -419,15 +710,21 @@ export function RecruitmentDashboard({
   }
   const candidateStageLabels = {
     all: t.candidateFilterAll,
+    today: t.filterToday,
+    evaluation: t.filterEvaluation,
+    overdue: t.filterOverdue,
+    due: t.filterDue,
     stale: t.attentionStale,
     new: t.new,
     screening: t.screening,
     shortlisted: t.shortlisted,
     interview: t.interview,
     offer: t.offer,
+    rejected: t.rejected,
+    withdrawn: t.withdrawn,
     hired: t.hired
   }
-  const historyLoadingText = lang === 'ar' ? 'جاري التحميل…' : 'Loading…'
+  const historyLoadingText = lang === 'ar' ? 'جارٍ التحميل…' : 'Loading…'
   const historyEmptyText = lang === 'ar' ? 'لا يوجد سجل سابق.' : 'No events recorded.'
   const historyActorLabels =
     lang === 'ar'
@@ -438,13 +735,51 @@ export function RecruitmentDashboard({
     candidate: t.quickCandidate
   }
 
-  const summary = [
-    { label: t.jobs, count: data.counts.jobs, icon: BriefcaseBusinessIcon },
-    { label: t.published, count: data.counts.published, icon: CheckCircle2Icon },
-    { label: t.candidatesTotal, count: data.counts.applications, icon: UsersRoundIcon },
-    { label: t.inInterview, count: data.counts.interviewing, icon: Clock3Icon }
-  ]
-
+  const today = !approvalsRequested && !routeSearch.tab
+  const pipelineFilter = lang === 'ar' ? 'تصفية بطاقات المسار' : 'Filter pipeline cards'
+  let heading: string = jobsTab ? t.jobs : t.applicants
+  if (view === 'board') {
+    heading = lang === 'ar' ? 'المسار' : 'Pipeline'
+  }
+  if (view === 'calendar') {
+    heading = lang === 'ar' ? 'المقابلات' : 'Interviews'
+  }
+  if (today) {
+    heading = lang === 'ar' ? 'يومي' : 'My day'
+  }
+  if (approvalsRequested) {
+    heading = lang === 'ar' ? 'الموافقات' : 'Approvals'
+  }
+  const jobDetail = jobId ? (
+    <RecruitmentJobDetailView
+      key={jobId}
+      workspaceSlug={workspaceSlug}
+      actorId={actorId}
+      jobId={jobId}
+      ar={lang === 'ar'}
+      busy={busy}
+      statusLabel={(status) =>
+        status === 'draft' ? t.draftBadge : jobStatusLabels[status]
+      }
+      stageLabel={(stage) => stageLabels.get(stage) ?? stage}
+      onBack={() => showJob(null)}
+      onEdit={editJob}
+      onAddCandidate={(id) => openDialog('candidate', id)}
+      onStatus={(id, status) =>
+        void act(() =>
+          updateRecruitmentJobStatusServerFn({
+            data: { workspaceSlug, jobId: id, status }
+          })
+        )
+      }
+      onOpenProfile={openProfile}
+    />
+  ) : null
+  const showMetrics =
+    today ||
+    (view === 'list' &&
+      !jobsTab &&
+      Object.values<string>(todayFilters).includes(candidateStage))
   return (
     <WorkspaceShell
       workspaceSlug={workspaceSlug}
@@ -453,34 +788,73 @@ export function RecruitmentDashboard({
       layout="wide"
     >
       <section
-        lang={lang === 'ar' ? 'ar-SA' : 'en'}
+        lang={lang}
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
-        className="mx-auto max-w-7xl space-y-6 pb-14 font-sans"
+        className="mx-auto w-full min-w-0 max-w-7xl space-y-6 pb-14 font-sans"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground">
-            {t.eyebrow}
-          </p>
-          <Button
-            className={cn(pill, 'min-h-9')}
-            type="button"
-            onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            aria-label="Change language"
+        <h1 className={today ? 'sr-only' : 'text-2xl font-semibold'}>{heading}</h1>
+        {showMetrics && (
+          <RecruitmentToday
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            ar={lang === 'ar'}
+            onOpen={openToday}
+          />
+        )}
+        {today && (
+          <section
+            className="rounded-2xl border border-border bg-card p-5 sm:p-6"
+            aria-labelledby="ats-attention-title"
           >
-            {t.switchLanguage}
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-xs font-medium text-primary">
-              <SparklesIcon className="size-3.5" /> ATS / Recruitment
+            <div className="mb-4">
+              <h2 id="ats-attention-title" className="text-lg font-semibold">
+                {t.attentionTitle}
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">{t.attentionIntro}</p>
             </div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{t.title}</h1>
-            <p className="mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">
-              {t.intro}
-            </p>
-          </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                {
+                  label: t.attentionNew,
+                  count: data.counts.newApplications,
+                  stage: 'new'
+                },
+                {
+                  label: t.attentionStale,
+                  count: data.counts.staleApplications,
+                  stage: 'stale'
+                },
+                {
+                  label: t.attentionInterviews,
+                  count: data.counts.interviewing,
+                  stage: 'interview'
+                }
+              ].map((item) => (
+                <Button
+                  key={item.label}
+                  type="button"
+                  variant="outline"
+                  className="min-h-12 min-w-0 justify-between gap-2 whitespace-normal rounded-xl border-border bg-background/60 px-4 py-2 text-start hover:border-primary/50 sm:min-h-20 sm:flex-col sm:items-start sm:justify-center"
+                  onClick={() => {
+                    setTab('candidates')
+                    clearSearch()
+                    setCandidateStage(item.stage)
+                    setPage(0)
+                  }}
+                >
+                  <span className="block text-sm text-muted-foreground">
+                    {item.label}
+                  </span>
+                  <span className="block text-xl font-bold tabular-nums">
+                    {item.count}
+                  </span>
+                </Button>
+              ))}
+            </div>
+          </section>
+        )}
+        {view !== 'board' && !approvalsRequested && (
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               className={cn(pill, 'flex-1 sm:flex-none')}
@@ -492,74 +866,15 @@ export function RecruitmentDashboard({
             <Button
               type="button"
               className={cn(primary, 'flex-1 sm:flex-none')}
-              onClick={() => openDialog('job')}
+              onClick={() => {
+                showView('jobs')
+                openDialog('job')
+              }}
             >
               <CirclePlusIcon className="size-4" /> {t.newJob}
             </Button>
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {summary.map(({ label, count, icon: Icon }) => (
-            <div
-              key={label}
-              className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-5 sm:py-5"
-            >
-              <div className="mb-4 flex items-center justify-between gap-2 text-muted-foreground">
-                <span className="text-xs sm:text-sm">{label}</span>
-                <Icon className="size-4" />
-              </div>
-              <p className="text-3xl font-bold tabular-nums">{count}</p>
-            </div>
-          ))}
-        </div>
-        <section
-          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
-          aria-labelledby="ats-attention-title"
-        >
-          <div className="mb-4">
-            <h2 id="ats-attention-title" className="text-lg font-semibold">
-              {t.attentionTitle}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{t.attentionIntro}</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {[
-              {
-                label: t.attentionNew,
-                count: data.counts.newApplications,
-                stage: 'new'
-              },
-              {
-                label: t.attentionStale,
-                count: data.counts.staleApplications,
-                stage: 'stale'
-              },
-              {
-                label: t.attentionInterviews,
-                count: data.counts.interviewing,
-                stage: 'interview'
-              }
-            ].map((item) => (
-              <Button
-                key={item.label}
-                type="button"
-                className="min-h-24 rounded-xl border border-border bg-background/60 p-4 text-start hover:border-primary/50"
-                onClick={() => {
-                  setTab('candidates')
-                  setCandidateStage(item.stage)
-                  setSearch('')
-                }}
-              >
-                <span className="block text-sm text-muted-foreground">
-                  {item.label}
-                </span>
-                <span className="mt-2 block text-2xl font-bold tabular-nums">
-                  {item.count}
-                </span>
-              </Button>
-            ))}
-          </div>
-        </section>
+        )}
         {(notice || error) && (
           <div
             role={error ? 'alert' : 'status'}
@@ -577,461 +892,693 @@ export function RecruitmentDashboard({
                 setNotice('')
                 setError('')
               }}
-              aria-label="Dismiss"
+              variant="ghost"
+              size="icon"
+              aria-label={lang === 'ar' ? 'إخفاء التنبيه' : 'Dismiss'}
             >
               <XIcon className="size-4" />
             </Button>
           </div>
         )}
-        <div className="rounded-2xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:p-5">
-            <div
-              role="tablist"
-              aria-label="Recruitment sections"
-              className="flex rounded-xl bg-muted p-2"
-            >
-              <Button
-                role="tab"
-                type="button"
-                aria-selected={tab === 'jobs'}
-                className={cn(
-                  'rounded-lg px-4 py-2 text-sm font-medium',
-                  tab === 'jobs'
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground'
-                )}
-                onClick={() => {
-                  setTab('jobs')
-                  setSearch('')
-                }}
+        {!jobsTab && view === 'list' && !today && !approvalsRequested && (
+          <>
+            <CandidateImport
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={lang === 'ar'}
+            />
+            <TalentPool
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={lang === 'ar'}
+            />
+            <RecruitmentMail
+              workspaceSlug={workspaceSlug}
+              actorId={actorId}
+              ar={lang === 'ar'}
+            />
+          </>
+        )}
+        {!approvalsRequested && (
+          <div
+            id="ats-list"
+            className="scroll-mt-20 rounded-2xl border border-border bg-card"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:p-5">
+              <div
+                role="tablist"
+                aria-label={lang === 'ar' ? 'أقسام التوظيف' : 'Recruitment sections'}
+                className="grid w-full grid-cols-2 rounded-xl bg-muted p-1 sm:w-auto"
               >
-                {t.jobs}
-              </Button>
-              <Button
-                role="tab"
-                type="button"
-                aria-selected={tab === 'candidates'}
-                className={cn(
-                  'rounded-lg px-4 py-2 text-sm font-medium',
-                  tab === 'candidates'
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground'
-                )}
-                onClick={() => {
-                  setTab('candidates')
-                  setSearch('')
-                }}
-              >
-                {t.applicants}
-              </Button>
-            </div>
-            <Label className="relative w-full sm:w-72">
-              <SearchIcon
-                aria-hidden
-                className="absolute top-3.5 start-3 size-4 text-muted-foreground"
-              />
-              <span className="sr-only">{t.search}</span>
-              <Input
-                name="recruitment-search"
-                className={cn(field, 'ps-10')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t.search}
-              />
-            </Label>
-          </div>
-          {tab === 'jobs' ? (
-            <div className="p-4 sm:p-5">
-              <div className="mb-4 flex flex-wrap gap-2">
-                {(['all', 'published', 'draft', 'closed'] as const).map((status) => (
-                  <Button
-                    key={status}
-                    type="button"
-                    onClick={() => setFilter(status)}
-                    aria-pressed={filter === status}
-                    className={cn(
-                      'rounded-full border px-3 py-1.5 text-xs font-medium',
-                      filter === status
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {jobStatusLabels[status]}
-                  </Button>
-                ))}
+                <Button
+                  role="tab"
+                  variant="ghost"
+                  type="button"
+                  aria-selected={!today && jobsTab}
+                  className={cn(
+                    'rounded-lg px-2 py-2 text-sm font-medium sm:px-4',
+                    !today && jobsTab
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground'
+                  )}
+                  onClick={() => {
+                    setTab('jobs')
+                    setPage(0)
+                    setSearch('')
+                  }}
+                >
+                  {t.jobs}
+                </Button>
+                <Button
+                  role="tab"
+                  variant="ghost"
+                  type="button"
+                  aria-selected={tab === 'candidates'}
+                  className={cn(
+                    'rounded-lg px-2 py-2 text-sm font-medium sm:px-4',
+                    tab === 'candidates'
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground'
+                  )}
+                  onClick={() => {
+                    setTab('candidates')
+                    setPage(0)
+                    setSearch('')
+                  }}
+                >
+                  {t.applicants}
+                </Button>
               </div>
-              {filteredJobs.length ? (
-                <div className="grid gap-3 lg:grid-cols-2">
-                  {filteredJobs.map((item) => (
-                    <article
-                      key={item.id}
-                      className="group border-b border-border/70 p-4 transition-colors hover:bg-muted/30 last:border-b-0 sm:p-5"
-                    >
-                      <div className="mb-4 flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <h2 className="truncate text-lg font-semibold">
-                            {item.title}
-                          </h2>
-                          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                            {item.department && <span>{item.department}</span>}
-                            {item.location && (
-                              <span className="inline-flex items-center gap-1">
-                                <MapPinIcon className="size-3.5" />
-                                {item.location}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <span
-                          className={cn(
-                            'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
-                            item.status === 'published'
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : 'bg-muted text-muted-foreground'
-                          )}
-                        >
-                          {jobStatusLabels[item.status]}
-                        </span>
-                      </div>
-                      {item.description && (
-                        <p className="mb-4 line-clamp-2 text-sm text-muted-foreground">
-                          {item.description}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className="text-xs text-muted-foreground">
-                          {item.application_count} {t.apply}
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            disabled={busy}
-                            className={cn(pill, 'min-h-9 px-3 text-xs')}
-                            onClick={() => editJob(item)}
-                          >
-                            {t.editJob}
-                          </Button>
-                          {item.status === 'published' && (
-                            <a
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              href={`/careers/${encodeURIComponent(workspaceSlug)}#job-${encodeURIComponent(item.id)}`}
-                              className={cn(pill, 'min-h-9 px-3 text-xs')}
-                            >
-                              {t.viewPublic} <ArrowUpRightIcon className="size-3.5" />
-                            </a>
-                          )}
-                          {item.status !== 'closed' && (
-                            <Button
-                              type="button"
-                              disabled={busy}
-                              className={cn(pill, 'min-h-9 px-3 text-xs')}
-                              onClick={() =>
-                                void act(() =>
-                                  updateRecruitmentJobStatusServerFn({
-                                    data: {
-                                      workspaceSlug,
-                                      jobId: item.id,
-                                      status:
-                                        item.status === 'published'
-                                          ? 'draft'
-                                          : 'published'
-                                    }
-                                  })
-                                )
-                              }
-                            >
-                              {item.status === 'published' ? t.unpublish : t.publish}
-                            </Button>
-                          )}
-                          {item.status !== 'closed' && (
-                            <Button
-                              type="button"
-                              disabled={busy}
-                              className="text-xs text-muted-foreground hover:text-foreground"
-                              onClick={() =>
-                                void act(() =>
-                                  updateRecruitmentJobStatusServerFn({
-                                    data: {
-                                      workspaceSlug,
-                                      jobId: item.id,
-                                      status: 'closed'
-                                    }
-                                  })
-                                )
-                              }
-                            >
-                              {t.closeJob}
-                            </Button>
-                          )}
-                          {item.status === 'closed' && (
-                            <Button
-                              type="button"
-                              disabled={busy}
-                              className={cn(pill, 'min-h-9 text-xs')}
-                              onClick={() =>
-                                void act(() =>
-                                  updateRecruitmentJobStatusServerFn({
-                                    data: {
-                                      workspaceSlug,
-                                      jobId: item.id,
-                                      status: 'draft'
-                                    }
-                                  })
-                                )
-                              }
-                            >
-                              {t.draft}
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title={data.jobs.length === 0 ? t.emptyJobs : t.noMatches}
-                  description={data.jobs.length === 0 ? t.emptyJobsBody : ''}
-                  icon={BriefcaseBusinessIcon}
-                  action={
-                    data.jobs.length === 0
-                      ? { label: t.newJob, onClick: () => openDialog('job') }
-                      : undefined
-                  }
-                />
+              {!today && !jobId && view !== 'calendar' && (
+                <Label className="relative w-full sm:w-72">
+                  <SearchIcon
+                    aria-hidden
+                    className="absolute top-3.5 start-3 size-4 text-muted-foreground"
+                  />
+                  <span className="sr-only">{t.search}</span>
+                  <Input
+                    name="recruitment-search"
+                    className={cn(field, 'ps-10')}
+                    value={search}
+                    maxLength={150}
+                    onChange={(e) => {
+                      setPage(0)
+                      setSearch(e.target.value)
+                    }}
+                    placeholder={view === 'board' ? pipelineFilter : t.search}
+                  />
+                </Label>
               )}
             </div>
-          ) : (
-            <div className="p-4 sm:p-5">
-              <div className="mb-4 flex flex-wrap gap-2">
-                {(
-                  [
-                    'all',
-                    'new',
-                    'stale',
-                    'screening',
-                    'shortlisted',
-                    'interview',
-                    'offer',
-                    'hired'
-                  ] as const
-                ).map((stage) => (
-                  <Button
-                    key={stage}
-                    type="button"
-                    aria-pressed={candidateStage === stage}
-                    onClick={() => setCandidateStage(stage)}
-                    className={cn(
-                      'rounded-full border px-3 py-1.5 text-xs font-medium',
-                      candidateStage === stage
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {candidateStageLabels[stage]}
-                  </Button>
-                ))}
-              </div>
-              {filteredApplications.length ? (
-                <div className="grid gap-3">
-                  {filteredApplications.map((app) => (
-                    <article
-                      key={app.id}
-                      className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 p-4 last:border-b-0"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary">
-                          {app.full_name.trim().slice(0, 1).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <h2 className="truncate font-semibold">{app.full_name}</h2>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {app.job_title}
-                          </p>
-                          <p
-                            dir="ltr"
-                            className="mt-1 text-start text-xs text-muted-foreground"
-                          >
-                            {app.phone || app.email}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex w-full items-center gap-2 sm:w-auto">
-                        <Label
-                          className="text-xs text-muted-foreground"
-                          htmlFor={`stage-${app.id}`}
-                        >
-                          {t.stage}
-                        </Label>
-                        <select
-                          name="application-stage"
-                          dir={lang === 'ar' ? 'rtl' : 'ltr'}
-                          id={`stage-${app.id}`}
-                          disabled={busy}
-                          value={app.stage}
-                          className={cn(field, 'min-w-44 flex-1 sm:flex-none')}
-                          onChange={(e) =>
-                            void act(() =>
-                              moveRecruitmentApplicationServerFn({
-                                data: {
-                                  workspaceSlug,
-                                  applicationId: app.id,
-                                  stage: e.target.value
-                                }
-                              })
+            {!today && (
+              <>
+                {browsing && listing && results.isError && (
+                  <p role="alert">{t.failed}</p>
+                )}
+                {browsing && listing && results.isPending && (
+                  <output>{historyLoadingText}</output>
+                )}
+                {(!browsing || !listing || results.isSuccess) &&
+                  (jobDetail ??
+                    (tab === 'jobs' ? (
+                      <div className="p-4 sm:p-5">
+                        <div className="mb-4 flex flex-wrap gap-2">
+                          {(['all', 'published', 'draft', 'closed'] as const).map(
+                            (status) => (
+                              <Button
+                                key={status}
+                                type="button"
+                                onClick={() => {
+                                  setPage(0)
+                                  setFilter(status)
+                                }}
+                                aria-pressed={filter === status}
+                                className={cn(
+                                  'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
+                                  filter === status
+                                    ? 'border-primary bg-primary/10 text-primary-ink'
+                                    : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+                                )}
+                              >
+                                {jobStatusLabels[status]}
+                              </Button>
                             )
-                          }
-                        >
-                          {stages.map((stage) => (
-                            <option value={stage} key={stage}>
-                              {t[stage]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="w-full border-t border-border/60 pt-3">
-                        <Button
-                          type="button"
-                          className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-                          aria-expanded={openHistoryId === app.id}
-                          onClick={() => {
-                            void toggleHistory(app.id)
-                          }}
-                        >
-                          {lang === 'ar' ? 'عرض سجل المراحل' : 'View stage history'}
-                        </Button>
-                        {openHistoryId === app.id && (
-                          <section
-                            className="mt-3 space-y-2 rounded-xl bg-muted/50 p-3 text-xs"
-                            aria-label={
-                              lang === 'ar'
-                                ? 'سجل مراحل المرشح'
-                                : 'Candidate stage history'
-                            }
-                          >
-                            {historyLoadingId === app.id && <p>{historyLoadingText}</p>}
-                            {historyLoadingId !== app.id &&
-                              (historyItems[app.id]?.length ? (
-                                historyItems[app.id]?.map((event) => (
-                                  <div
-                                    key={event.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-2 last:border-0"
-                                  >
-                                    <span className="font-medium">
-                                      {stageLabels.get(event.to_stage) ??
-                                        event.to_stage}
-                                    </span>
-                                    <span className="text-muted-foreground">
-                                      {
-                                        historyActorLabels[
-                                          event.changed_by_team ? 'team' : 'system'
-                                        ]
-                                      }
-                                      {' · '}
-                                      {(lang === 'ar'
-                                        ? historyDateAr
-                                        : historyDateEn
-                                      ).format(new Date(event.created_at))}
-                                    </span>
+                          )}
+                        </div>
+                        {filteredJobs.length ? (
+                          <div className="grid gap-3 lg:grid-cols-2">
+                            {filteredJobs.map((item) => (
+                              <article
+                                key={item.id}
+                                className="min-w-0 wrap-anywhere border-b border-border/70 p-3 transition-colors hover:bg-muted/30 sm:p-5"
+                              >
+                                <div className="mb-4 flex items-start justify-between gap-4">
+                                  <div className="min-w-0">
+                                    <h2 className="text-lg font-semibold" dir="auto">
+                                      <Link
+                                        to="."
+                                        search={(previous) => ({
+                                          ...previous,
+                                          tab: 'jobs',
+                                          job: item.id
+                                        })}
+                                        className="rounded-sm outline-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                      >
+                                        <bdi>{item.title}</bdi>
+                                      </Link>
+                                    </h2>
+                                    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                      {item.department && <bdi>{item.department}</bdi>}
+                                      {item.location && (
+                                        <span className="inline-flex items-center gap-1">
+                                          <MapPinIcon className="size-3.5" />
+                                          <bdi>{item.location}</bdi>
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
-                                ))
-                              ) : (
-                                <p>{historyEmptyText}</p>
-                              ))}
-                          </section>
+                                  <span
+                                    className={cn(
+                                      'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
+                                      item.status === 'published'
+                                        ? 'bg-status-ok-soft text-status-ok'
+                                        : 'bg-muted text-muted-foreground'
+                                    )}
+                                  >
+                                    {item.status === 'draft'
+                                      ? t.draftBadge
+                                      : jobStatusLabels[item.status]}
+                                  </span>
+                                </div>
+                                {item.description && (
+                                  <p
+                                    dir="auto"
+                                    className="mb-4 line-clamp-2 text-sm text-muted-foreground"
+                                  >
+                                    {item.description}
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                                  <span className="text-xs text-muted-foreground">
+                                    {t.candidatesTotal} · {item.application_count}
+                                  </span>
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button
+                                      type="button"
+                                      disabled={busy}
+                                      className={cn(pill, 'min-h-9 px-3 text-xs')}
+                                      onClick={() => editJob(item)}
+                                    >
+                                      {t.editJob}
+                                    </Button>
+                                    {item.status !== 'closed' && (
+                                      <Button
+                                        type="button"
+                                        disabled={busy}
+                                        className={cn(pill, 'min-h-9 px-3 text-xs')}
+                                        onClick={() => openDialog('candidate', item.id)}
+                                      >
+                                        {t.addCandidate}
+                                      </Button>
+                                    )}
+                                    {item.status === 'published' && (
+                                      <a
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        href={`/careers/${encodeURIComponent(workspaceSlug)}?page=${item.public_page}#job-${encodeURIComponent(item.id)}`}
+                                        className={cn(pill, 'min-h-9 px-3 text-xs')}
+                                      >
+                                        {t.viewPublic}{' '}
+                                        <ArrowUpRightIcon className="size-3.5" />
+                                      </a>
+                                    )}
+                                    {item.status !== 'closed' && (
+                                      <Button
+                                        type="button"
+                                        disabled={busy}
+                                        className={cn(pill, 'min-h-9 px-3 text-xs')}
+                                        onClick={() =>
+                                          void act(() =>
+                                            updateRecruitmentJobStatusServerFn({
+                                              data: {
+                                                workspaceSlug,
+                                                jobId: item.id,
+                                                status:
+                                                  item.status === 'published'
+                                                    ? 'draft'
+                                                    : 'published'
+                                              }
+                                            })
+                                          )
+                                        }
+                                      >
+                                        {item.status === 'published'
+                                          ? t.unpublish
+                                          : t.publish}
+                                      </Button>
+                                    )}
+                                    {item.status !== 'closed' && (
+                                      <Button
+                                        type="button"
+                                        disabled={busy}
+                                        variant="ghost"
+                                        className="text-xs text-destructive hover:text-destructive"
+                                        onClick={() =>
+                                          void act(() =>
+                                            updateRecruitmentJobStatusServerFn({
+                                              data: {
+                                                workspaceSlug,
+                                                jobId: item.id,
+                                                status: 'closed'
+                                              }
+                                            })
+                                          )
+                                        }
+                                      >
+                                        {t.closeJob}
+                                      </Button>
+                                    )}
+                                    {item.status === 'closed' && (
+                                      <Button
+                                        type="button"
+                                        disabled={busy}
+                                        className={cn(pill, 'min-h-9 text-xs')}
+                                        onClick={() =>
+                                          void act(() =>
+                                            updateRecruitmentJobStatusServerFn({
+                                              data: {
+                                                workspaceSlug,
+                                                jobId: item.id,
+                                                status: 'draft'
+                                              }
+                                            })
+                                          )
+                                        }
+                                      >
+                                        {lang === 'ar'
+                                          ? 'إعادة فتح كمسودة'
+                                          : 'Reopen as draft'}
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              </article>
+                            ))}
+                          </div>
+                        ) : (
+                          <EmptyState
+                            title={data.jobs.length === 0 ? t.emptyJobs : t.noMatches}
+                            description={data.jobs.length === 0 ? t.emptyJobsBody : ''}
+                            icon={BriefcaseBusinessIcon}
+                            action={
+                              data.jobs.length === 0
+                                ? { label: t.newJob, onClick: () => openDialog('job') }
+                                : undefined
+                            }
+                          />
                         )}
                       </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title={
-                    data.applications.length === 0 ? t.emptyCandidates : t.noMatches
-                  }
-                  description={
-                    data.applications.length === 0 ? t.emptyCandidatesBody : ''
-                  }
-                  icon={FileUserIcon}
-                  action={
-                    data.applications.length === 0 && data.jobs.length
-                      ? {
-                          label: t.addCandidate,
-                          onClick: () => openDialog('candidate')
-                        }
-                      : undefined
-                  }
-                />
-              )}
-            </div>
-          )}
-        </div>
-        <section
-          className="rounded-2xl border border-border bg-card p-5 sm:p-6"
-          aria-labelledby="apply-settings-title"
-        >
-          <h2 id="apply-settings-title" className="text-lg font-semibold">
-            {t.privacyTitle}
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">{t.privacyBody}</p>
-          <form
-            className="mt-5 space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void act(() =>
-                saveRecruitmentApplicationSettingsServerFn({
-                  data: {
-                    workspaceSlug,
-                    privacyPolicyUrl: privacyUrl,
-                    acceptApplications
-                  }
-                })
-              )
+                    ) : (
+                      <div className="p-4 sm:p-5">
+                        <fieldset className="mb-4 inline-flex rounded-xl bg-muted p-1">
+                          <legend className="sr-only">{t.viewLabel}</legend>
+                          {(
+                            [
+                              ['list', t.viewList, ListIcon],
+                              ['board', t.viewBoard, KanbanIcon],
+                              ['calendar', t.viewCalendar, CalendarDaysIcon]
+                            ] as const
+                          ).map(([value, label, Icon]) => (
+                            <Button
+                              key={value}
+                              type="button"
+                              variant="ghost"
+                              aria-pressed={view === value}
+                              onClick={() => setView(value)}
+                              className={cn(
+                                'rounded-lg px-3 py-1.5 text-sm',
+                                view === value
+                                  ? 'bg-background text-foreground shadow-sm'
+                                  : 'text-muted-foreground'
+                              )}
+                            >
+                              <Icon className="size-4" /> {label}
+                            </Button>
+                          ))}
+                        </fieldset>
+                        {view === 'calendar' && (
+                          <InterviewCalendar
+                            workspaceSlug={workspaceSlug}
+                            actorId={actorId}
+                            ar={lang === 'ar'}
+                            onOpen={openProfile}
+                          />
+                        )}
+                        {view === 'board' && (
+                          <RecruitmentBoard
+                            key={term}
+                            initial={boardPosition}
+                            remember={setBoardPosition}
+                            workspaceSlug={workspaceSlug}
+                            actorId={actorId}
+                            ar={lang === 'ar'}
+                            search={term}
+                            stageLabels={stageLabels}
+                            onMoved={async () => {
+                              await refreshOverview()
+                              await queryClient.invalidateQueries({
+                                queryKey: ['recruitment-today']
+                              })
+                              await queryClient.invalidateQueries({
+                                queryKey: ['recruitment-browser']
+                              })
+                              await queryClient.invalidateQueries({
+                                queryKey: ['candidate-profile']
+                              })
+                            }}
+                            onOpen={openProfile}
+                          />
+                        )}
+                        {view === 'list' && (
+                          <>
+                            <div className="mb-4 flex flex-wrap gap-2">
+                              {(
+                                [
+                                  'all',
+                                  'today',
+                                  'evaluation',
+                                  'overdue',
+                                  'due',
+                                  'new',
+                                  'stale',
+                                  'screening',
+                                  'shortlisted',
+                                  'interview',
+                                  'offer',
+                                  'hired',
+                                  'rejected',
+                                  'withdrawn'
+                                ] as const
+                              ).map((stage) => (
+                                <Button
+                                  key={stage}
+                                  type="button"
+                                  aria-pressed={candidateStage === stage}
+                                  onClick={() => {
+                                    setPage(0)
+                                    setCandidateStage(stage)
+                                  }}
+                                  className={cn(
+                                    'max-w-full whitespace-normal rounded-full border px-3 py-1.5 text-xs font-medium',
+                                    candidateStage === stage
+                                      ? 'border-primary bg-primary/10 text-primary-ink'
+                                      : 'border-border bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+                                  )}
+                                >
+                                  {candidateStageLabels[stage]}
+                                </Button>
+                              ))}
+                            </div>
+                            {filteredApplications.length ? (
+                              <div className="grid gap-3">
+                                {filteredApplications.map((app) => (
+                                  <article
+                                    key={app.id}
+                                    className="flex min-w-0 flex-wrap items-center justify-between gap-4 wrap-anywhere border-b border-border/70 p-3 last:border-b-0 sm:p-4"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-3">
+                                      <div
+                                        aria-hidden
+                                        className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-semibold text-primary-ink"
+                                      >
+                                        {app.full_name.trim().slice(0, 1).toUpperCase()}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <h2 className="font-semibold">
+                                          <Button
+                                            type="button"
+                                            variant="link"
+                                            className="h-auto whitespace-normal p-0 text-start text-base font-semibold text-foreground"
+                                            aria-label={t.openProfile(app.full_name)}
+                                            data-profile-trigger={app.id}
+                                            onClick={() => openProfile(app.id)}
+                                          >
+                                            <bdi>{app.full_name}</bdi>
+                                          </Button>
+                                        </h2>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                          <bdi>{app.job_title}</bdi>
+                                        </p>
+                                        <p
+                                          dir="ltr"
+                                          className="mt-1 text-start text-xs text-muted-foreground"
+                                        >
+                                          {app.phone || app.email}
+                                        </p>
+                                        <FollowUpLine app={app} ar={lang === 'ar'} />
+                                      </div>
+                                    </div>
+                                    <div className="grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:items-center">
+                                      <Label
+                                        className="text-xs text-muted-foreground"
+                                        htmlFor={`stage-${app.id}`}
+                                      >
+                                        {t.stage}
+                                      </Label>
+                                      <select
+                                        name="application-stage"
+                                        dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                                        id={`stage-${app.id}`}
+                                        disabled={busy}
+                                        value={app.stage}
+                                        className={cn(field, 'min-w-0 sm:w-44')}
+                                        // Stays on the current stage until the
+                                        // move is saved.
+                                        onChange={(e) =>
+                                          stageMove.requestMove(app, e.target.value)
+                                        }
+                                      >
+                                        {stages.map((stage) => (
+                                          <option value={stage} key={stage}>
+                                            {t[stage]}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div className="w-full border-t border-border/60 pt-3">
+                                      <Button
+                                        type="button"
+                                        variant="link"
+                                        className="px-0 text-xs font-medium"
+                                        aria-expanded={openHistoryId === app.id}
+                                        onClick={() => {
+                                          void toggleHistory(app.id)
+                                        }}
+                                      >
+                                        {lang === 'ar'
+                                          ? 'عرض سجل المراحل'
+                                          : 'View stage history'}
+                                      </Button>
+                                      {openHistoryId === app.id && (
+                                        <section
+                                          className="mt-3 space-y-2 rounded-xl bg-muted/50 p-3 text-xs"
+                                          aria-label={
+                                            lang === 'ar'
+                                              ? 'سجل مراحل المرشح'
+                                              : 'Candidate stage history'
+                                          }
+                                        >
+                                          {historyLoadingId === app.id && (
+                                            <p>{historyLoadingText}</p>
+                                          )}
+                                          {historyLoadingId !== app.id &&
+                                            (historyItems[app.id]?.length ? (
+                                              historyItems[app.id]?.map((event) => (
+                                                <div
+                                                  key={event.id}
+                                                  className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-2 last:border-0"
+                                                >
+                                                  <span className="font-medium">
+                                                    {stageLabels.get(event.to_stage) ??
+                                                      event.to_stage}
+                                                  </span>
+                                                  <span className="text-muted-foreground">
+                                                    {
+                                                      historyActorLabels[
+                                                        event.changed_by_team
+                                                          ? 'team'
+                                                          : 'system'
+                                                      ]
+                                                    }
+                                                    {' · '}
+                                                    {(lang === 'ar'
+                                                      ? historyDateAr
+                                                      : historyDateEn
+                                                    ).format(
+                                                      new Date(event.created_at)
+                                                    )}
+                                                  </span>
+                                                  <StageEventNote
+                                                    reason={event.reason}
+                                                    note={event.note}
+                                                    dueOn={event.due_on}
+                                                    ar={lang === 'ar'}
+                                                  />
+                                                </div>
+                                              ))
+                                            ) : (
+                                              <p>{historyEmptyText}</p>
+                                            ))}
+                                        </section>
+                                      )}
+                                    </div>
+                                    <RecruitmentCv
+                                      workspaceSlug={workspaceSlug}
+                                      applicationId={app.id}
+                                      ar={lang === 'ar'}
+                                    />
+                                    <HiringPanel
+                                      email={app.email}
+                                      key={workspaceSlug + app.id}
+                                      workspaceSlug={workspaceSlug}
+                                      applicationId={app.id}
+                                      ar={lang === 'ar'}
+                                      actorId={actorId}
+                                      jobId={app.job_id}
+                                      stage={app.stage}
+                                    />
+                                  </article>
+                                ))}
+                              </div>
+                            ) : (
+                              <EmptyState
+                                title={
+                                  data.applications.length === 0
+                                    ? t.emptyCandidates
+                                    : t.noMatches
+                                }
+                                description={
+                                  data.applications.length === 0
+                                    ? t.emptyCandidatesBody
+                                    : ''
+                                }
+                                icon={FileUserIcon}
+                                action={
+                                  data.applications.length === 0 && data.jobs.length
+                                    ? {
+                                        label: t.addCandidate,
+                                        onClick: () => openDialog('candidate')
+                                      }
+                                    : undefined
+                                }
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )))}
+                {listing && (page > 0 || hasMore) && (
+                  <nav
+                    className="flex items-center justify-center gap-4 py-4"
+                    aria-label={lang === 'ar' ? 'الصفحات' : 'Pages'}
+                  >
+                    <Button disabled={!page} onClick={() => setPage(page - 1)}>
+                      {lang === 'ar' ? 'السابق' : 'Previous'}
+                    </Button>
+                    <span aria-live="polite">{page + 1}</span>
+                    <Button disabled={!hasMore} onClick={() => setPage(page + 1)}>
+                      {lang === 'ar' ? 'التالي' : 'Next'}
+                    </Button>
+                  </nav>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {jobsTab && !jobId && !today && !approvalsRequested && (
+          <Requisitions
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            ar={lang === 'ar'}
+            onJobCreated={async (id) => {
+              await refreshOverview()
+              showJob(id)
             }}
-          >
-            <Label className="block">
-              <span className={fieldLabel}>{t.privacyUrlLabel}</span>
-              <Input
-                name="privacy-policy-url"
-                className={field}
-                type="url"
-                required={acceptApplications}
-                pattern="https://.*"
-                autoComplete="url"
-                maxLength={1000}
-                placeholder="https://company.example/privacy"
-                value={privacyUrl}
-                onChange={(e) => setPrivacyDraft(e.target.value)}
+            onOpenJob={showJob}
+          />
+        )}
+        {jobsTab && !jobId && !today && !approvalsRequested && (
+          <RecruitmentReport
+            workspaceSlug={workspaceSlug}
+            actorId={actorId}
+            admin={data.viewer.role !== 'member'}
+            ar={lang === 'ar'}
+          />
+        )}
+        <CandidateProfile
+          workspaceSlug={workspaceSlug}
+          applicationId={profileId}
+          actorId={actorId}
+          ar={lang === 'ar'}
+          onClose={closeProfile}
+          siblings={profileSiblings}
+          onNavigate={setProfileId}
+        />
+        {stageMove.dialog}
+        {data.viewer.role !== 'member' && (
+          <>
+            {(!today || hiresOpen) && (
+              <PendingHires
+                workspaceSlug={workspaceSlug}
+                ar={lang === 'ar'}
+                open={hiresOpen || approvalsRequested}
+                onOpenChange={changeHiresOpen}
+                request={hiresRequest}
               />
-            </Label>
-            <Label className="flex items-start gap-3 text-sm">
-              <Input
-                name="accept-applications"
-                type="checkbox"
-                className="mt-1 size-4 accent-primary"
-                checked={acceptApplications}
-                onChange={(e) => setAcceptDraft(e.target.checked)}
-              />
-              <span>{t.privacyEnable}</span>
-            </Label>
-            <output className="block text-xs text-muted-foreground">
-              {data.settings.runtimeConfigured
-                ? t.privacyConfigured
-                : t.privacyNotConfigured}
-            </output>
-            <Button
-              type="submit"
-              className={primary}
-              disabled={
-                busy || (acceptApplications && !privacyUrl.startsWith('https://'))
-              }
-            >
-              {t.privacySave}
-            </Button>
-          </form>
-          <p className="mt-4 text-xs text-muted-foreground">{t.previewOnly}</p>
-        </section>
+            )}
+            {jobsTab && !jobId && !today && !approvalsRequested && (
+              <>
+                <RecruitmentPlan
+                  workspaceSlug={workspaceSlug}
+                  actorId={actorId}
+                  ar={lang === 'ar'}
+                />
+                {/* Intake settings and recruitment roles live in Settings & team (2D.7). */}
+                <section
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5"
+                  aria-labelledby="apply-settings-title"
+                >
+                  <div className="grid min-w-0 gap-1">
+                    <h2 id="apply-settings-title" className="text-base font-semibold">
+                      {t.settingsMoved}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {t.settingsMovedBody}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      to="/workspaces/$workspaceSlug/settings"
+                      params={{ workspaceSlug }}
+                      search={{ tab: 'recruitment' }}
+                      className={buttonVariants({ variant: 'outline' })}
+                    >
+                      {t.privacyTitle}
+                    </Link>
+                    <Link
+                      to="/workspaces/$workspaceSlug/settings"
+                      params={{ workspaceSlug }}
+                      search={{ tab: 'roles' }}
+                      className={buttonVariants({ variant: 'outline' })}
+                    >
+                      {t.rolesTitle}
+                    </Link>
+                  </div>
+                </section>
+              </>
+            )}
+          </>
+        )}
         <p className="text-center text-xs text-muted-foreground">{t.warning}</p>
       </section>
 
@@ -1040,17 +1587,16 @@ export function RecruitmentDashboard({
           ref={modalRef}
           aria-labelledby="ats-dialog-title"
           onCancel={(event) => {
-            if (busy) {
-              event.preventDefault()
-            } else {
-              setDialog(null)
+            event.preventDefault()
+            if (!busy) {
+              closeDialog()
             }
           }}
           dir={lang === 'ar' ? 'rtl' : 'ltr'}
-          lang={lang === 'ar' ? 'ar-SA' : 'en'}
-          className="fixed inset-0 z-50 m-auto max-h-dvh w-full max-w-xl overflow-y-auto rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/70 sm:p-7"
+          lang={lang}
+          className="fixed inset-0 z-50 m-auto max-h-dvh w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl bg-card p-5 text-foreground backdrop:bg-black/70 sm:p-7"
         >
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <h2 id="ats-dialog-title" className="text-xl font-semibold">
                 {modalTitles[dialog]}
@@ -1061,10 +1607,12 @@ export function RecruitmentDashboard({
             </div>
             <Button
               type="button"
-              aria-label="Close"
+              variant="ghost"
+              size="icon"
+              aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
               className="rounded-lg p-2 hover:bg-muted"
               disabled={busy}
-              onClick={() => setDialog(null)}
+              onClick={closeDialog}
             >
               <XIcon className="size-5" />
             </Button>
@@ -1088,18 +1636,55 @@ export function RecruitmentDashboard({
                       data: { workspaceSlug, jobId: editingJobId, ...job }
                     })
                   } else {
-                    await createRecruitmentJobServerFn({
+                    const created = await createRecruitmentJobServerFn({
                       data: { workspaceSlug, ...job }
                     })
+                    showJob(created.id)
                   }
                 }, true)
               }}
             >
+              {!editingJobId && (templates.data?.templates.length ?? 0) > 0 && (
+                <Label className="block">
+                  <span className={fieldLabel}>
+                    {lang === 'ar' ? 'ابدأ من قالب' : 'Start from a template'}
+                  </span>
+                  <select
+                    name="job-template"
+                    className={field}
+                    defaultValue=""
+                    onChange={(e) => {
+                      const template = templates.data?.templates.find(
+                        (item) => item.id === e.target.value
+                      )
+                      if (template) {
+                        setJob({
+                          title: template.title,
+                          department: template.department,
+                          location: template.location,
+                          employmentType: template.employment_type,
+                          description: template.description
+                        })
+                      }
+                    }}
+                  >
+                    <option value="">
+                      {lang === 'ar' ? 'بدون قالب' : 'No template'}
+                    </option>
+                    {templates.data?.templates.map((template) => (
+                      <option key={template.id} value={template.id}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </select>
+                </Label>
+              )}
               <Label className="block">
                 <span className={fieldLabel}>{t.jobTitle} *</span>
                 <Input
                   name="job-title"
-                  autoFocus
+                  dir={job.title ? 'auto' : undefined}
+                  data-autofocus
                   required
                   minLength={3}
                   maxLength={150}
@@ -1156,6 +1741,7 @@ export function RecruitmentDashboard({
                 <span className={fieldLabel}>{t.description}</span>
                 <Textarea
                   name="job-description"
+                  dir="auto"
                   maxLength={10_000}
                   rows={4}
                   className={cn(field, 'resize-y py-3')}
@@ -1163,12 +1749,12 @@ export function RecruitmentDashboard({
                   onChange={(e) => setJob({ ...job, description: e.target.value })}
                 />
               </Label>
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex flex-wrap justify-end gap-2 pt-3">
                 <Button
                   type="button"
                   className={pill}
                   disabled={busy}
-                  onClick={() => setDialog(null)}
+                  onClick={closeDialog}
                 >
                   {t.cancel}
                 </Button>
@@ -1201,10 +1787,11 @@ export function RecruitmentDashboard({
                 <span className={fieldLabel}>{t.name} *</span>
                 <Input
                   name="candidate-name"
+                  dir="auto"
                   required
                   minLength={2}
                   maxLength={150}
-                  autoFocus
+                  data-autofocus
                   className={field}
                   value={candidate.fullName}
                   onChange={(e) =>
@@ -1224,7 +1811,13 @@ export function RecruitmentDashboard({
                   }
                 >
                   <option value="">{t.chooseJob}</option>
-                  {data.jobs.map((item) => (
+                  {[
+                    ...new Map(
+                      [...data.jobs, ...filteredJobs].map(
+                        (item) => [item.id, item] as const
+                      )
+                    ).values()
+                  ].map((item) => (
                     <option value={item.id} key={item.id}>
                       {item.title}
                     </option>
@@ -1244,7 +1837,7 @@ export function RecruitmentDashboard({
                     onChange={(e) =>
                       setCandidate({ ...candidate, phone: e.target.value })
                     }
-                    placeholder="+966 5…"
+                    placeholder="+20 10…"
                   />
                 </Label>
                 <Label className="block">
@@ -1263,12 +1856,12 @@ export function RecruitmentDashboard({
                   />
                 </Label>
               </div>
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex flex-wrap justify-end gap-2 pt-3">
                 <Button
                   type="button"
                   className={pill}
                   disabled={busy}
-                  onClick={() => setDialog(null)}
+                  onClick={closeDialog}
                 >
                   {t.cancel}
                 </Button>

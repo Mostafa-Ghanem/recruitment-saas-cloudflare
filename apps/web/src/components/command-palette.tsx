@@ -8,16 +8,19 @@ import {
 import { CommandPaletteContext } from '@/lib/command-palette-context'
 import { useClientValue } from '@/lib/client-only-value'
 import { type Viewer } from '@/lib/permissions'
+import { type RecruitmentAccess } from '@/lib/workspace-nav'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
 export function CommandPaletteProvider({
   children,
   viewer = null,
-  systemRole = null
+  systemRole = null,
+  recruitmentAccess = null
 }: {
   readonly children: ReactNode
   readonly viewer?: Viewer
   readonly systemRole?: string | null | undefined
+  readonly recruitmentAccess?: RecruitmentAccess | null
 }) {
   const [open, setOpen] = useState(false)
 
@@ -34,7 +37,9 @@ export function CommandPaletteProvider({
   }, [])
 
   return (
-    <CommandPaletteContext value={{ open, setOpen, viewer, systemRole }}>
+    <CommandPaletteContext
+      value={{ open, setOpen, viewer, systemRole, recruitmentAccess }}
+    >
       {children}
       {open ? (
         <Suspense fallback={null}>

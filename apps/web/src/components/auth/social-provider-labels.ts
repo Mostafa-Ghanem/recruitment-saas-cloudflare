@@ -1,3 +1,4 @@
+import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { type SocialProviderId } from '@/components/auth/auth-client-ports'
 
 /**
@@ -14,11 +15,15 @@ export const SOCIAL_PROVIDER_LABELS = {
 
 /** Human label for a remembered login method id ('email', 'github', …). */
 export function loginMethodLabel(method: string): string {
+  const arabic = getLocale() === 'ar'
+  if (method === 'passkey') {
+    return arabic ? 'مفتاح المرور' : 'passkey'
+  }
   if (method === 'email' || method === 'credential') {
-    return 'email and password'
+    return arabic ? 'البريد الإلكتروني وكلمة المرور' : 'email and password'
   }
   if (method === 'username') {
-    return 'username'
+    return arabic ? 'اسم المستخدم' : 'username'
   }
   if (method === 'github') {
     return SOCIAL_PROVIDER_LABELS.github

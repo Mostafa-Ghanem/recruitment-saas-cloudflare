@@ -1,6 +1,7 @@
 // oxlint-disable effect/noNodeBuiltinImport -- a build-guard script reads the repo's built output; it runs in Node by design, not in a Worker
 // oxlint-disable eslint/no-console -- a CLI guard reports through the console by definition
 import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 /**
@@ -102,7 +103,7 @@ function walk(dir, files = []) {
 }
 
 const offenders = []
-for (const file of walk(CLIENT_DIR.pathname)) {
+for (const file of walk(fileURLToPath(CLIENT_DIR))) {
   const contents = readFileSync(file, 'utf8')
   for (const marker of MARKERS) {
     if (contents.includes(marker)) {

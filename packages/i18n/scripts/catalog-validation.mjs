@@ -101,7 +101,7 @@ function sameSet(left, right) {
 }
 
 /** Enforce locale key parity and input parity for every flattened message. */
-export function validateCatalogs(catalogs, baseLocale = 'en', translatedLocale = 'nb') {
+export function validateCatalogs(catalogs, baseLocale = 'en', translatedLocale = 'ar') {
   const baseEntries = new Map(Object.entries(catalogs[baseLocale]))
   const translatedEntries = new Map(Object.entries(catalogs[translatedLocale]))
 

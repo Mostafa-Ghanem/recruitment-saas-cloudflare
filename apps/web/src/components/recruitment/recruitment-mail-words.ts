@@ -1,0 +1,91 @@
+const enReasons = {
+  by_user: 'Cancelled by the team',
+  declined: 'The person withdrew or declined',
+  applied: 'Already applied for this job',
+  job_closed: 'The job is no longer published',
+  no_address: 'No email address',
+  address_changed: 'The email address changed',
+  deletion_requested: 'A deletion request is open',
+  provider_rejected: 'The provider rejected it',
+  retry_window_expired: 'Not sent within a day of its time'
+} satisfies Record<string, string>
+const en = {
+  title: 'Invitation emails',
+  open: 'Show',
+  close: 'Hide',
+  off: 'Email is not connected. Messages are not sent.',
+  language: 'Message language',
+  when: 'Send at (empty: now)',
+  preview: 'Message preview',
+  sampleName: 'Candidate name',
+  sampleJob: 'Job title',
+  waiting: 'Invited, not emailed',
+  nobody: 'No invitations are waiting.',
+  noAddress: 'No email address',
+  send: 'Email',
+  log: 'Delivery log',
+  empty: 'No messages yet.',
+  cancel: 'Cancel',
+  again: 'Send again',
+  sendDue: 'Send due messages now',
+  loading: 'Loading…',
+  failed: 'That did not work. Reload and try again.',
+  attempts: (count: number) => `Attempts: ${count}`,
+  retryAt: 'Will retry after',
+  scheduled: 'Scheduled for',
+  sentAt: 'Accepted by Brevo',
+  status: {
+    pending: 'Waiting',
+    sent: 'Sent',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+    unconfirmed: 'Unconfirmed: check Brevo. It is not resent automatically.'
+  },
+  reasons: enReasons
+}
+const arReasons = {
+  by_user: 'ألغاها الفريق',
+  declined: 'الشخص انسحب أو رفض',
+  applied: 'سبق أن تقدم لهذه الوظيفة',
+  job_closed: 'الوظيفة لم تعد منشورة',
+  no_address: 'لا يوجد بريد إلكتروني',
+  address_changed: 'تغير البريد الإلكتروني',
+  deletion_requested: 'يوجد طلب حذف مفتوح',
+  provider_rejected: 'رفضها مزود البريد',
+  retry_window_expired: 'لم تُرسل خلال يوم من موعدها'
+} satisfies Record<string, string>
+const ar: typeof en = {
+  title: 'رسائل الدعوة بالبريد',
+  open: 'إظهار',
+  close: 'إخفاء',
+  off: 'البريد غير متصل. الرسائل لا تُرسل.',
+  language: 'لغة الرسالة',
+  when: 'وقت الإرسال (فارغ: الآن)',
+  preview: 'معاينة الرسالة',
+  sampleName: 'اسم المرشح',
+  sampleJob: 'المسمى الوظيفي',
+  waiting: 'مدعوون لم يُراسَلوا',
+  nobody: 'لا توجد دعوات منتظرة.',
+  noAddress: 'لا يوجد بريد إلكتروني',
+  send: 'إرسال بالبريد',
+  log: 'سجل التسليم',
+  empty: 'لا توجد رسائل بعد.',
+  cancel: 'إلغاء',
+  again: 'إرسال مرة أخرى',
+  sendDue: 'إرسال المستحق الآن',
+  loading: 'جارٍ التحميل…',
+  failed: 'لم ينجح ذلك. أعد التحميل وحاول مرة أخرى.',
+  attempts: (count: number) => `المحاولات: ${count}`,
+  retryAt: 'ستُعاد المحاولة بعد',
+  scheduled: 'مجدولة في',
+  sentAt: 'استلمها Brevo',
+  status: {
+    pending: 'في الانتظار',
+    sent: 'أُرسلت',
+    failed: 'فشلت',
+    cancelled: 'أُلغيت',
+    unconfirmed: 'غير مؤكدة: راجع Brevo. لن تُعاد تلقائيًا.'
+  },
+  reasons: arReasons
+}
+export const mailWords = { en, ar }

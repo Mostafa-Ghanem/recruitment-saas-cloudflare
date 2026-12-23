@@ -46,8 +46,9 @@ export function EmailLayout({
   children,
   locale = DEFAULT_LOCALE
 }: EmailLayoutProps) {
+  const direction = ({ ar: 'rtl', en: 'ltr' } as const)[locale]
   return (
-    <Html lang={intlLocale(locale)}>
+    <Html lang={intlLocale(locale)} dir={direction}>
       <Tailwind
         config={{ presets: [pixelBasedPreset] }}
         // Literal sRGB tokens match index.css. React Email resolves these to
@@ -72,6 +73,7 @@ export function EmailLayout({
         <Preview>{preview}</Preview>
         <Body
           lang={intlLocale(locale)}
+          dir={direction}
           className="bg-background text-foreground font-sans m-0 p-4"
         >
           <Container
@@ -82,7 +84,10 @@ export function EmailLayout({
               overflowWrap: 'anywhere'
             }}
           >
-            <Section className="mb-6" style={{ textAlign: 'left' }}>
+            <Section
+              className="mb-6"
+              style={{ textAlign: ({ rtl: 'right', ltr: 'left' } as const)[direction] }}
+            >
               <Img
                 src="https://b2b-saas-starter-web.brandhaug.workers.dev/assets/starter-logo.png"
                 alt="B2B SaaS Starter"
@@ -293,7 +298,10 @@ export function OneTimeCodeEmail({
         {m.backend_email_auth_otp_description({}, { locale })}
       </Text>
       <Section className="mt-6">
-        <Text className="text-3xl leading-10 font-semibold tracking-[0.2em] text-foreground m-0 font-mono">
+        <Text
+          dir="ltr"
+          className="text-3xl leading-10 font-semibold tracking-[0.2em] text-foreground m-0 font-mono"
+        >
           {code}
         </Text>
       </Section>

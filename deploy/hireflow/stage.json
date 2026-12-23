@@ -1,0 +1,53 @@
+{
+  "name": "hireflow-ats-stage",
+  "origin": "https://hireflow-ats-stage.mosstafaghanem.workers.dev",
+  "database": "hireflow-ats-stage-db",
+  "staticNamespace": "hireflow-ats-stage-static",
+  "cvBucket": "hireflow-ats-stage-cvs",
+  "compatibility_date": "2026-05-16",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public",
+    "durable_object_io_tasks_prevent_eviction"
+  ],
+  "plain": {
+    "BETTER_AUTH_URL": "https://hireflow-ats-stage.mosstafaghanem.workers.dev",
+    "BETTER_AUTH_TRUSTED_ORIGINS": "https://hireflow-ats-stage.mosstafaghanem.workers.dev",
+    "ENVIRONMENT": "staging",
+    "RECRUITMENT_PUBLIC_APPLY_ENABLED": "false"
+  },
+  "requiredSecrets": [
+    "BETTER_AUTH_SECRET",
+    "TURNSTILE_SECRET_KEY",
+    "TURNSTILE_SITE_KEY"
+  ],
+  "limits": [
+    {
+      "name": "RATE_LIMITER_AUTH_READ",
+      "type": "ratelimit",
+      "namespace_id": "73120",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "RATE_LIMITER_AUTH_WRITE",
+      "type": "ratelimit",
+      "namespace_id": "73121",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    },
+    {
+      "name": "RATE_LIMITER_AUTH_SIGN_IN",
+      "type": "ratelimit",
+      "namespace_id": "73122",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ]
+}

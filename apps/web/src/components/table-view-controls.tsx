@@ -348,7 +348,7 @@ function FieldFilter({
 
 function MatchControl({ view, onChange }: Pick<Props, 'view' | 'onChange'>) {
   return (
-    <fieldset className="inline-flex rounded-md border border-input bg-input/30 p-0.5">
+    <fieldset className="inline-flex rounded-md border border-input bg-field p-0.5">
       <legend className="sr-only">{m.table_view_match()}</legend>
       {filterMatches.map((match) => (
         <Button

@@ -18,7 +18,8 @@ import { errorMessage } from '@b2b-saas-starter/failure'
 const packageDir = join(import.meta.dirname, '..')
 // The wrangler bin of this package's own node_modules (pnpm writes every direct
 // dependency's bin there), so the spawn never reaches for a global install.
-const wranglerBin = join(packageDir, 'node_modules', '.bin', 'wrangler')
+// Node launches the JS entry directly. Windows cannot execFile a .cmd shim.
+const wranglerBin = join(packageDir, 'node_modules', 'wrangler', 'bin', 'wrangler.js')
 
 /** One completed wrangler run: stdout on success, code + output on failure. */
 export type WranglerRun =
@@ -53,12 +54,12 @@ async function runWrangler(
   args: ReadonlyArray<string>,
   capture: boolean
 ): Promise<WranglerRun> {
-  const wranglerArgs = ['d1', ...args]
+  const wranglerArgs = [wranglerBin, 'd1', ...args]
   if (!capture) {
     // An uncaptured run is the caller's console output; nothing parses it, so
     // wrangler streams straight through and only the exit code comes back.
     try {
-      const child = spawn(wranglerBin, wranglerArgs, { stdio: 'inherit' })
+      const child = spawn(process.execPath, wranglerArgs, { stdio: 'inherit' })
       const [code] = await once(child, 'exit')
       const exitCode = Option.getOrElse(decodeExitCode(code), () => 1)
       return exitCode === 0
@@ -73,7 +74,7 @@ async function runWrangler(
     }
   }
   try {
-    const { stdout } = await execWrangler(wranglerBin, wranglerArgs, {
+    const { stdout } = await execWrangler(process.execPath, wranglerArgs, {
       // Migration and export output far exceeds the 1 MiB default.
       maxBuffer: 64 * 1024 * 1024
     })

@@ -62,6 +62,9 @@ function purposeLabel(purpose: EmailDeliveryRow['purpose']) {
     case 'digest': {
       return m.email_delivery_digest()
     }
+    case 'recruitment': {
+      return m.email_delivery_recruitment()
+    }
   }
 }
 

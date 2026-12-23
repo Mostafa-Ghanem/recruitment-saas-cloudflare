@@ -39,13 +39,13 @@ describe('locale request integration', () => {
       const response = await localizeRequest(
         new Request(`https://starter.test${path}`, {
           headers: {
-            cookie: 'better-auth.session_token=unavailable-session; starter_locale=nb'
+            cookie: 'better-auth.session_token=unavailable-session; starter_locale=ar'
           }
         }),
         renderPresentation
       )
       expect(await response.json()).toMatchObject({
-        locale: 'nb',
+        locale: 'ar',
         timeZone: 'UTC',
         authenticated: false,
         needsTimeZone: false
@@ -53,7 +53,7 @@ describe('locale request integration', () => {
     }
   )
 
-  it.each(['/help', '/help/', '/no/help', '/api/support-config'])(
+  it.each(['/help', '/help/', '/ar/help', '/api/support-config'])(
     'public support %s stays reachable with a session cookie and unavailable D1',
     async (path) => {
       state.signedIn = true
@@ -73,7 +73,7 @@ describe('locale request integration', () => {
     state.signedIn = true
     const response = await localizeRequest(
       new Request('https://starter.test/account', {
-        headers: { accept: 'text/html', cookie: 'starter_locale=nb' }
+        headers: { accept: 'text/html', cookie: 'starter_locale=ar' }
       }),
       renderPresentation
     )
@@ -85,31 +85,42 @@ describe('locale request integration', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store')
   })
 
+  it('keeps the language chosen before authentication when entering the workspace', async () => {
+    state.signedIn = true
+    const response = await localizeRequest(
+      new Request('https://starter.test/workspaces/hireflow/recruitment', {
+        headers: { cookie: 'starter_locale=en; hireflow_language=ar' }
+      }),
+      renderPresentation
+    )
+    expect(await response.json()).toMatchObject({ locale: 'ar', authenticated: true })
+  })
+
   it('honors an explicit public language URL even for a signed-in account', async () => {
     state.signedIn = true
     const response = await localizeRequest(
-      new Request('https://starter.test/no/pricing', {
+      new Request('https://starter.test/ar/pricing', {
         headers: { accept: 'text/html' }
       }),
       renderPresentation
     )
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ locale: 'nb' })
+    expect(await response.json()).toMatchObject({ locale: 'ar' })
   })
 
-  it('detects Bokmål for a guest and keeps anonymous timestamps in UTC', async () => {
+  it('detects Arabic for a guest and keeps anonymous timestamps in UTC', async () => {
     const response = await localizeRequest(
       new Request('https://starter.test/sign-in', {
-        headers: { accept: 'text/html', 'accept-language': 'no-NO,en;q=0.5' }
+        headers: { accept: 'text/html', 'accept-language': 'ar-SA,en;q=0.5' }
       }),
       renderPresentation
     )
     expect(await response.json()).toMatchObject({
-      locale: 'nb',
+      locale: 'ar',
       timeZone: 'UTC',
       authenticated: false
     })
-    expect(response.headers.get('set-cookie')).toContain('starter_locale=nb')
+    expect(response.headers.get('set-cookie')).toContain('starter_locale=ar')
   })
 
   it('leaves authentication API callbacks untouched', async () => {
@@ -129,7 +140,7 @@ describe('locale request integration', () => {
   ])('leaves static asset %s untouched', async (path) => {
     const response = await localizeRequest(
       new Request(`https://starter.test${path}`, {
-        headers: { 'accept-language': 'nb-NO' }
+        headers: { 'accept-language': 'ar-EG' }
       }),
       async () => new Response('asset')
     )

@@ -53,7 +53,7 @@ export function formatDate(
   const zonedFields = { ...fields, timeZone: effectiveTimeZone }
   if (dateStyle !== undefined && timeStyle !== undefined) {
     // ICU versions disagree on combined-style connectors (", " versus " at "
-    // in English). Both supported locales use a comma here. Format the two
+    // in English). Use the appropriate comma for each language. Format the two
     // localized parts independently so SSR and browser hydration agree while
     // retaining the requested styles, timezone and hour cycle.
     const day = dateLabel(date, locale, {
@@ -64,6 +64,9 @@ export function formatDate(
       ...zonedFields,
       timeStyle
     })
+    if (locale === 'ar') {
+      return `${day}، ${time}`
+    }
     return `${day}, ${time}`
   }
   return dateLabel(date, locale, {

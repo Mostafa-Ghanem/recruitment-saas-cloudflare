@@ -39,6 +39,15 @@ const publicIntakeMigration = fileURLToPath(
   )
 )
 db.exec(readFileSync(publicIntakeMigration, 'utf8'))
+const stageActionsMigration = fileURLToPath(
+  new URL(
+    '../packages/db/migrations/20261222110000_recruitment_stage_actions/migration.sql',
+    import.meta.url
+  )
+)
+db.exec(readFileSync(stageActionsMigration, 'utf8'))
+// A move checks for the interview it may book; none is booked here.
+db.exec('CREATE TABLE recruitment_interviews(id TEXT PRIMARY KEY)')
 
 function addJob(id, workspaceId, status = 'draft') {
   db.prepare(`INSERT INTO recruitment_jobs
@@ -112,9 +121,40 @@ assert.throws(
       .run(),
   /CHECK/
 )
-db.prepare(
-  `UPDATE recruitment_applications SET stage='interview' WHERE id='valid'`
-).run()
+// Execute the actual paired statements, including a stale concurrent write.
+const handler = readFileSync(
+  new URL('../apps/web/src/lib/server/recruitment.effects.ts', import.meta.url),
+  'utf8'
+).split('function moveRecruitmentApplicationHandler')[1]
+const statements = [...handler.matchAll(/\.prepare\(`([^`]+)`\)/g)]
+const move = db.prepare(statements[1][1])
+const audit = db.prepare(statements[2][1])
+for (const target of ['interview', 'offer']) {
+  db.exec('BEGIN')
+  move.run(target, 'now', 'workspace-a', 'valid', 'new', null, null)
+  audit.run(
+    target,
+    'new',
+    target,
+    'admin',
+    'now',
+    null,
+    '',
+    null,
+    'workspace-a',
+    'valid',
+    target
+  )
+  db.exec('COMMIT')
+}
+assert.deepEqual(
+  db
+    .prepare('SELECT from_stage,to_stage FROM recruitment_stage_history')
+    .all()
+    .map(({ from_stage, to_stage }) => [from_stage, to_stage]),
+  [['new', 'interview']]
+)
+db.exec("DELETE FROM recruitment_stage_history WHERE id='interview'")
 assert.equal(
   db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get('valid')
     .stage,

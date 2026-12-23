@@ -10,8 +10,8 @@ describe('format helpers', () => {
     expect(formatDateTime(timestamp, 'en', undefined, 'Europe/Oslo')).toBe(
       'Nov 1, 2026, 12:48 PM'
     )
-    expect(formatDateTime(timestamp, 'nb', undefined, 'Europe/Oslo')).toBe(
-      '1. nov. 2026, 12:48'
+    expect(formatDateTime(timestamp, 'ar', undefined, 'Europe/Oslo')).toBe(
+      '٠١\u200f/١١\u200f/٢٠٢٦، ١٢:٤٨ م'
     )
     expect(
       formatDate(
@@ -41,8 +41,8 @@ describe('format helpers', () => {
   it('formats dates with the supplied locale and timezone', () => {
     const timestamp = '2026-05-16T23:00:00.000Z'
     expect(formatDate(timestamp, 'en', { dateStyle: 'short' }, 'UTC')).toBe('5/16/26')
-    expect(formatDate(timestamp, 'nb', { dateStyle: 'short' }, 'Europe/Oslo')).toBe(
-      '17.05.2026'
+    expect(formatDate(timestamp, 'ar', { dateStyle: 'short' }, 'Europe/Oslo')).toBe(
+      '١٧\u200f/٥\u200f/٢٠٢٦'
     )
     expect(
       formatDate('2026-05-16', 'en', { dateStyle: 'short' }, 'America/New_York')
@@ -51,7 +51,7 @@ describe('format helpers', () => {
 
   it('uses locale-specific number and currency conventions', () => {
     expect(formatNumber(1234.5, 'en')).toBe('1,234.5')
-    expect(formatNumber(1234.5, 'nb')).toBe('1 234,5')
-    expect(formatCurrency(1234.5, 'EUR', 'nb')).toContain('1 234,50')
+    expect(formatNumber(1234.5, 'ar')).toBe('١٬٢٣٤٫٥')
+    expect(formatCurrency(1234.5, 'EUR', 'ar')).toContain('١٬٢٣٤٫٥٠')
   })
 })

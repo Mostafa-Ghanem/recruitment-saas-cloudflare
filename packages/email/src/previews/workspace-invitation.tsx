@@ -7,5 +7,5 @@ export default function Preview(props: Parameters<typeof WorkspaceInvitationEmai
 Preview.PreviewProps = {
   ...WorkspaceInvitationEmail.PreviewProps,
   workspaceName: 'Økonomi og internasjonalt samarbeid i Starter Lab',
-  locale: 'nb'
+  locale: 'ar'
 } satisfies Parameters<typeof WorkspaceInvitationEmail>[0]

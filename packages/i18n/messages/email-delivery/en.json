@@ -30,6 +30,7 @@
   "email_delivery_invitation": "Workspace invitation",
   "email_delivery_notification": "Notification",
   "email_delivery_digest": "Notification digest",
+  "email_delivery_recruitment": "Recruitment",
   "email_delivery_warning": "For failed emails, check the recipient address before starting a new send. Suppressed addresses require review with the email provider; the app cannot force delivery.",
   "email_delivery_restart_recovery": "Start a new password reset",
   "email_delivery_restart_verification": "Send a fresh verification email",

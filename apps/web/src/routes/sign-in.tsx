@@ -44,7 +44,7 @@ function SignInRoute() {
   const { socialProviders, turnstileSiteKey } = Route.useLoaderData()
   return (
     <SignInPage
-      redirect={redirect}
+      redirect={redirect ?? '/workspaces?landing=today'}
       searchError={error}
       socialProviders={socialProviders}
       turnstileSiteKey={turnstileSiteKey}

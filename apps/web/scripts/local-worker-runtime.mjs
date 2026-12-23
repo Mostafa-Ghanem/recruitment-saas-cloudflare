@@ -55,6 +55,7 @@ async function start() {
       compatibilityFlags: [...workerCompatibility.flags],
       cf: false,
       d1Databases: { DB: 'placeholder' },
+      r2Buckets: ['RECRUITMENT_CV_BUCKET'],
       resourcePersistencePath: persistRoot,
       isolatedResourcePersistencePath: persistRoot,
       durableObjects: {
@@ -68,7 +69,12 @@ async function start() {
   )
   const DB = await active.getD1Database('DB')
   const namespace = await active.getDurableObjectNamespace('ASSISTANT_CONVERSATIONS')
-  return { DB, ASSISTANT_CONVERSATIONS: localConversationNamespace(namespace) }
+  const RECRUITMENT_CV_BUCKET = await active.getR2Bucket('RECRUITMENT_CV_BUCKET')
+  return {
+    DB,
+    RECRUITMENT_CV_BUCKET,
+    ASSISTANT_CONVERSATIONS: localConversationNamespace(namespace)
+  }
 }
 
 export function localConversationNamespace(namespace) {

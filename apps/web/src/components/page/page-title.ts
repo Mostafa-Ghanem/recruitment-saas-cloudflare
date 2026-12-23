@@ -1,4 +1,4 @@
-const SITE_TITLE = 'B2B SaaS Starter'
+const SITE_TITLE = 'HireFlow'
 
 /**
  * The one document-title derivation. Routes keep their per-route `head()`

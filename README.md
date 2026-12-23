@@ -1,4 +1,8 @@
-# B2B SaaS Starter
+# HireFlow · Recruitment
+
+[ابدأ هنا لمتابعة العمل على Codex Cloud](CLOUD_HANDOFF_AR.md) · [Staging build and deployment](deploy/hireflow/README.md)
+
+## B2B SaaS Starter
 
 <img src="apps/web/public/assets/starter-logo.png" alt="" width="96" height="96" />
 

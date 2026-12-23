@@ -14,7 +14,9 @@
     "test": "vp test run && pnpm run test:lifecycle && pnpm run test:docs-runtime",
     "test:lifecycle": "vp test run --config vitest.lifecycle.config.ts",
     "test:docs-runtime": "vp build --config vite.docs-runtime.config.ts && vp test run --config vitest.docs-runtime.config.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "capture:baseline": "CAPTURE_SCREENS=../../docs/recruitment/design-2d/baseline playwright test e2e/recruitment-screens.spec.ts e2e/workspace-navigation.spec.ts --project=chromium --no-deps --workers=1 --retries=0",
+    "measure:performance": "MEASURE_PERF=${MEASURE_PERF:-../../docs/recruitment/design-2d/performance-2d8.json} playwright test e2e/recruitment-performance.spec.ts --project=chromium --no-deps --workers=1 --retries=0"
   },
   "dependencies": {
     "@b2b-saas-starter/ai": "workspace:*",
@@ -36,8 +38,9 @@
     "@better-auth/passkey": "catalog:",
     "@better-auth/sso": "catalog:",
     "@cloudflare/ai-chat": "catalog:",
-    "@fontsource-variable/geist": "catalog:",
     "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource/ibm-plex-sans-arabic": "catalog:",
     "@marsidev/react-turnstile": "catalog:",
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",

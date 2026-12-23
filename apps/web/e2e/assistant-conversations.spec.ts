@@ -30,7 +30,10 @@ test('reopens a private conversation across tabs without a configured provider',
 
   const secondTab = await context.newPage()
   await secondTab.goto(conversationUrl)
-  await expect(secondTab.getByText(connected, { exact: true })).toBeVisible()
+  // A new tab compiles and hydrates the route cold on the dev server.
+  await expect(secondTab.getByText(connected, { exact: true })).toBeVisible({
+    timeout: 30_000
+  })
   await secondTab.close()
   await page.goto('/workspaces/starter-lab')
   await page.goBack()

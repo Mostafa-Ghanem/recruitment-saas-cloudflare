@@ -5,7 +5,12 @@ import { BookOpenIcon } from 'lucide-react'
 import { getAllDocMeta } from '@/lib/docs'
 import { publicLinks } from '@/lib/content'
 import { viewerCan } from '@/lib/permissions'
-import { workspaceNav, youNav, type WorkspaceNavTarget } from '@/lib/workspace-nav'
+import {
+  recruitmentAllows,
+  workspaceNav,
+  youNav,
+  type WorkspaceNavTarget
+} from '@/lib/workspace-nav'
 import { CommandPaletteContext } from '@/lib/command-palette-context'
 import {
   CommandDialog,
@@ -79,7 +84,7 @@ export default function CommandPaletteDialog() {
   if (palette === null) {
     return null
   }
-  const { open, setOpen, viewer, systemRole } = palette
+  const { open, setOpen, viewer, systemRole, recruitmentAccess } = palette
 
   function close() {
     setOpen(false)
@@ -91,10 +96,19 @@ export default function CommandPaletteDialog() {
       if (row.permission !== undefined && !viewerCan(viewer, row.permission)) {
         continue
       }
+      if (row.hiddenWhen !== undefined && viewerCan(viewer, row.hiddenWhen)) {
+        continue
+      }
+      // The same recruitment gate as the sidebar; the demo has no
+      // recruitment section, so its rows are absent there too.
+      if (!recruitmentAllows(row, preview ? null : recruitmentAccess)) {
+        continue
+      }
       const to = row.to
+      const search = row.search ?? {}
       rows.push(
         <CommandItem
-          key={row.to}
+          key={row.key}
           // Match section labels as well as destination names.
           {...(row.group === undefined ? {} : { keywords: [row.group] })}
           onSelect={() => {
@@ -102,7 +116,12 @@ export default function CommandPaletteDialog() {
             if (preview) {
               void navigate(previewWorkspaceLocation(to))
             } else if (workspaceSlug !== undefined) {
-              void navigate({ to, params: { workspaceSlug } })
+              void navigate({
+                to,
+                params: { workspaceSlug },
+                search,
+                hash: row.hash ?? ''
+              })
             }
           }}
         >
