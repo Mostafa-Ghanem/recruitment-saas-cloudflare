@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { type TodayItem, type RecruitmentToday } from './recruitment-today'
 import {
   assignedSql,
@@ -130,16 +131,22 @@ export async function loadRecruitmentTodayHandler(input: {
   if (!assigned) {
     queues.push(['new', "a.stage='new'", []])
   }
-  const found = await db.batch<Omit<TodayItem, 'kind'>>(
-    queues.map(([, predicate, args]) =>
-      db
-        .prepare(`SELECT a.id AS applicationId, c.full_name AS name, j.title AS jobTitle
+  const found = await Effect.runPromise(
+    Effect.all(
+      queues.map(([, predicate, args]) =>
+        Effect.promise(async () =>
+          db
+            .prepare(`SELECT a.id AS applicationId, c.full_name AS name, j.title AS jobTitle
           FROM recruitment_applications a
           JOIN recruitment_candidates c ON c.workspace_id=a.workspace_id AND c.id=a.candidate_id
           JOIN recruitment_jobs j ON j.workspace_id=a.workspace_id AND j.id=a.job_id
           WHERE a.workspace_id=? AND ${predicate} ${scope}
           ORDER BY a.updated_at, a.id LIMIT 5`)
-        .bind(workspaceId, ...args, ...scopeArgs)
+            .bind(workspaceId, ...args, ...scopeArgs)
+            .all<Omit<TodayItem, 'kind'>>()
+        )
+      ),
+      { concurrency: 'unbounded' }
     )
   )
   const items = new Map<string, TodayItem>()

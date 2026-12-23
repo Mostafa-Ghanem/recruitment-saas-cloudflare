@@ -97,7 +97,7 @@ export type TodayCount = { label: string; count: number; onSelect: () => void }
 const noCounts: ReadonlyArray<TodayCount> = []
 
 const stripClasses =
-  'h-auto min-h-11 min-w-0 flex-wrap justify-start gap-2 whitespace-normal rounded-md px-2.5 py-1.5 text-start text-sm font-normal'
+  'h-auto min-h-11 min-w-0 max-w-full shrink flex-wrap justify-start gap-2 whitespace-normal rounded-md px-2.5 py-1.5 text-start text-sm font-normal'
 
 export function RecruitmentToday({
   workspaceSlug,
@@ -204,8 +204,8 @@ export function RecruitmentToday({
                     className="flex items-center gap-3 px-4 py-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium bidi-plaintext">
-                        {item.name}
+                      <p className="truncate text-sm font-medium">
+                        <bdi>{item.name}</bdi>
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         <span

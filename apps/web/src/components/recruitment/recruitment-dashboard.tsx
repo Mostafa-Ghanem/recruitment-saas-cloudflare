@@ -291,7 +291,7 @@ const words = {
 } as const
 
 const pill =
-  'bg-background text-foreground hover:bg-muted inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+  'bg-background text-foreground hover:bg-muted inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const primary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-wait disabled:opacity-60'
 const field =
