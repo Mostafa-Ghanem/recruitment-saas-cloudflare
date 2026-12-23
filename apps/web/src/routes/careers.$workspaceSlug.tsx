@@ -192,6 +192,7 @@ function CareersRoute() {
                       siteKey={data.applicationConfig.siteKey}
                       cvEnabled={data.applicationConfig.cvEnabled}
                       privacyPolicyUrl={data.applicationConfig.privacyPolicyUrl}
+                      retentionMonths={data.applicationConfig.retentionMonths}
                       onClose={() => setActiveJobId(null)}
                     />
                   </div>

@@ -24,8 +24,8 @@ export type RecruitmentRoleRow = {
   readonly name: string
   readonly email: string
   readonly permission: 'recruiter' | 'manager' | 'interviewer' | 'none'
-  /** The job a manager or interviewer is assigned to, by title. */
-  readonly title: string | null
+  /** The jobs a manager or interviewer is assigned to, closed ones included. */
+  readonly jobs: ReadonlyArray<{ readonly id: string; readonly title: string }>
 }
 
 /** Each condition the public application form needs before it opens. */
@@ -36,6 +36,8 @@ export type RecruitmentIntakeConditions = {
   readonly turnstileConfigured: boolean
   /** CV uploads have a bucket and a malware scanner configured. */
   readonly cvUploadsConfigured: boolean
+  /** An administrator accepted the current processing terms. */
+  readonly termsAccepted: boolean
 }
 
 export type RecruitmentSettingsSegment = {

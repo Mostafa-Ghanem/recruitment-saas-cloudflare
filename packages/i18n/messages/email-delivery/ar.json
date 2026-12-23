@@ -30,6 +30,7 @@
   "email_delivery_invitation": "دعوة لمساحة العمل",
   "email_delivery_notification": "إشعار",
   "email_delivery_digest": "ملخص الإشعارات",
+  "email_delivery_recruitment": "التوظيف",
   "email_delivery_warning": "تحقق من عنوان المستلم قبل إعادة الإرسال. راجع المزوّد بشأن العناوين المحظورة، فلا يمكن للتطبيق فرض التسليم.",
   "email_delivery_restart_recovery": "بدء إعادة تعيين جديدة لكلمة المرور",
   "email_delivery_restart_verification": "إرسال رسالة تأكيد جديدة",

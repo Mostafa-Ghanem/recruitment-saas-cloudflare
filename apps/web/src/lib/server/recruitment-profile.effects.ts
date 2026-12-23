@@ -5,7 +5,7 @@ import {
   type CandidateProfileApplication,
   type CandidateProfileInput
 } from './recruitment-profile'
-import { assignedSql } from './recruitment-today-window'
+import { assignedSql, candidateInterviewSql } from './recruitment-today-window'
 import { authorizedWorkspace } from './recruitment.effects'
 
 /** The same opaque refusal for other companies, missing rows and unassigned viewers. */
@@ -18,6 +18,7 @@ type ApplicationRow = {
   stage: string
   created_at: string
   has_cv: number
+  interviews: number
 }
 type HistoryRow = {
   id: string
@@ -26,6 +27,9 @@ type HistoryRow = {
   to_stage: string
   changed_by_team: number
   created_at: string
+  reason: string | null
+  note: string
+  due_on: string | null
 }
 type ActivityRow = {
   id: string
@@ -33,7 +37,9 @@ type ActivityRow = {
   kind: CandidateProfileActivity['kind']
   details: string
   scheduled_at: string | null
+  interview_event: CandidateProfileActivity['interviewEvent']
   score: number | null
+  criteria: string | null
   offer_status: string | null
   created_at: string
   mine: number
@@ -45,9 +51,8 @@ type EmployeeRow = {
   department: string
   start_date: string
   created_at: string
-  documents: number
-  access: number
-  orientation: number
+  tasks_done: number
+  tasks: number
 }
 
 /**
@@ -55,8 +60,8 @@ type EmployeeRow = {
  * viewer's recruitment access. Every statement binds the resolved workspace id.
  * Administrators and recruiters see everything except the employee record,
  * which stays with administrators. A manager sees their job's applications and
- * an interviewer only those at the interview stage; both see interviews and
- * their own feedback, never contact details, notes, offers, handoffs, CVs or a
+ * an interviewer only those at the interview stage; both see their own
+ * feedback, never contact details, notes, offers, handoffs, CVs or a
  * colleague's feedback.
  *
  * Separation is per application (2D.6): an assignee receives only the
@@ -87,10 +92,8 @@ export async function loadCandidateProfileHandler(
     throw new Error(NOT_FOUND)
   }
   const candidateId = requested.candidate_id
-  // Assignees only receive interviews and the feedback they wrote themselves.
-  const kinds = assigned
-    ? `AND (h.kind='interview' OR (h.kind='feedback' AND h.actor_user_id=?))`
-    : ''
+  // Assignees only receive the feedback they wrote themselves.
+  const kinds = assigned ? `AND h.kind='feedback' AND h.actor_user_id=?` : ''
   const kindArgs = assigned ? [actorUserId] : []
   // oxlint-disable-next-line effect/noNewPromise -- D1 read-only queries run concurrently; Promise.all is the Cloudflare API boundary
   const [person, applications, history, activities, employee] = await Promise.all([
@@ -108,7 +111,8 @@ export async function loadCandidateProfileHandler(
     db
       .prepare(`SELECT a.id,a.job_id,j.title AS job_title,a.stage,a.created_at,
         EXISTS (SELECT 1 FROM recruitment_cvs v
-          WHERE v.workspace_id=a.workspace_id AND v.application_id=a.id) AS has_cv
+          WHERE v.workspace_id=a.workspace_id AND v.application_id=a.id) AS has_cv,
+        (SELECT count(*) FROM (${candidateInterviewSql})) AS interviews
         FROM recruitment_applications a
         JOIN recruitment_jobs j ON j.workspace_id=a.workspace_id AND j.id=a.job_id
         WHERE a.workspace_id=? AND a.candidate_id=? ${scope}
@@ -120,7 +124,8 @@ export async function loadCandidateProfileHandler(
       ? { results: new Array<HistoryRow>() }
       : db
           .prepare(`SELECT h.id,h.application_id,h.from_stage,h.to_stage,
-            CASE WHEN h.actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,h.created_at
+            CASE WHEN h.actor_user_id IS NULL THEN 0 ELSE 1 END AS changed_by_team,h.created_at,
+            h.reason,h.note,h.due_on
             FROM recruitment_stage_history h
             JOIN recruitment_applications a ON a.workspace_id=h.workspace_id AND a.id=h.application_id
             WHERE h.workspace_id=? AND a.candidate_id=?
@@ -129,7 +134,7 @@ export async function loadCandidateProfileHandler(
           .all<HistoryRow>(),
     db
       .prepare(`SELECT h.id,h.application_id,h.kind,h.details,h.scheduled_at,h.score,
-        h.offer_status,h.created_at,h.actor_user_id=? AS mine
+        h.interview_event,h.criteria,h.offer_status,h.created_at,h.actor_user_id=? AS mine
         FROM recruitment_hiring_activities h
         JOIN recruitment_applications a ON a.workspace_id=h.workspace_id AND a.id=h.application_id
         WHERE h.workspace_id=? AND a.candidate_id=? ${scope} ${kinds}
@@ -140,7 +145,9 @@ export async function loadCandidateProfileHandler(
     permission === 'admin'
       ? db
           .prepare(`SELECT id,application_id,title,department,start_date,created_at,
-            documents,access,orientation FROM hr_employees
+            (SELECT count(*) FROM hr_onboarding_tasks t WHERE t.employee_id=hr_employees.id) AS tasks,
+            (SELECT count(t.done_at) FROM hr_onboarding_tasks t WHERE t.employee_id=hr_employees.id) AS tasks_done
+            FROM hr_employees
             WHERE workspace_id=? AND candidate_id=?`)
           .bind(workspaceId, candidateId)
           .first<EmployeeRow>()
@@ -159,7 +166,10 @@ export async function loadCandidateProfileHandler(
       fromStage: event.from_stage,
       toStage: event.to_stage,
       changedByTeam: event.changed_by_team === 1,
-      createdAt: event.created_at
+      createdAt: event.created_at,
+      reason: event.reason,
+      note: event.note,
+      dueOn: event.due_on
     })
     historyByApplication.set(event.application_id, list)
   }
@@ -171,7 +181,9 @@ export async function loadCandidateProfileHandler(
       kind: activity.kind,
       details: activity.details,
       scheduledAt: activity.scheduled_at,
+      interviewEvent: activity.interview_event,
       score: activity.score,
+      criteria: activity.criteria ? JSON.parse(activity.criteria) : [],
       offerStatus: activity.offer_status,
       createdAt: activity.created_at,
       mine: activity.mine === 1
@@ -195,6 +207,7 @@ export async function loadCandidateProfileHandler(
       createdAt: row.created_at,
       history: historyByApplication.get(row.id) ?? [],
       activities: activityByApplication.get(row.id) ?? [],
+      interviews: row.interviews,
       cv: contact ? row.has_cv === 1 : null
     })),
     employee: employee
@@ -205,9 +218,8 @@ export async function loadCandidateProfileHandler(
           department: employee.department,
           startDate: employee.start_date,
           createdAt: employee.created_at,
-          documents: employee.documents === 1,
-          access: employee.access === 1,
-          orientation: employee.orientation === 1
+          tasksDone: employee.tasks_done,
+          tasks: employee.tasks
         }
       : null
   }

@@ -1,5 +1,6 @@
 /* oxlint-disable effect/noThrowStatement, effect/noNewError -- TanStack server function validation follows recruitment.effects.ts. */
 import { type HiringActivity, type HiringApplication, type HiringInput } from './hiring'
+import { checkedEvaluation, sameCriteriaSql } from './evaluation-record'
 import { authorizedWorkspace } from './recruitment.effects'
 
 export async function loadHiringActivitiesHandler(
@@ -8,13 +9,18 @@ export async function loadHiringActivitiesHandler(
   const { db, workspaceId } = await authorizedWorkspace(input.workspaceSlug, 'recruit')
   const result = await db
     .prepare(`SELECT id,kind,details,scheduled_at AS scheduledAt,
-      score,offer_status AS offerStatus,created_at AS createdAt
+      interview_event AS interviewEvent,score,criteria AS scored,offer_status AS offerStatus,created_at AS createdAt
       FROM recruitment_hiring_activities
       WHERE workspace_id=? AND application_id=?
       ORDER BY created_at DESC,rowid DESC LIMIT 100`)
     .bind(workspaceId, input.applicationId)
-    .all<HiringActivity>()
-  return result.results
+    .all<Omit<HiringActivity, 'criteria'> & { scored: string | null }>()
+  return result.results.map((row) => {
+    const criteria: HiringActivity['criteria'] = row.scored
+      ? JSON.parse(row.scored)
+      : []
+    return Object.assign(row, { criteria })
+  })
 }
 
 export async function addHiringActivityHandler(input: HiringInput): Promise<void> {
@@ -23,54 +29,36 @@ export async function addHiringActivityHandler(input: HiringInput): Promise<void
     'recruit'
   )
   const details = input.details.trim()
-  const { kind, scheduledAt, score, offerStatus } = input
+  const { kind } = input
   if (details.length > 2000 || (!details && kind !== 'handoff')) {
     throw new Error('Invalid activity details')
   }
-  // Today queries compare scheduled_at as text, so only a normalised
-  // four-digit-year ISO instant in a plausible range is stored.
-  if (
-    kind === 'interview' &&
-    (!Number.isFinite(Date.parse(scheduledAt)) ||
-      new Date(scheduledAt).toISOString() !== scheduledAt ||
-      !/^\d{4}-\d{2}-\d{2}T/.test(scheduledAt) ||
-      Number(scheduledAt.slice(0, 4)) < 2000 ||
-      Number(scheduledAt.slice(0, 4)) > 2100)
-  ) {
-    throw new Error('Invalid interview time')
-  }
-  if (kind === 'feedback' && (!Number.isInteger(score) || score < 1 || score > 5)) {
-    throw new Error('Invalid interview score')
-  }
-  if (
-    kind === 'offer' &&
-    !['draft', 'sent', 'accepted', 'declined'].includes(offerStatus)
-  ) {
-    throw new Error('Invalid offer status')
-  }
+  const evaluation = kind === 'feedback' ? checkedEvaluation(input) : null
 
   // Each entry is its own immutable history record. Check eligibility and
   // append in one statement, even when two people request a handoff at once.
   const result = await db
     .prepare(`INSERT INTO recruitment_hiring_activities
-      (id,workspace_id,application_id,actor_user_id,kind,details,scheduled_at,
-       score,offer_status,created_at)
-      SELECT ?,workspace_id,id,?,?,?,?,?,?,?
-      FROM recruitment_applications
-      WHERE workspace_id=? AND id=? AND (? <> 'handoff' OR stage='hired')
+      (id,workspace_id,application_id,actor_user_id,kind,details,
+       score,criteria,created_at)
+      SELECT ?,a.workspace_id,a.id,?,?,?,?,?,?
+      FROM recruitment_applications a
+      WHERE a.workspace_id=? AND a.id=? AND (? <> 'handoff' OR a.stage='hired')
+      AND (? <> 'feedback' OR ${sameCriteriaSql})
       ON CONFLICT(workspace_id,application_id) WHERE kind='handoff' DO NOTHING`)
     .bind(
       crypto.randomUUID(),
       actorUserId,
       kind,
       details,
-      kind === 'interview' ? scheduledAt : null,
-      kind === 'feedback' ? score : null,
-      kind === 'offer' ? offerStatus : null,
+      evaluation?.score ?? null,
+      evaluation?.criteria ?? null,
       new Date().toISOString(),
       workspaceId,
       input.applicationId,
-      kind
+      kind,
+      kind,
+      evaluation?.labels ?? '[]'
     )
     .run()
   if (result.meta.changes !== 1) {

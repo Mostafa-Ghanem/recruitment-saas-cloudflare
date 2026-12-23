@@ -278,7 +278,13 @@ const billingPlans = [
     price: { amount: 0, currency: 'USD', interval: 'month' },
     descriptionKey: 'shell_plan_starter_description',
     pricing: 'flat',
-    limits: { apiTokens: 2, webhookEndpoints: 1, seats: 3 },
+    limits: {
+      apiTokens: 2,
+      webhookEndpoints: 1,
+      seats: 3,
+      openJobs: 10,
+      candidates: 500
+    },
     stripePriceEnv: null,
     purchase: 'downgrade',
     providerPrice: { amount: 0, currency: 'USD', interval: 'month' }
@@ -289,7 +295,13 @@ const billingPlans = [
     price: { amount: 12, currency: 'USD', interval: 'month' },
     descriptionKey: 'shell_plan_team_description',
     pricing: 'per_seat',
-    limits: { apiTokens: null, webhookEndpoints: null, seats: null },
+    limits: {
+      apiTokens: null,
+      webhookEndpoints: null,
+      seats: null,
+      openJobs: null,
+      candidates: null
+    },
     stripePriceEnv: 'STRIPE_PRICE_ID_TEAM',
     purchase: 'self_serve',
     providerPrice: { amount: 12, currency: 'USD', interval: 'month' },
@@ -302,7 +314,13 @@ const billingPlans = [
     price: null,
     descriptionKey: 'shell_plan_enterprise_description',
     pricing: 'flat',
-    limits: { apiTokens: null, webhookEndpoints: null, seats: null },
+    limits: {
+      apiTokens: null,
+      webhookEndpoints: null,
+      seats: null,
+      openJobs: null,
+      candidates: null
+    },
     stripePriceEnv: null,
     purchase: 'sales',
     providerPrice: null

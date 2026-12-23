@@ -1,12 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { type OfferTerms } from './offer-terms'
 
 const scope = { workspaceSlug: Schema.NonEmptyString }
-const Issue = Schema.Struct({
-  ...scope,
-  applicationId: Schema.NonEmptyString,
-  activityId: Schema.NonEmptyString
-})
+const Issue = Schema.Struct({ ...scope, offerId: Schema.NonEmptyString })
 const token = { ...scope, token: Schema.NonEmptyString }
 const Read = Schema.Struct(token)
 const Decide = Schema.Struct({
@@ -16,10 +13,12 @@ const Decide = Schema.Struct({
 export type IssueInput = typeof Issue.Type
 export type ReadInput = typeof Read.Type
 export type DecideInput = typeof Decide.Type
-export type OfferPreview = {
+/** What the candidate reads: the terms, never the internal notes or versions. */
+export type OfferPreview = Omit<OfferTerms, 'startOn' | 'conditions'> & {
   company: string
   job: string
-  details: string
+  startOn: string | null
+  conditions: Array<string>
   expiresAt: string
 }
 

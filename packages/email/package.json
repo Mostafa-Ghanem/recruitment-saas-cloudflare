@@ -6,6 +6,8 @@
     ".": "./src/index.ts",
     "./tracked": "./src/tracked.ts",
     "./templates": "./src/templates.tsx",
+    "./recruitment": "./src/recruitment.tsx",
+    "./recruitment-copy": "./src/recruitment-copy.ts",
     "./notification-templates": "./src/notification-templates.tsx",
     "./notification-emails": "./src/notification-emails.ts"
   },

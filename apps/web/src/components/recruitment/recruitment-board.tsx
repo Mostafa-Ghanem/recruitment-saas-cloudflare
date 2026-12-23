@@ -14,11 +14,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import {
   moveRecruitmentApplicationServerFn,
-  type RecruitmentApplication
+  type RecruitmentApplication,
+  type StageAction
 } from '@/lib/server/recruitment'
 import { loadRecruitmentBoardColumnServerFn } from '@/lib/server/recruitment-board'
 import { type ProfileSibling } from './candidate-profile'
-import { useRejectConfirm } from './use-reject-confirm'
+import { useStageMove, type MoveOutcome } from './use-stage-move'
 
 const BOARD_STAGES = [
   'new',
@@ -112,7 +113,7 @@ export function RecruitmentBoard({
     pages,
     setPages
   } = useBoardPosition(initial, remember, search)
-  const { pending, message, requestMove, rejectDialog } = useBoardMoves({
+  const { pending, message, requestMove, stageDialog } = useBoardMoves({
     workspaceSlug,
     actorId,
     ar,
@@ -331,14 +332,14 @@ export function RecruitmentBoard({
           )
         })}
       </ul>
-      {rejectDialog}
+      {stageDialog}
     </div>
   )
 }
 
 /**
- * Stage moves from the board: optimistic cards, the announced outcome, and an
- * in-app confirmation before any move into Rejected (2D.6).
+ * Stage moves from the board: optimistic cards, the announced outcome, and the
+ * target stage's own action before the card moves (3C).
  */
 function useBoardMoves({
   workspaceSlug,
@@ -357,39 +358,51 @@ function useBoardMoves({
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<Record<string, Pending>>({})
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
-  const rejection = useRejectConfirm<RecruitmentApplication>({
+  const stageMove = useStageMove<RecruitmentApplication>({
+    workspaceSlug,
     ar,
-    describe: (app) => ({ name: app.full_name, jobTitle: app.job_title }),
-    reject: (app) => void move(app, 'rejected')
+    describe: (app) => ({
+      applicationId: app.id,
+      name: app.full_name,
+      jobTitle: app.job_title
+    }),
+    move
   })
 
   function requestMove(app: RecruitmentApplication, to: string) {
-    if (to === 'rejected' && app.stage !== to && !pending[app.id]) {
-      rejection.ask(app)
-    } else {
-      void move(app, to)
+    if (app.stage !== to && !pending[app.id]) {
+      stageMove.requestMove(app, to)
     }
   }
 
-  async function move(app: RecruitmentApplication, to: string) {
+  async function move(
+    app: RecruitmentApplication,
+    to: string,
+    action?: StageAction
+  ): Promise<MoveOutcome> {
     const from = app.stage
-    if (from === to || pending[app.id]) {
-      return
-    }
     setMessage(null)
     setPending((previous) => ({ ...previous, [app.id]: { app, from, to } }))
     let text = t.moved(app.full_name, stageLabels.get(to) ?? to)
     let failed = false
     let conflict = false
+    let busy = false
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary: a failed save returns the card and is announced
     try {
       const result = await moveRecruitmentApplicationServerFn({
-        data: { workspaceSlug, applicationId: app.id, stage: to, expectedStage: from }
+        data: {
+          workspaceSlug,
+          applicationId: app.id,
+          stage: to,
+          expectedStage: from,
+          ...(action && { action })
+        }
       })
       if (!result.ok) {
         failed = true
-        conflict = true
-        text = t.conflict(app.full_name)
+        busy = result.reason === 'busy'
+        conflict = !busy
+        text = busy ? t.error(app.full_name) : t.conflict(app.full_name)
       }
     } catch {
       failed = true
@@ -415,10 +428,15 @@ function useBoardMoves({
     if (!failed) {
       settle()
       await onMoved()
+      return 'moved'
     }
+    if (busy) {
+      return 'busy'
+    }
+    return conflict ? 'conflict' : 'failed'
   }
 
-  return { pending, message, requestMove, rejectDialog: rejection.dialog }
+  return { pending, message, requestMove, stageDialog: stageMove.dialog }
 }
 
 /**

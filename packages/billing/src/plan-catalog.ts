@@ -48,6 +48,14 @@ export type Plan = {
      * as one seat instead of capping them.
      */
     readonly seats: number | null
+    /**
+     * Recruitment ceilings: job openings that are not closed, and stored
+     * candidate records. Creation is refused at the ceiling; records above it
+     * after a downgrade stay stored and usable. The numbers are placeholders
+     * until the product owner sets the plans.
+     */
+    readonly openJobs: number | null
+    readonly candidates: number | null
   }
   /**
    * The Stripe price env var the deploy must configure for this plan, or
@@ -72,7 +80,14 @@ export const STARTER_PLAN: Plan = {
   price: { amount: 0, currency: 'USD', interval: 'month' },
   descriptionKey: 'shell_plan_starter_description',
   pricing: 'flat',
-  limits: { apiTokens: 2, webhookEndpoints: 1, seats: 3 },
+  // openJobs and candidates are PLACEHOLDERS, not a commercial decision.
+  limits: {
+    apiTokens: 2,
+    webhookEndpoints: 1,
+    seats: 3,
+    openJobs: 10,
+    candidates: 500
+  },
   stripePriceEnv: null,
   purchase: 'downgrade'
 }
@@ -86,7 +101,13 @@ export const PLANS: ReadonlyArray<Plan> = [
     annualPrice: { amount: 144, currency: 'USD', interval: 'year' },
     descriptionKey: 'shell_plan_team_description',
     pricing: 'per_seat',
-    limits: { apiTokens: null, webhookEndpoints: null, seats: null },
+    limits: {
+      apiTokens: null,
+      webhookEndpoints: null,
+      seats: null,
+      openJobs: null,
+      candidates: null
+    },
     stripePriceEnv: 'STRIPE_PRICE_ID_TEAM',
     purchase: 'self_serve'
   },
@@ -96,7 +117,13 @@ export const PLANS: ReadonlyArray<Plan> = [
     price: null,
     descriptionKey: 'shell_plan_enterprise_description',
     pricing: 'flat',
-    limits: { apiTokens: null, webhookEndpoints: null, seats: null },
+    limits: {
+      apiTokens: null,
+      webhookEndpoints: null,
+      seats: null,
+      openJobs: null,
+      candidates: null
+    },
     stripePriceEnv: null,
     purchase: 'sales'
   }

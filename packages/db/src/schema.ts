@@ -24,10 +24,12 @@ import { sql } from 'drizzle-orm'
 import { Schema } from 'effect'
 import {
   customType,
+  check,
   foreignKey,
   primaryKey,
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -1356,10 +1358,16 @@ export const recruitmentJobs = sqliteTable(
     employmentType: text('employment_type').notNull().default('full_time'),
     description: text('description').notNull().default(''),
     status: text('status').notNull().default('draft'),
+    requisitionId: text('requisition_id').references(() => recruitmentRequisitions.id, {
+      onDelete: 'set null'
+    }),
     createdAt: isoCreatedAt(),
     updatedAt: text('updated_at').notNull()
   },
   (table) => [
+    uniqueIndex('recruitment_jobs_requisition_uidx')
+      .on(table.requisitionId)
+      .where(sql`requisition_id IS NOT NULL`),
     uniqueIndex('recruitment_jobs_workspace_id_id_uidx').on(
       table.workspaceId,
       table.id
@@ -1369,6 +1377,62 @@ export const recruitmentJobs = sqliteTable(
       table.createdAt
     ),
     index('recruitment_jobs_workspace_status_idx').on(table.workspaceId, table.status)
+  ]
+)
+
+export const recruitmentRequisitions = sqliteTable(
+  'recruitment_requisitions',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    title: text('title').notNull(),
+    department: text('department').notNull().default(''),
+    branch: text('branch').notNull().default(''),
+    employmentType: text('employment_type').notNull().default('full_time'),
+    headcount: integer('headcount').notNull(),
+    budget: integer('budget'),
+    currency: text('currency', { enum: ['EGP', 'SAR'] })
+      .notNull()
+      .default('EGP'),
+    ownerMemberId: text('owner_member_id').references(() => workspaceMembers.id, {
+      onDelete: 'set null'
+    }),
+    needsApproval: integer('needs_approval', { mode: 'boolean' })
+      .notNull()
+      .default(true),
+    status: text('status', { enum: ['pending', 'approved', 'returned'] }).notNull(),
+    reviewNote: text('review_note').notNull().default(''),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    index('recruitment_requisitions_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    ),
+    index('recruitment_requisitions_owner_idx').on(table.ownerMemberId)
+  ]
+)
+
+export const recruitmentJobTemplates = sqliteTable(
+  'recruitment_job_templates',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    name: text('name').notNull(),
+    title: text('title').notNull(),
+    department: text('department').notNull().default(''),
+    location: text('location').notNull().default(''),
+    employmentType: text('employment_type').notNull().default('full_time'),
+    description: text('description').notNull().default(''),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    uniqueIndex('recruitment_job_templates_workspace_name_uidx').on(
+      table.workspaceId,
+      table.name
+    )
   ]
 )
 
@@ -1413,10 +1477,18 @@ export const recruitmentApplications = sqliteTable(
     utmMedium: text('utm_medium').notNull().default(''),
     utmCampaign: text('utm_campaign').notNull().default(''),
     utmContent: text('utm_content').notNull().default(''),
+    // Pinned by the recruitment_pin_workflow trigger when the row is created.
+    workflowId: text('workflow_id').references(
+      (): AnySQLiteColumn => recruitmentWorkflows.id,
+      { onDelete: 'set null' }
+    ),
     createdAt: isoCreatedAt(),
     updatedAt: text('updated_at').notNull()
   },
   (table) => [
+    index('recruitment_applications_workflow_idx')
+      .on(table.workflowId)
+      .where(sql`workflow_id IS NOT NULL`),
     uniqueIndex('recruitment_applications_workspace_id_id_uidx').on(
       table.workspaceId,
       table.id
@@ -1468,6 +1540,51 @@ export const recruitmentApplicationSettings = sqliteTable(
   }
 )
 
+/** Immutable versions of a job's hiring workflow. */
+export const recruitmentWorkflows = sqliteTable(
+  'recruitment_workflows',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    jobId: text('job_id').notNull(),
+    version: integer('version').notNull(),
+    template: text('template', {
+      enum: ['quick', 'standard', 'high_volume', 'specialist']
+    }).notNull(),
+    steps: text('steps').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    uniqueIndex('recruitment_workflows_job_version_uidx').on(
+      table.workspaceId,
+      table.jobId,
+      table.version
+    )
+  ]
+)
+
+export const recruitmentApplicationSteps = sqliteTable(
+  'recruitment_application_steps',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    applicationId: text('application_id').notNull(),
+    stepKey: text('step_key').notNull(),
+    actorUserId: text('actor_user_id').notNull(),
+    doneAt: text('done_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.applicationId, table.stepKey] }),
+    foreignKey({
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade')
+  ]
+)
+
 export const recruitmentStageHistory = sqliteTable(
   'recruitment_stage_history',
   {
@@ -1477,7 +1594,10 @@ export const recruitmentStageHistory = sqliteTable(
     fromStage: text('from_stage'),
     toStage: text('to_stage').notNull(),
     actorUserId: text('actor_user_id'),
-    createdAt: isoCreatedAt()
+    createdAt: isoCreatedAt(),
+    reason: text('reason'),
+    note: text('note').notNull().default(''),
+    dueOn: text('due_on')
   },
   (table) => [
     foreignKey({
@@ -1511,6 +1631,16 @@ export const recruitmentHiringActivities = sqliteTable(
     scheduledAt: text('scheduled_at'),
     score: integer('score'),
     offerStatus: text('offer_status'),
+    /** Interview entries are history; the current time is on the interview. */
+    interviewId: text('interview_id').references(
+      (): AnySQLiteColumn => recruitmentInterviews.id,
+      { onDelete: 'cascade' }
+    ),
+    interviewEvent: text('interview_event', {
+      enum: ['booked', 'rescheduled', 'cancelled']
+    }),
+    /** An evaluation's score per criterion, as JSON with the wording scored. */
+    criteria: text('criteria'),
     createdAt: isoCreatedAt()
   },
   (table) => [
@@ -1524,9 +1654,249 @@ export const recruitmentHiringActivities = sqliteTable(
       table.applicationId,
       table.createdAt
     ),
+    index('recruitment_hiring_interview_idx')
+      .on(table.interviewId)
+      .where(sql`interview_id IS NOT NULL`),
     uniqueIndex('recruitment_hiring_handoff_uidx')
       .on(table.workspaceId, table.applicationId)
       .where(sql`kind = 'handoff'`)
+  ]
+)
+
+/** Whether the candidate came. An interview without a row is "not recorded". */
+export const recruitmentInterviewAttendance = sqliteTable(
+  'recruitment_interview_attendance',
+  {
+    activityId: text('activity_id')
+      .primaryKey()
+      .references(() => recruitmentHiringActivities.id, { onDelete: 'cascade' }),
+    workspaceId: workspaceRef(),
+    attended: integer('attended', { mode: 'boolean' }).notNull(),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    recordedAt: text('recorded_at').notNull()
+  }
+)
+
+/**
+ * A scheduled interview: one slot for one candidate, or several of one job.
+ * Instants are UTC; `timeZone` is where the time was agreed. `changeId` names
+ * the save that wrote the current revision.
+ */
+export const recruitmentInterviews = sqliteTable(
+  'recruitment_interviews',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    jobId: text('job_id').notNull(),
+    round: integer('round').notNull(),
+    startsAt: text('starts_at').notNull(),
+    endsAt: text('ends_at').notNull(),
+    timeZone: text('time_zone').notNull(),
+    mode: text('mode', { enum: ['in_person', 'phone', 'video'] }).notNull(),
+    details: text('details').notNull().default(''),
+    state: text('state', { enum: ['scheduled', 'cancelled'] })
+      .notNull()
+      .default('scheduled'),
+    revision: integer('revision').notNull().default(1),
+    changeId: text('change_id').notNull(),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_interviews_workspace_job_fk',
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    index('recruitment_interviews_calendar_idx').on(
+      table.workspaceId,
+      table.state,
+      table.startsAt
+    ),
+    index('recruitment_interviews_job_idx').on(table.workspaceId, table.jobId)
+  ]
+)
+
+/** `activityId` is the candidate's own "booked" entry in the application history. */
+export const recruitmentInterviewParticipants = sqliteTable(
+  'recruitment_interview_participants',
+  {
+    interviewId: text('interview_id')
+      .notNull()
+      .references(() => recruitmentInterviews.id, { onDelete: 'cascade' }),
+    applicationId: text('application_id').notNull(),
+    workspaceId: text('workspace_id').notNull(),
+    activityId: text('activity_id')
+      .notNull()
+      .references(() => recruitmentHiringActivities.id, { onDelete: 'cascade' })
+  },
+  (table) => [
+    primaryKey({ columns: [table.interviewId, table.applicationId] }),
+    foreignKey({
+      name: 'recruitment_interview_participants_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_interview_participants_application_idx').on(
+      table.workspaceId,
+      table.applicationId
+    ),
+    uniqueIndex('recruitment_interview_participants_activity_uidx').on(table.activityId)
+  ]
+)
+
+export const recruitmentInterviewInterviewers = sqliteTable(
+  'recruitment_interview_interviewers',
+  {
+    interviewId: text('interview_id')
+      .notNull()
+      .references(() => recruitmentInterviews.id, { onDelete: 'cascade' }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => workspaceMembers.id, { onDelete: 'cascade' })
+  },
+  (table) => [
+    primaryKey({ columns: [table.interviewId, table.memberId] }),
+    index('recruitment_interview_interviewers_member_idx').on(table.memberId)
+  ]
+)
+
+/** What a job's evaluations are scored on: a JSON array of labels, in order. */
+export const recruitmentJobCriteria = sqliteTable(
+  'recruitment_job_criteria',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    jobId: text('job_id').notNull(),
+    labels: text('labels').notNull(),
+    revision: integer('revision').notNull().default(1),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.jobId] }),
+    foreignKey({
+      name: 'recruitment_job_criteria_workspace_job_fk',
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/** A named test and its result, entered by hand. */
+export const recruitmentTestResults = sqliteTable(
+  'recruitment_test_results',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    name: text('name').notNull(),
+    score: real('score').notNull(),
+    maxScore: real('max_score').notNull(),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_test_results_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_test_results_application_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    )
+  ]
+)
+
+/** Hand-entered campaign cost. Currencies are kept apart, never converted. */
+export const recruitmentCampaignSpend = sqliteTable(
+  'recruitment_campaign_spend',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    source: text('source').notNull(),
+    campaign: text('campaign').notNull().default(''),
+    currency: text('currency', { enum: ['EGP', 'SAR'] }).notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    startsOn: text('starts_on').notNull(),
+    endsOn: text('ends_on').notNull(),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    index('recruitment_campaign_spend_period_idx').on(table.workspaceId, table.startsOn)
+  ]
+)
+
+/** The next action owed on an application. One open task each; history stays. */
+export const recruitmentFollowUps = sqliteTable(
+  'recruitment_follow_ups',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    ownerMemberId: text('owner_member_id').references(() => workspaceMembers.id, {
+      onDelete: 'set null'
+    }),
+    nextAction: text('next_action').notNull(),
+    /** A calendar day; it becomes overdue in the viewer's own time zone. */
+    dueOn: text('due_on').notNull(),
+    outcome: text('outcome', {
+      enum: ['done', 'reached', 'no_answer', 'wrong_number']
+    }),
+    completedAt: text('completed_at'),
+    completedByUserId: text('completed_by_user_id'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_follow_ups_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_follow_ups_application_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    ),
+    index('recruitment_follow_ups_owner_idx').on(table.ownerMemberId),
+    uniqueIndex('recruitment_follow_ups_open_uidx')
+      .on(table.workspaceId, table.applicationId)
+      .where(sql`completed_at IS NULL`)
+  ]
+)
+
+/** Contact outcomes a recruiter reported; opening a link records nothing. */
+export const recruitmentContactAttempts = sqliteTable(
+  'recruitment_contact_attempts',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    actorUserId: text('actor_user_id').notNull(),
+    channel: text('channel', { enum: ['phone', 'whatsapp'] }).notNull(),
+    outcome: text('outcome', {
+      enum: ['reached', 'no_answer', 'wrong_number', 'call_later']
+    }).notNull(),
+    callBackOn: text('call_back_on'),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_contact_attempts_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    index('recruitment_contact_attempts_application_idx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.createdAt
+    )
   ]
 )
 
@@ -1534,7 +1904,7 @@ export const recruitmentAccess = sqliteTable(
   'recruitment_access',
   {
     memberId: text('member_id')
-      .primaryKey()
+      .notNull()
       .references(() => workspaceMembers.id, { onDelete: 'cascade' }),
     workspaceId: workspaceRef(),
     permission: text('permission', {
@@ -1543,6 +1913,11 @@ export const recruitmentAccess = sqliteTable(
     jobId: text('job_id')
   },
   (t) => [
+    uniqueIndex('recruitment_access_member_job_uidx').on(
+      t.memberId,
+      sql`coalesce(job_id,'')`
+    ),
+    index('recruitment_access_workspace_job_idx').on(t.workspaceId, t.jobId),
     foreignKey({
       columns: [t.workspaceId, t.jobId],
       foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
@@ -1557,14 +1932,109 @@ export const recruitmentCvs = sqliteTable(
     applicationId: text('application_id').notNull(),
     objectKey: text('object_key').notNull().unique(),
     bytes: integer('bytes').notNull(),
-    createdAt: isoCreatedAt()
+    createdAt: isoCreatedAt(),
+    status: text('status', { enum: ['pending', 'clean', 'rejected'] })
+      .notNull()
+      .default('pending'),
+    sha256: text('sha256').notNull().default(''),
+    scanId: text('scan_id').notNull().default(''),
+    submittedAt: text('submitted_at').notNull().default(''),
+    scannedAt: text('scanned_at')
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.applicationId] }),
+    uniqueIndex('recruitment_cvs_scan_id_uq')
+      .on(t.scanId)
+      .where(sql`${t.scanId}<>''`),
     foreignKey({
       columns: [t.workspaceId, t.applicationId],
       foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
     }).onDelete('restrict')
+  ]
+)
+
+/** One negotiated version of an offer; monthly amounts in whole minor units. */
+export const recruitmentOffers = sqliteTable(
+  'recruitment_offers',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    applicationId: text('application_id').notNull(),
+    version: integer('version').notNull(),
+    currency: text('currency', { enum: ['EGP', 'SAR'] }).notNull(),
+    basic: integer('basic').notNull(),
+    housing: integer('housing').notNull().default(0),
+    transport: integer('transport').notNull().default(0),
+    other: integer('other').notNull().default(0),
+    startOn: text('start_on'),
+    terms: text('terms').notNull().default(''),
+    changeNote: text('change_note').notNull().default(''),
+    state: text('state', {
+      enum: ['pending', 'approved', 'returned', 'accepted', 'declined']
+    })
+      .notNull()
+      .default('pending'),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt(),
+    decidedByUserId: text('decided_by_user_id'),
+    decidedAt: text('decided_at'),
+    decisionNote: text('decision_note').notNull().default(''),
+    answeredAt: text('answered_at')
+  },
+  (table) => [
+    foreignKey({
+      name: 'recruitment_offers_workspace_application_fk',
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade'),
+    uniqueIndex('recruitment_offers_version_uidx').on(
+      table.workspaceId,
+      table.applicationId,
+      table.version
+    ),
+    index('recruitment_offers_state_idx').on(table.workspaceId, table.state)
+  ]
+)
+
+/** What must happen before joining, followed up for each offer version. */
+export const recruitmentOfferConditions = sqliteTable(
+  'recruitment_offer_conditions',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    offerId: text('offer_id')
+      .notNull()
+      .references(() => recruitmentOffers.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    label: text('label').notNull(),
+    state: text('state', { enum: ['open', 'met', 'waived'] })
+      .notNull()
+      .default('open'),
+    updatedByUserId: text('updated_by_user_id'),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    index('recruitment_offer_conditions_offer_idx').on(table.offerId, table.position)
+  ]
+)
+
+/** Reusable offer terms; `offer` is the offer form's checked JSON. */
+export const recruitmentOfferTemplates = sqliteTable(
+  'recruitment_offer_templates',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    name: text('name').notNull(),
+    offer: text('offer').notNull(),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    uniqueIndex('recruitment_offer_templates_name_uidx').on(
+      table.workspaceId,
+      table.name
+    )
   ]
 )
 
@@ -1573,9 +2043,9 @@ export const recruitmentOfferLinks = sqliteTable(
   {
     workspaceId: text('workspace_id').notNull(),
     applicationId: text('application_id').notNull(),
-    activityId: text('activity_id')
+    offerId: text('offer_id')
       .notNull()
-      .references(() => recruitmentHiringActivities.id, { onDelete: 'cascade' }),
+      .references(() => recruitmentOffers.id, { onDelete: 'cascade' }),
     tokenHash: text('token_hash').notNull().unique(),
     expiresAt: text('expires_at').notNull(),
     issuedBy: text('issued_by').notNull()
@@ -1586,7 +2056,7 @@ export const recruitmentOfferLinks = sqliteTable(
       columns: [t.workspaceId, t.applicationId],
       foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
     }).onDelete('cascade'),
-    index('recruitment_offer_activity_idx').on(t.activityId)
+    index('recruitment_offer_links_offer_idx').on(t.offerId)
   ]
 )
 
@@ -1604,14 +2074,244 @@ export const hrEmployees = sqliteTable(
     department: text('department').notNull(),
     startDate: text('start_date').notNull(),
     approvedBy: text('approved_by').notNull(),
-    createdAt: isoCreatedAt(),
-    documents: integer('documents').notNull().default(0),
-    access: integer('access').notNull().default(0),
-    orientation: integer('orientation').notNull().default(0)
+    createdAt: isoCreatedAt()
   },
   (t) => [
     uniqueIndex('hr_employees_application_uidx').on(t.workspaceId, t.applicationId),
     uniqueIndex('hr_employees_candidate_uidx').on(t.workspaceId, t.candidateId),
     index('hr_employees_start_idx').on(t.workspaceId, t.startDate, t.id)
+  ]
+)
+
+/** What a new employee needs, each with an owner and a due day. */
+export const hrOnboardingTasks = sqliteTable(
+  'hr_onboarding_tasks',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => hrEmployees.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    ownerMemberId: text('owner_member_id').references(() => workspaceMembers.id, {
+      onDelete: 'set null'
+    }),
+    dueOn: text('due_on').notNull(),
+    doneAt: text('done_at'),
+    doneByUserId: text('done_by_user_id'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: isoCreatedAt(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    index('hr_onboarding_tasks_employee_idx').on(
+      table.workspaceId,
+      table.employeeId,
+      table.dueOn
+    )
+  ]
+)
+
+export const recruitmentTalentPool = sqliteTable(
+  'recruitment_talent_pool',
+  {
+    workspaceId: workspaceRef(),
+    candidateId: text('candidate_id').notNull(),
+    addedByUserId: text('added_by_user_id').notNull(),
+    addedAt: text('added_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.candidateId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.candidateId],
+      foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/** An intention to invite; nothing is sent while no email provider is set. */
+export const recruitmentJobInvitations = sqliteTable(
+  'recruitment_job_invitations',
+  {
+    workspaceId: workspaceRef(),
+    jobId: text('job_id').notNull(),
+    candidateId: text('candidate_id').notNull(),
+    invitedByUserId: text('invited_by_user_id').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.jobId, table.candidateId] }),
+    index('recruitment_job_invitations_candidate_idx').on(
+      table.workspaceId,
+      table.candidateId
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.candidateId],
+      foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/**
+ * One email per person, job and template. The row is the schedule and the
+ * result; attempts and claims live in `email_deliveries` as `id:generation`.
+ */
+export const recruitmentMessages = sqliteTable(
+  'recruitment_messages',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceRef(),
+    candidateId: text('candidate_id').notNull(),
+    jobId: text('job_id').notNull(),
+    template: text('template', { enum: ['job_invitation'] }).notNull(),
+    locale: text('locale', { enum: ['ar', 'en'] }).notNull(),
+    status: text('status', {
+      enum: ['pending', 'sent', 'failed', 'cancelled', 'unconfirmed']
+    }).notNull(),
+    reason: text('reason'),
+    generation: integer('generation').notNull().default(1),
+    sendAt: text('send_at').notNull(),
+    sentAt: text('sent_at'),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    uniqueIndex('recruitment_messages_once_uidx').on(
+      table.workspaceId,
+      table.jobId,
+      table.candidateId,
+      table.template
+    ),
+    index('recruitment_messages_due_idx').on(table.status, table.sendAt),
+    index('recruitment_messages_candidate_idx').on(
+      table.workspaceId,
+      table.candidateId
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [recruitmentJobs.workspaceId, recruitmentJobs.id]
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.workspaceId, table.candidateId],
+      foreignColumns: [recruitmentCandidates.workspaceId, recruitmentCandidates.id]
+    }).onDelete('cascade')
+  ]
+)
+
+export const recruitmentSavedFilters = sqliteTable(
+  'recruitment_saved_filters',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceRef(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    list: text('list', { enum: ['applications', 'pool'] }).notNull(),
+    search: text('search').notNull().default(''),
+    stage: text('stage').notNull().default(''),
+    jobId: text('job_id').notNull().default(''),
+    createdAt: isoCreatedAt()
+  },
+  (table) => [
+    uniqueIndex('recruitment_saved_filters_owner_name_uidx').on(
+      table.workspaceId,
+      table.userId,
+      table.name
+    )
+  ]
+)
+
+/** Editable defaults for new records; stored records never read them again. */
+export const recruitmentMarketSettings = sqliteTable('recruitment_market_settings', {
+  workspaceId: workspaceRef().primaryKey(),
+  home: text('home', { enum: ['EG', 'SA'] }).notNull(),
+  markets: text('markets').notNull(),
+  revision: integer('revision').notNull().default(1),
+  updatedAt: text('updated_at').notNull()
+})
+
+/** Terms acceptance and retention periods; nothing expires while a period is null. */
+export const recruitmentPrivacySettings = sqliteTable(
+  'recruitment_privacy_settings',
+  {
+    workspaceId: workspaceRef().primaryKey(),
+    termsVersion: text('terms_version'),
+    termsAcceptedAt: text('terms_accepted_at'),
+    termsAcceptedByUserId: text('terms_accepted_by_user_id'),
+    unsuccessfulMonths: integer('unsuccessful_months'),
+    poolMonths: integer('pool_months'),
+    responseDays: integer('response_days'),
+    revision: integer('revision').notNull().default(1),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => [
+    check(
+      'recruitment_privacy_settings_unsuccessful_check',
+      sql`${table.unsuccessfulMonths} BETWEEN 1 AND 120`
+    ),
+    check(
+      'recruitment_privacy_settings_pool_check',
+      sql`${table.poolMonths} BETWEEN 1 AND 120`
+    ),
+    check(
+      'recruitment_privacy_settings_response_check',
+      sql`${table.responseDays} BETWEEN 1 AND 365`
+    )
+  ]
+)
+
+/** The notice version and company policy an applicant agreed to, and when. */
+export const recruitmentConsents = sqliteTable(
+  'recruitment_consents',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    applicationId: text('application_id').notNull(),
+    noticeVersion: text('notice_version').notNull(),
+    policyUrl: text('policy_url').notNull(),
+    consentedAt: text('consented_at').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.applicationId] }),
+    foreignKey({
+      columns: [table.workspaceId, table.applicationId],
+      foreignColumns: [recruitmentApplications.workspaceId, recruitmentApplications.id]
+    }).onDelete('cascade')
+  ]
+)
+
+/** A person's access or deletion request; holds no free text about them. */
+export const recruitmentDataRequests = sqliteTable(
+  'recruitment_data_requests',
+  {
+    id: id(),
+    workspaceId: workspaceRef(),
+    kind: text('kind', { enum: ['access', 'deletion'] }).notNull(),
+    candidateId: text('candidate_id').notNull(),
+    receivedOn: text('received_on').notNull(),
+    dueOn: text('due_on'),
+    status: text('status', { enum: ['open', 'completed', 'declined'] })
+      .notNull()
+      .default('open'),
+    declineReason: text('decline_reason', {
+      enum: ['unverified', 'withdrawn', 'hired', 'erased']
+    }),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: isoCreatedAt(),
+    closedByUserId: text('closed_by_user_id'),
+    closedAt: text('closed_at')
+  },
+  (table) => [
+    index('recruitment_data_requests_workspace_created_idx').on(
+      table.workspaceId,
+      table.createdAt
+    ),
+    uniqueIndex('recruitment_data_requests_open_uidx')
+      .on(table.workspaceId, table.candidateId, table.kind)
+      .where(sql`status = 'open'`)
   ]
 )

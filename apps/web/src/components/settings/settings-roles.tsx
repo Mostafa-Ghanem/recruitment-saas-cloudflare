@@ -14,6 +14,7 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -26,7 +27,7 @@ import {
 /**
  * The recruitment roles tab of the settings hub (Phase 2D.7). Owners and
  * admins give a workspace member one recruitment role: recruiter for every
- * job, or hiring manager / interviewer on one job. Each role states what it
+ * job, or hiring manager / interviewer on chosen jobs. Each role states what it
  * sees, so the choice is made knowingly. Revoking access asks for an in-app
  * confirmation; the assignment itself is the existing guarded server call.
  */
@@ -47,12 +48,12 @@ const copy = {
       },
       manager: {
         name: 'المدير المباشر',
-        sees: 'وظيفة واحدة مسندة إليه: كل مرشحيها ومراحلهم، ويكتب تقييمه.',
+        sees: 'الوظائف المسندة إليه: كل مرشحيها ومراحلهم، ويكتب تقييمه.',
         hidden: 'لا يرى الوظائف الأخرى، ولا ينشئ وظائف ولا عروضًا.'
       },
       interviewer: {
         name: 'المحاور',
-        sees: 'مرشحو وظيفته في مرحلة المقابلة فقط، ليقيّمهم.',
+        sees: 'مرشحو الوظائف المسندة إليه في مرحلة المقابلة فقط، ليقيّمهم.',
         hidden: 'لا بيانات تواصل ولا سيرة ولا عروض ولا ملاحظات الفريق.'
       },
       none: {
@@ -68,25 +69,27 @@ const copy = {
       'لا يوجد أعضاء بدور «عضو» بعد. ادعُ زملاءك من تبويب الفريق ثم عد لإسناد أدوارهم.',
     toTeam: 'الذهاب إلى الفريق',
     current: 'الدور الحالي',
-    onJob: 'على وظيفة',
+    onJobs: 'على',
     change: 'تغيير الدور',
     changeFor: (name: string) => `تغيير دور ${name}`,
     roleField: 'الدور',
-    jobField: 'الوظيفة',
-    chooseJob: 'اختر وظيفة',
+    jobField: 'الوظائف',
+    closed: 'مغلقة',
     noJobs: 'لا توجد وظيفة مسودة أو منشورة لإسنادها. أنشئ وظيفة أولًا.',
-    jobRequired: 'اختر الوظيفة التي سيعمل عليها.',
+    jobRequired: 'اختر وظيفة واحدة على الأقل.',
     draft: 'مسودة',
     save: 'حفظ الدور',
     revoke: 'سحب صلاحية التوظيف',
     cancel: 'إلغاء',
     saved: (name: string) => `حُفظ دور ${name}`,
     failed: 'تعذر حفظ الدور',
+    stale:
+      'غيّر مدير آخر هذا الدور قبلك ولم يُحفظ تغييرك. راجع الدور الحالي ثم أعد المحاولة.',
     confirmTitle: (name: string) => `سحب صلاحية التوظيف من ${name}؟`,
     confirmBody: (name: string) =>
       `سيفقد ${name} الوصول إلى التوظيف فورًا، ويبقى عضوًا في الشركة. يمكنك إسناد دور جديد لاحقًا.`,
     confirm: 'سحب الصلاحية',
-    replaceNote: 'الحفظ يستبدل الدور والوظيفة السابقين.'
+    replaceNote: 'إلغاء تحديد وظيفة يوقف وصوله إليها وحدها.'
   },
   en: {
     title: 'Recruitment roles',
@@ -101,12 +104,12 @@ const copy = {
       },
       manager: {
         name: 'Hiring manager',
-        sees: 'One assigned job: all of its candidates and their stages, and writes their review.',
+        sees: 'Their assigned jobs: all candidates and their stages, and writes their review.',
         hidden: 'No other jobs; cannot create jobs or offers.'
       },
       interviewer: {
         name: 'Interviewer',
-        sees: 'Only candidates of their job who are at the interview stage, to review them.',
+        sees: 'Only candidates of their assigned jobs who are at the interview stage, to review them.',
         hidden: 'No contact details, CVs, offers or team notes.'
       },
       none: {
@@ -122,25 +125,27 @@ const copy = {
       'No one has the member role yet. Invite colleagues from the Team tab, then come back to give them a role.',
     toTeam: 'Go to Team',
     current: 'Current role',
-    onJob: 'on',
+    onJobs: 'on',
     change: 'Change role',
     changeFor: (name: string) => `Change role for ${name}`,
     roleField: 'Role',
-    jobField: 'Job',
-    chooseJob: 'Choose a job',
+    jobField: 'Jobs',
+    closed: 'closed',
     noJobs: 'There is no draft or published job to assign. Create a job first.',
-    jobRequired: 'Choose the job they will work on.',
+    jobRequired: 'Choose at least one job.',
     draft: 'draft',
     save: 'Save role',
     revoke: 'Revoke recruitment access',
     cancel: 'Cancel',
     saved: (name: string) => `Role saved for ${name}`,
     failed: 'Could not save the role',
+    stale:
+      'Another administrator changed this role first, so your change was not saved. Check the current role and try again.',
     confirmTitle: (name: string) => `Revoke recruitment access for ${name}?`,
     confirmBody: (name: string) =>
       `${name} loses access to recruitment immediately and stays a member of the company. You can give them a role again later.`,
     confirm: 'Revoke access',
-    replaceNote: 'Saving replaces the previous role and job.'
+    replaceNote: 'Clearing a job stops access to that job only.'
   }
 }
 
@@ -150,22 +155,43 @@ function needsJob(role: Role) {
   return role === 'manager' || role === 'interviewer'
 }
 
+type JobOption = { readonly id: string; readonly title: string; readonly note: string }
+
+/** Open jobs, plus the member's closed ones so that saving does not drop them. */
+function jobOptions(
+  jobs: RecruitmentSettingsSegment['jobs'],
+  member: RecruitmentRoleRow,
+  t: Copy
+): ReadonlyArray<JobOption> {
+  const open = new Set(jobs.map((job) => job.id))
+  return [
+    ...jobs.map((job) => ({
+      id: job.id,
+      title: job.title,
+      note: job.status === 'draft' ? ` (${t.draft})` : ''
+    })),
+    ...member.jobs.flatMap((job) =>
+      open.has(job.id) ? [] : [{ id: job.id, title: job.title, note: ` (${t.closed})` }]
+    )
+  ]
+}
+
 function JobField({
   id,
-  jobs,
+  options,
   value,
   invalid,
   t,
   onChange
 }: {
   readonly id: string
-  readonly jobs: RecruitmentSettingsSegment['jobs']
-  readonly value: string
+  readonly options: ReadonlyArray<JobOption>
+  readonly value: ReadonlySet<string>
   readonly invalid: boolean
   readonly t: Copy
-  readonly onChange: (value: string) => void
+  readonly onChange: (jobId: string, checked: boolean) => void
 }) {
-  if (jobs.length === 0) {
+  if (options.length === 0) {
     return (
       <p role="alert" className="text-sm text-status-warn">
         {t.noJobs}
@@ -173,30 +199,36 @@ function JobField({
     )
   }
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{t.jobField}</Label>
-      <select
-        id={id}
-        name="job"
-        className="min-h-11 w-full max-w-full min-w-0 rounded-md border border-input bg-field px-3 text-base sm:max-w-md sm:text-sm"
-        value={value}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? `${id}-error` : undefined}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{t.chooseJob}</option>
-        {jobs.map((job) => (
-          <option key={job.id} value={job.id}>
-            {job.status === 'draft' ? `${job.title} (${t.draft})` : job.title}
-          </option>
+    <fieldset
+      id={id}
+      tabIndex={-1}
+      className="grid min-w-0 gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-describedby={invalid ? `${id}-error` : undefined}
+    >
+      <legend className="mb-1.5 text-sm font-medium">{t.jobField}</legend>
+      <div className="grid max-h-64 min-w-0 gap-1 overflow-y-auto rounded-md border border-input bg-field p-1.5">
+        {options.map((job) => (
+          <Label
+            key={job.id}
+            className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-2 font-normal"
+          >
+            <Checkbox
+              checked={value.has(job.id)}
+              onCheckedChange={(checked) => onChange(job.id, checked)}
+            />
+            <span className="min-w-0 wrap-anywhere">
+              <bdi>{job.title}</bdi>
+              {job.note}
+            </span>
+          </Label>
         ))}
-      </select>
+      </div>
       {invalid ? (
         <p id={`${id}-error`} className="text-xs text-destructive">
           {t.jobRequired}
         </p>
       ) : null}
-    </div>
+    </fieldset>
   )
 }
 
@@ -218,29 +250,45 @@ function RoleEditor({
   // never outlives the row it was seeded from.
   // oxlint-disable-next-line react-doctor/no-derived-useState -- an editable draft seeded once from the saved role
   const [role, setRole] = useState<Role>(member.permission)
-  const [jobId, setJobId] = useState('')
+  const saved = member.jobs.map((job) => job.id)
+  const [jobIds, setJobIds] = useState<ReadonlySet<string>>(() => new Set(saved))
+  const options = jobOptions(jobs, member, t)
   const [jobTouched, setJobTouched] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const router = useRouter()
   const save = useServerAction(
-    (input: { readonly permission: Role; readonly jobId: string }) =>
-      assign({ data: { workspaceSlug, memberId: member.id, ...input } }),
+    (input: { readonly permission: Role; readonly jobIds: ReadonlyArray<string> }) =>
+      assign({
+        data: {
+          workspaceSlug,
+          memberId: member.id,
+          ...input,
+          expected: { permission: member.permission, jobIds: saved }
+        }
+      }),
     {
       failureMessage: t.failed,
       identityKey: `${workspaceSlug}:${member.id}`,
       // The editor closes on success, so the refresh runs here, before it
       // unmounts, rather than after the callback.
       invalidate: false,
-      onSuccess: async () => {
+      onSuccess: async (result) => {
         await router.invalidate()
-        toast.success(t.saved(member.name))
+        if (result.ok) {
+          toast.success(t.saved(member.name))
+        } else {
+          toast.error(t.stale)
+        }
         onDone()
       }
     }
   )
-  const jobMissing = needsJob(role) && jobId === ''
+  const jobMissing = needsJob(role) && jobIds.size === 0
   const revoking = role === 'none' && member.permission !== 'none'
-  const unchanged = role === member.permission && !needsJob(role)
+  const unchanged =
+    role === member.permission &&
+    (!needsJob(role) ||
+      (jobIds.size === saved.length && saved.every((id) => jobIds.has(id))))
   return (
     <form
       className="grid gap-4 rounded-md border border-border bg-surface-2 p-3 sm:p-4"
@@ -256,7 +304,7 @@ function RoleEditor({
           setConfirming(true)
           return
         }
-        save.run({ permission: role, jobId: needsJob(role) ? jobId : '' })
+        save.run({ permission: role, jobIds: needsJob(role) ? [...jobIds] : [] })
       }}
     >
       <div className="grid min-w-0 gap-2">
@@ -288,11 +336,19 @@ function RoleEditor({
       {needsJob(role) ? (
         <JobField
           id={`${baseId}-job`}
-          jobs={jobs}
-          value={jobId}
+          options={options}
+          value={jobIds}
           invalid={jobTouched && jobMissing}
           t={t}
-          onChange={setJobId}
+          onChange={(id, checked) => {
+            const next = new Set(jobIds)
+            if (checked) {
+              next.add(id)
+            } else {
+              next.delete(id)
+            }
+            setJobIds(next)
+          }}
         />
       ) : null}
       <p className="text-xs text-muted-foreground">{t.replaceNote}</p>
@@ -305,7 +361,9 @@ function RoleEditor({
         <Button
           type="submit"
           variant={revoking ? 'destructive' : 'default'}
-          disabled={save.pending || unchanged || (needsJob(role) && jobs.length === 0)}
+          disabled={
+            save.pending || unchanged || (needsJob(role) && options.length === 0)
+          }
         >
           {revoking ? t.revoke : t.save}
         </Button>
@@ -324,7 +382,7 @@ function RoleEditor({
               disabled={save.pending}
               onClick={() => {
                 setConfirming(false)
-                save.run({ permission: 'none', jobId: '' })
+                save.run({ permission: 'none', jobIds: [] })
               }}
             >
               {t.confirm}
@@ -404,12 +462,13 @@ export function SettingsRoles({
                       <span className="inline-flex rounded-sm bg-primary-soft px-1.5 py-0.5 font-medium text-primary-ink">
                         {t.roles[member.permission].name}
                       </span>
-                      {member.title === null ? null : (
-                        <>
-                          {' '}
-                          {t.onJob} <bdi className="bidi-plaintext">{member.title}</bdi>
-                        </>
-                      )}
+                      {member.jobs.length === 0 ? null : <> {t.onJobs} </>}
+                      {member.jobs.map((job, index) => (
+                        <span key={job.id}>
+                          {index > 0 ? ' · ' : null}
+                          <bdi className="bidi-plaintext">{job.title}</bdi>
+                        </span>
+                      ))}
                     </p>
                   </div>
                   {editing === member.id ? null : (

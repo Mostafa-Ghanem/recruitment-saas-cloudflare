@@ -1,14 +1,11 @@
-import { Checkbox } from '@/components/ui/checkbox'
 import { useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  approveHire,
-  fetchHireQueue,
-  updateOnboarding
-} from '@/lib/server/pending-hires'
+import { approveHire, fetchHireQueue } from '@/lib/server/pending-hires'
+import { OfferApprovals } from './offer-approvals'
+import { OnboardingTasks } from './onboarding-tasks'
 
 type Props = {
   workspaceSlug: string
@@ -65,13 +62,9 @@ export function PendingHires({
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: key })
       await client.invalidateQueries({ queryKey: ['recruitment-today'] })
+      await client.invalidateQueries({ queryKey: ['candidate-profile'] })
     }
   })
-  const tasks = {
-    documents: ar ? 'مراجعة المستندات' : 'Check documents',
-    access: ar ? 'تجهيز الحسابات' : 'Set up accounts',
-    orientation: ar ? 'جلسة التعريف' : 'Orientation'
-  }
   const labels = ar
     ? ['بانتظار الاعتماد', 'الموظفون الجدد']
     : ['Pending approval', 'New employees']
@@ -122,6 +115,9 @@ export function PendingHires({
             {ar ? 'تحديث' : 'Refresh'}
           </Button>
         </div>
+        {open && !employees && page === 0 && (
+          <OfferApprovals workspaceSlug={workspaceSlug} ar={ar} />
+        )}
         {!employees && (
           <p className="text-sm text-muted-foreground">
             {ar
@@ -138,7 +134,6 @@ export function PendingHires({
         )}
         {save.isSuccess && (
           <output>
-            {employees && (ar ? 'تم حفظ المهام.' : 'Checklist saved.')}
             {!employees &&
               (ar
                 ? 'تم إنشاء الملف في الموظفين الجدد.'
@@ -169,27 +164,19 @@ export function PendingHires({
                 </p>
               </div>
               {employees ? (
-                <fieldset className="flex flex-wrap gap-4" disabled={save.isPending}>
-                  <legend className="mb-2 text-sm">
-                    {ar ? 'تاريخ المباشرة' : 'Start date'} <bdi>{row.startDate}</bdi> ·{' '}
-                    {row.documents + row.access + row.orientation}/3
-                  </legend>
-                  {(['documents', 'access', 'orientation'] as const).map((task) => (
-                    <Label key={task} className="flex items-center gap-2">
-                      <Checkbox
-                        checked={Boolean(row[task])}
-                        onCheckedChange={(done) => {
-                          save.mutate(() =>
-                            updateOnboarding({
-                              data: { workspaceSlug, employeeId: row.id, task, done }
-                            })
-                          )
-                        }}
-                      />
-                      {tasks[task]}
-                    </Label>
-                  ))}
-                </fieldset>
+                <div className="space-y-3">
+                  <p className="text-sm">
+                    {ar ? 'تاريخ المباشرة' : 'Start date'} <bdi>{row.startDate}</bdi>
+                  </p>
+                  <OnboardingTasks
+                    workspaceSlug={workspaceSlug}
+                    employeeId={row.id}
+                    startDate={row.startDate}
+                    tasks={row.tasks}
+                    owners={queue.data.owners}
+                    ar={ar}
+                  />
+                </div>
               ) : (
                 <form
                   className="flex flex-wrap items-end gap-3"
@@ -203,7 +190,12 @@ export function PendingHires({
                     save.mutate(
                       () =>
                         approveHire({
-                          data: { workspaceSlug, applicationId: row.id, startDate }
+                          data: {
+                            workspaceSlug,
+                            applicationId: row.id,
+                            startDate,
+                            lang: ar ? 'ar' : 'en'
+                          }
                         }),
                       {
                         onSettled: () => {
@@ -215,9 +207,24 @@ export function PendingHires({
                 >
                   <Label className="grid gap-2">
                     {ar ? 'تاريخ المباشرة' : 'Start date'}
-                    <Input type="date" name="startDate" required />
+                    <Input
+                      type="date"
+                      name="startDate"
+                      required
+                      defaultValue={row.startDate}
+                    />
                   </Label>
-                  <Button type="submit" disabled={save.isPending}>
+                  {row.openConditions > 0 && (
+                    <p className="basis-full text-sm">
+                      {ar
+                        ? `شروط قبل المباشرة لم تكتمل: ${row.openConditions.toLocaleString('ar-EG')}. أكملها أو أعفِ منها من ملف المرشح قبل الاعتماد.`
+                        : `Conditions before joining still open: ${row.openConditions}. Meet or waive them in the candidate's profile before approving.`}
+                    </p>
+                  )}
+                  <Button
+                    type="submit"
+                    disabled={save.isPending || row.openConditions > 0}
+                  >
                     {ar ? 'اعتماد وإنشاء ملف الموظف' : 'Approve and create employee'}
                   </Button>
                 </form>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import {
+  bookSeededInterviews,
   openLocalD1,
   recruitmentRoute,
   registerOwner,
@@ -99,6 +100,7 @@ test('today metrics follow role, time zone and open matching lists across pages'
         activity(tx, application(tx, 'interview'), 'interview', iso(-30 * 3_600_000))
       }
       activity(tx, application(tx, 'hired'), 'handoff', '')
+      bookSeededInterviews(tx)
     })
 
     // Loading then a failed request: an alert with Retry, no stale numbers.

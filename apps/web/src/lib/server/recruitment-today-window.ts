@@ -3,30 +3,76 @@ import { Effect } from 'effect'
 import { zonedDayBoundary } from './zoned-day-boundary'
 
 /**
+ * Interviews an assignee attends: the ones that name them, and the ones that
+ * name nobody yet. Expects `t` to be a recruitment_interviews row; bind the
+ * assignee's user id twice, or null twice for a recruiter, who sees every one.
+ */
+export const ownInterviewSql = `(? IS NULL
+  OR NOT EXISTS (SELECT 1 FROM recruitment_interview_interviewers v WHERE v.interview_id=t.id)
+  OR EXISTS (SELECT 1 FROM recruitment_interview_interviewers v
+    JOIN workspace_members w ON w.id=v.member_id
+    WHERE v.interview_id=t.id AND w.workspaceId=t.workspace_id AND w.userId=?))`
+
+/** The application's interviews that are still on. */
+export const candidateInterviewSql = `SELECT 1 FROM recruitment_interview_participants q
+  JOIN recruitment_interviews t ON t.id=q.interview_id
+  WHERE q.workspace_id=a.workspace_id AND q.application_id=a.id AND t.state='scheduled'`
+
+/**
+ * Who may own a task or conduct an interview on a job: whoever administers
+ * recruitment, a recruiter, or someone assigned to that job, since nobody else
+ * can open the application. Expects `m` to be a workspace_members row of the
+ * authorized workspace, and the placeholder that binds the job id.
+ */
+export function eligibleMemberSql(jobId: string) {
+  return `(m.role IN ('owner','admin') OR EXISTS (
+  SELECT 1 FROM recruitment_access r
+  WHERE r.member_id=m.id AND r.workspace_id=m.workspaceId
+  AND (r.permission='recruiter' OR r.job_id=${jobId})))`
+}
+
+/**
  * One definition per Today metric. Counts and the filtered lists they open
  * share these predicates, so a number always equals the rows across pages.
  * Every fragment expects `a` to be a recruitment_applications row that is
  * already scoped to the authorized workspace.
  */
 export const interviewTodaySql = `a.stage NOT IN ('rejected','withdrawn') AND EXISTS (
-  SELECT 1 FROM recruitment_hiring_activities t
-  WHERE t.workspace_id=a.workspace_id AND t.application_id=a.id AND t.kind='interview'
-  AND t.scheduled_at>=? AND t.scheduled_at<=?)`
+  ${candidateInterviewSql} AND t.starts_at>=? AND t.starts_at<=? AND ${ownInterviewSql})`
 
 /** An interview that already started and has no evaluation after it. */
 export const pendingEvaluationSql = `a.stage='interview' AND EXISTS (
-  SELECT 1 FROM recruitment_hiring_activities t
-  WHERE t.workspace_id=a.workspace_id AND t.application_id=a.id AND t.kind='interview'
-  AND t.scheduled_at<=? AND NOT EXISTS (
+  ${candidateInterviewSql} AND t.starts_at<=? AND ${ownInterviewSql} AND NOT EXISTS (
     SELECT 1 FROM recruitment_hiring_activities f
     WHERE f.workspace_id=a.workspace_id AND f.application_id=a.id AND f.kind='feedback'
-    AND f.created_at>=t.scheduled_at AND (? IS NULL OR f.actor_user_id=?)))`
+    AND f.created_at>=t.starts_at AND (? IS NULL OR f.actor_user_id=?)))`
 
 export const pendingApprovalSql = `a.stage='hired' AND EXISTS (
   SELECT 1 FROM recruitment_hiring_activities h
   WHERE h.workspace_id=a.workspace_id AND h.application_id=a.id AND h.kind='handoff')
   AND NOT EXISTS (SELECT 1 FROM hr_employees e
     WHERE e.workspace_id=a.workspace_id AND e.candidate_id=a.candidate_id)`
+
+/** The application's newest offer version waits for an administrator. */
+export const pendingOfferSql = `a.stage='offer' AND 'pending'=(
+  SELECT p.state FROM recruitment_offers p
+  WHERE p.workspace_id=a.workspace_id AND p.application_id=a.id
+  ORDER BY p.version DESC LIMIT 1)`
+
+/**
+ * An open follow-up due on a calendar day compared with the viewer's own. It is
+ * derived from the task, so completing or postponing it clears the alert. An
+ * assignee passes their user id and sees only the tasks they own.
+ */
+function followUpSql(comparison: '<' | '=') {
+  return `a.stage NOT IN ('rejected','withdrawn') AND EXISTS (
+  SELECT 1 FROM recruitment_follow_ups p
+  LEFT JOIN workspace_members o ON o.id=p.owner_member_id AND o.workspaceId=p.workspace_id
+  WHERE p.workspace_id=a.workspace_id AND p.application_id=a.id
+  AND p.completed_at IS NULL AND p.due_on${comparison}? AND (? IS NULL OR o.userId=?))`
+}
+export const overdueFollowUpSql = followUpSql('<')
+export const dueFollowUpSql = followUpSql('=')
 
 /** Interviewers and managers only see their job; interviewers only at interview. */
 export const assignedSql = `EXISTS (
@@ -35,6 +81,20 @@ export const assignedSql = `EXISTS (
   WHERE r.workspace_id=a.workspace_id AND r.job_id=a.job_id AND m.userId=?
   AND m.role='member'
   AND (r.permission='manager' OR (r.permission='interviewer' AND a.stage='interview')))`
+
+/**
+ * Interview queries compare instants as text, so only a normalised
+ * four-digit-year ISO instant in a plausible range is stored.
+ */
+export function isStoredInstant(value: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}T/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value &&
+    Number(value.slice(0, 4)) >= 2000 &&
+    Number(value.slice(0, 4)) <= 2100
+  )
+}
 
 export type TodayWindow = { day: string; start: string; end: string }
 

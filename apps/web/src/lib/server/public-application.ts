@@ -13,6 +13,8 @@ const SubmitApplicationInput = Schema.Struct({
   email: Schema.String,
   turnstileToken: Schema.String,
   submissionKey: Schema.String,
+  /** The notice version the applicant ticked; empty when they did not. */
+  consentVersion: Schema.String,
   utmSource: Schema.String,
   utmMedium: Schema.String,
   utmCampaign: Schema.String,
@@ -23,7 +25,7 @@ const SubmitApplicationInput = Schema.Struct({
 export type PublicApplyInput = typeof SubmitApplicationInput.Type
 
 export type PublicApplyResult = {
-  outcome: 'submitted' | 'already_submitted'
+  outcome: 'submitted' | 'submitted_without_cv' | 'already_submitted'
   reference: string
 }
 

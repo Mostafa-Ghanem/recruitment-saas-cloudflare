@@ -9,6 +9,7 @@ import {
   type TestInfo
 } from '@playwright/test'
 import {
+  bookSeededInterviews,
   openLocalD1,
   recruitmentRoute,
   registerOwner,
@@ -164,7 +165,7 @@ async function withFile(
           'INSERT INTO recruitment_applications(id,workspace_id,job_id,candidate_id,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?)'
         ).run(app(id), a, app(job), app(person), stage, at(minute), at(minute))
         tx.prepare(
-          'INSERT INTO recruitment_stage_history VALUES(?,?,?,NULL,?,NULL,?)'
+          'INSERT INTO recruitment_stage_history(id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at) VALUES(?,?,?,NULL,?,NULL,?)'
         ).run(`${app(id)}-h`, a, app(id), stage, at(minute))
       }
       const activity = tx.prepare(`INSERT INTO recruitment_hiring_activities
@@ -203,6 +204,7 @@ async function withFile(
         null,
         at(22)
       )
+      bookSeededInterviews(tx)
     })
     await run({ a, app, baseURL, db, mobile, ownerContext, page, stageOf })
   } finally {
@@ -227,8 +229,11 @@ test('candidate file: one contact block, next step first, previous and next in t
     // Owner, English, 1440: filter the list to New, open the first row.
     await page.goto(`${recruitmentRoute(a)}?tab=candidates`)
     const newFilter = page.getByRole('button', { name: 'New', exact: true })
-    await newFilter.click()
-    await expect(newFilter).toHaveAttribute('aria-pressed', 'true')
+    // The button is in the server-rendered page before it listens for clicks.
+    await expect(async () => {
+      await newFilter.click()
+      await expect(newFilter).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 })
+    }).toPass()
     const rows = page.locator('#ats-list article')
     await expect(rows).toHaveCount(3)
     await openProfile(
@@ -319,6 +324,7 @@ test('candidate file: one contact block, next step first, previous and next in t
     await expect(heading('سارة يوسف')).toBeVisible()
     expect(await stageOf('sara-support')).toBe('new')
     await next.getByRole('button', { name: 'Reject' }).click()
+    await confirm.getByLabel('Rejection reason').selectOption('skills')
     await confirm.getByRole('button', { name: 'Reject سارة يوسف' }).click()
     await expect(next.getByRole('status')).toHaveText('Application rejected.')
     expect(await stageOf('sara-support')).toBe('rejected')

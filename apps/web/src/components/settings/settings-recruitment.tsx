@@ -20,10 +20,11 @@ import { type RecruitmentSettingsSegment } from '@/lib/server/settings-hub'
 
 /**
  * The public intake tab of the settings hub (Phase 2D.7). The application form
- * opens only when four conditions hold, and the server checks every one of
+ * opens only when five conditions hold, and the server checks every one of
  * them on each anonymous read: the platform switch, the Turnstile keys, a
- * public HTTPS privacy policy and the company's own opt-in. The tab lists the
- * four with their state and who can change each, so a closed form never looks
+ * public HTTPS privacy policy, the company's own opt-in and its acceptance of
+ * the processing terms. The tab lists the
+ * five with their state and who can change each, so a closed form never looks
  * like a bug.
  */
 
@@ -48,7 +49,7 @@ const copy = {
   ar: {
     title: 'استقبال الطلبات العام',
     description:
-      'نموذج التقديم في صفحة الوظائف العامة يُفتح فقط عند تحقق الشروط الأربعة. الخادم يتحقق منها في كل زيارة.',
+      'نموذج التقديم في صفحة الوظائف العامة يُفتح فقط عند تحقق الشروط الخمسة. الخادم يتحقق منها في كل زيارة.',
     open: 'الاستقبال مفتوح: صفحة الوظائف تقبل الطلبات الآن.',
     closed: 'الاستقبال مغلق: صفحة الوظائف تعرض الوظائف المنشورة دون نموذج تقديم.',
     conditions: 'شروط فتح النموذج',
@@ -66,6 +67,9 @@ const copy = {
     consentTitle: 'موافقة الشركة',
     consentMet: 'وافقت الشركة على استقبال الطلبات.',
     consentMissing: 'لم تفعّل الشركة استقبال الطلبات. فعّله أدناه بعد إضافة الرابط.',
+    termsTitle: 'شروط معالجة البيانات',
+    termsMet: 'وافقت الشركة على المسودة الحالية.',
+    termsMissing: 'لم يوافق مسؤول على شروط المعالجة بعد. راجعها أسفل هذه الصفحة.',
     cvTitle: 'رفع السيرة الذاتية',
     cvMet: 'متاح: تُفحص الملفات قبل حفظها.',
     cvMissing: 'غير متاح على هذا الخادم. النموذج يعمل بدونه.',
@@ -88,7 +92,7 @@ const copy = {
   en: {
     title: 'Public applications',
     description:
-      'The application form on the public careers page opens only when all four conditions hold. The server checks them on every visit.',
+      'The application form on the public careers page opens only when all five conditions hold. The server checks them on every visit.',
     open: 'Applications are open: the careers page accepts applications now.',
     closed:
       'Applications are closed: the careers page lists published jobs without an application form.',
@@ -108,6 +112,10 @@ const copy = {
     consentMet: 'The company has opted in to receiving applications.',
     consentMissing:
       'The company has not opted in. Turn on applications below once the link is saved.',
+    termsTitle: 'Data processing terms',
+    termsMet: 'The company accepted the current draft.',
+    termsMissing:
+      'No administrator has accepted the processing terms yet. Review them further down.',
     cvTitle: 'CV uploads',
     cvMet: 'Available: files are scanned before they are stored.',
     cvMissing: 'Not available on this server. The form works without it.',
@@ -200,6 +208,7 @@ export function SettingsRecruitment({
     conditions.serverEnabled &&
     conditions.turnstileConfigured &&
     savedPrivacy &&
+    conditions.termsAccepted &&
     segment.acceptApplications
   const trimmed = url.trim()
   // An empty link is valid only while applications stay off; the server
@@ -250,6 +259,12 @@ export function SettingsRecruitment({
               title={t.consentTitle}
               detail={segment.acceptApplications ? t.consentMet : t.consentMissing}
               label={segment.acceptApplications ? t.met : t.missing}
+            />
+            <ConditionRow
+              state={conditionState(conditions.termsAccepted)}
+              title={t.termsTitle}
+              detail={conditions.termsAccepted ? t.termsMet : t.termsMissing}
+              label={conditions.termsAccepted ? t.met : t.missing}
             />
             <ConditionRow
               state={conditions.cvUploadsConfigured ? 'met' : 'info'}

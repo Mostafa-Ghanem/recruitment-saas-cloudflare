@@ -10,16 +10,20 @@
 // 6. Recruiters see HR approvals; interviewers see jobs or stages outside
 //    their assignment; members without access see any number.
 // 7. Pending approvals differ from the HR approval queue.
+// 8. An overdue follow-up is counted in the wrong time zone, twice, after it is
+//    completed, on a closed application, or to an assignee who does not own it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
+import { bookSeededInterviewsSql } from './recruitment-interview-seed.mjs'
 
 const db = new DatabaseSync(':memory:')
 db.exec(`
   PRAGMA foreign_keys = ON;
   CREATE TABLE workspaces(id TEXT PRIMARY KEY, name TEXT DEFAULT 'Demo', slug TEXT, suspensionStatus TEXT DEFAULT 'active');
   CREATE TABLE workspace_members(id TEXT PRIMARY KEY, workspaceId TEXT, userId TEXT, role TEXT);
+  CREATE TABLE user(id TEXT PRIMARY KEY, name TEXT);
   INSERT INTO workspaces(id,slug) VALUES ('a','a'), ('b','b');
 `)
 for (const folder of [
@@ -29,7 +33,10 @@ for (const folder of [
   '20261212180000_recruitment_hiring_activities',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
-  '20261212200000_recruitment_access'
+  '20261212200000_recruitment_access',
+  '20261222200000_recruitment_follow_ups',
+  '20261222500000_recruitment_interviews',
+  '20261222510000_recruitment_offers'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -57,6 +64,34 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '../capability-error') {
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export class PlanLimitError extends Error {}'
+      }
+    }
+    if (specifier === './recruitment-limits') {
+      return next(`${specifier}.ts`, context)
+    }
+    if (specifier === './recruitment-plan-limits') {
+      // Plan ceilings are covered by e2e/recruitment-plans.spec.ts.
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export const recruitmentLimits = async () => ({ openJobs: null, candidates: null })'
+      }
+    }
+    if (
+      [
+        './interviews',
+        './interview-plan',
+        './evaluations',
+        './offers',
+        './offer-terms',
+        './onboarding'
+      ].includes(specifier)
+    ) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './public-careers-cache') {
       // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
       return {
@@ -72,7 +107,11 @@ const hooks = registerHooks({
         './recruitment.effects',
         './recruitment-today.effects',
         './recruitment-today-window',
-        './zoned-day-boundary'
+        './interview-booking',
+        './offer-record',
+        './evaluation-record',
+        './zoned-day-boundary',
+        '../recruitment-phone'
       ].includes(specifier)
     ) {
       return next(`${specifier}.ts`, context)
@@ -183,6 +222,7 @@ function activity(workspace, id, kind, at, actor = 'owner') {
     kind === 'feedback' ? 4 : null,
     kind === 'feedback' ? at : '2026-01-01T00:00:00.000Z'
   )
+  db.exec(bookSeededInterviewsSql)
 }
 // 41 interviews today, each already evaluated by the owner.
 const scheduledToday = []
@@ -225,6 +265,38 @@ db.prepare(
   VALUES('e1','a',?,?,'Person','p@example.invalid','','Job two','', '2027-01-03','owner','2026-01-01')`
 ).run(hired[0], hired[0])
 
+// 42 overdue follow-ups at j1, two of them the interviewer's; one due today and
+// one tomorrow. Completed, closed and other-company tasks raise nothing.
+function followUp(workspace, id, dueOn, owner, completed = false) {
+  db.prepare(
+    `INSERT INTO recruitment_follow_ups
+    (id,workspace_id,application_id,owner_member_id,next_action,due_on,outcome,completed_at,created_at,updated_at)
+    VALUES(?,?,?,?,'Call',?,?,?,'2026-01-01','2026-01-01')`
+  ).run(
+    crypto.randomUUID(),
+    workspace,
+    id,
+    owner,
+    dueOn,
+    completed ? 'reached' : null,
+    completed ? '2026-01-02' : null
+  )
+}
+function dayFrom(days) {
+  return ms(`${window.day}T00:00:00.000Z`, days * 86_400_000).slice(0, 10)
+}
+for (let i = 0; i < 42; i += 1) {
+  followUp('a', pending[i], dayFrom(-1), i < 2 ? 'm-int' : 'm-rec')
+  followUp('a', pending[i], dayFrom(-2), 'm-rec', true)
+}
+followUp('a', pending[42], window.day, 'm-int')
+followUp('a', pending[43], dayFrom(1), 'm-rec')
+followUp('a', pending[44], dayFrom(-9), 'm-rec', true)
+followUp('a', application('a', 'j1', 'rejected'), dayFrom(-1), 'm-rec')
+followUp('b', application('b', 'jb', 'screening'), dayFrom(-1), 'm-b')
+assert.throws(() => followUp('a', pending[0], window.day, null), /UNIQUE/)
+assert.throws(() => followUp('b', pending[43], window.day, null), /FOREIGN KEY/)
+
 function as(user, role, workspace = 'a') {
   globalThis.actor = { user, role, workspace }
 }
@@ -255,7 +327,9 @@ assert.equal(owner.day, window.day)
 assert.deepEqual(owner.metrics, {
   interviewsToday: 41,
   pendingEvaluations: 43,
-  pendingApprovals: 2
+  pendingApprovals: 2,
+  overdueFollowUps: 42,
+  dueFollowUps: 1
 })
 const todayRows = await allPages('today')
 assert.equal(todayRows.length, owner.metrics.interviewsToday)
@@ -264,6 +338,14 @@ const evaluationRows = await allPages('evaluation')
 assert.equal(evaluationRows.length, owner.metrics.pendingEvaluations)
 assert.ok(!evaluationRows.some((row) => [pending[0], pending[1]].includes(row.id)))
 assert.ok(evaluationRows.some((row) => row.id === pending[2]))
+const overdueRows = await allPages('overdue')
+assert.equal(new Set(overdueRows.map((row) => row.id)).size, 42)
+assert.equal(overdueRows.length, owner.metrics.overdueFollowUps)
+const dueRows = await listed('due')
+assert.deepEqual(
+  dueRows.applications.map((row) => row.id),
+  [pending[42]]
+)
 const queue = await loadHires({ workspaceSlug: 'a', employees: false, page: 0 })
 assert.equal(queue.rows.length, owner.metrics.pendingApprovals)
 
@@ -277,9 +359,10 @@ const riyadhDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).
 )
 const interviews = db
   .prepare(
-    `SELECT DISTINCT a.id, h.scheduled_at AS at FROM recruitment_hiring_activities h
-    JOIN recruitment_applications a ON a.id=h.application_id
-    WHERE h.workspace_id='a' AND h.kind='interview' AND a.stage NOT IN ('rejected','withdrawn')`
+    `SELECT DISTINCT a.id, i.starts_at AS at FROM recruitment_interviews i
+    JOIN recruitment_interview_participants p ON p.interview_id=i.id
+    JOIN recruitment_applications a ON a.id=p.application_id
+    WHERE i.workspace_id='a' AND a.stage NOT IN ('rejected','withdrawn')`
   )
   .all()
 const riyadhIds = new Set(
@@ -308,7 +391,9 @@ const recruiter = await today.loadRecruitmentTodayHandler({
 assert.deepEqual(recruiter.metrics, {
   interviewsToday: 41,
   pendingEvaluations: 43,
-  pendingApprovals: null
+  pendingApprovals: null,
+  overdueFollowUps: 42,
+  dueFollowUps: 1
 })
 
 // 5-6. Interviewer on j1: interview stage only, their own evaluations only.
@@ -322,7 +407,9 @@ const started = scheduledToday.filter((at) => at <= new Date().toISOString()).le
 assert.deepEqual(interviewer.metrics, {
   interviewsToday: 41,
   pendingEvaluations: 44 + started,
-  pendingApprovals: null
+  pendingApprovals: null,
+  overdueFollowUps: 2,
+  dueFollowUps: 1
 })
 const reviewPages = []
 for (let page = 0; page < 10; page += 1) {
@@ -335,6 +422,8 @@ for (let page = 0; page < 10; page += 1) {
 }
 assert.equal(reviewPages.length, interviewer.metrics.pendingEvaluations)
 assert.ok(reviewPages.every((row) => row.stage === 'interview'))
+const own = await team.list('a', 0, { filter: 'overdue', timeZone: zone })
+assert.deepEqual(own.map((row) => row.id).toSorted(), pending.slice(0, 2).toSorted())
 
 // 6. No assignment: no numbers at all. 4. Another company: refused.
 as('none', 'member')
@@ -346,7 +435,9 @@ assert.equal(none.nextInterview, null)
 assert.deepEqual(none.metrics, {
   interviewsToday: null,
   pendingEvaluations: null,
-  pendingApprovals: null
+  pendingApprovals: null,
+  overdueFollowUps: null,
+  dueFollowUps: null
 })
 // Unassigned jobs and another company must not leak calendar times.
 const soon = ms(new Date().toISOString(), 120_000)

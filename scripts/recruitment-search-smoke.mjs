@@ -6,13 +6,20 @@ import { DatabaseSync } from 'node:sqlite'
 const db = new DatabaseSync(':memory:')
 db.exec(`
   CREATE TABLE workspaces(id TEXT PRIMARY KEY);
+  CREATE TABLE workspace_members(id TEXT PRIMARY KEY, workspaceId TEXT, userId TEXT);
+  CREATE TABLE user(id TEXT PRIMARY KEY, name TEXT);
   INSERT INTO workspaces VALUES ('a'), ('b');
 `)
-const migration = new URL(
-  '../packages/db/migrations/20261102173000_recruitment_mvp/migration.sql',
-  import.meta.url
-)
-db.exec(readFileSync(migration, 'utf8'))
+for (const folder of [
+  '20261102173000_recruitment_mvp',
+  '20261222200000_recruitment_follow_ups'
+]) {
+  const migration = new URL(
+    `../packages/db/migrations/${folder}/migration.sql`,
+    import.meta.url
+  )
+  db.exec(readFileSync(migration, 'utf8'))
+}
 db.exec(`
   WITH RECURSIVE ids(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM ids WHERE i<301)
   INSERT INTO recruitment_jobs(id,workspace_id,title,status,created_at,updated_at)

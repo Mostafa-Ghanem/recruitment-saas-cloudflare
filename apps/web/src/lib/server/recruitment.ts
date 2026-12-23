@@ -1,5 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { InterviewPlan } from './interview-plan'
+import { OfferTerms } from './offer-terms'
 
 /**
  * Recruitment ATS first slice. Client-safe functions: business logic and
@@ -32,8 +34,24 @@ export type RecruitmentJobDetail = {
   moreApplications: boolean
 }
 
-/** A move names the stage the viewer saw; a newer change by someone else wins. */
-export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' }
+/** Why an application was rejected. Stored as the key, shown translated. */
+export const rejectReasons = [
+  'experience',
+  'skills',
+  'salary',
+  'location',
+  'unreachable',
+  'no_show',
+  'filled',
+  'other'
+] as const
+export type RejectReason = (typeof rejectReasons)[number]
+
+/**
+ * A move names the stage the viewer saw; a newer change by someone else wins.
+ * `busy`: the interview's time is taken, so neither it nor the move was saved.
+ */
+export type StageMoveResult = { ok: true } | { ok: false; reason: 'conflict' | 'busy' }
 
 export type RecruitmentApplication = {
   id: string
@@ -47,6 +65,10 @@ export type RecruitmentApplication = {
   job_title: string
   stage: string
   created_at: string
+  /** The open follow-up, in the list view. */
+  follow_up_action?: string | null
+  follow_up_due?: string | null
+  follow_up_owner?: string | null
 }
 
 export type RecruitmentOverview = {
@@ -113,12 +135,39 @@ const CreateCandidateInput = Schema.Struct({
   phone: Schema.String,
   email: Schema.String
 })
+/** What the target stage records with the move, in the same transaction. */
+const StageActionInput = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('reject'),
+    reason: Schema.Literals(rejectReasons),
+    note: Schema.String
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('interview'),
+    plan: InterviewPlan
+  }),
+  /** Writes the next offer version; it still needs an administrator's approval. */
+  Schema.Struct({ kind: Schema.Literal('offer'), offer: OfferTerms }),
+  /** Interview or offer details come later, by this calendar day. */
+  Schema.Struct({
+    kind: Schema.Literal('postpone'),
+    dueOn: Schema.String,
+    /** The mover's screen language, for the follow-up the postponement opens. */
+    lang: Schema.Literals(['ar', 'en'])
+  }),
+  /** Asks HR for approval; it never creates the employee. */
+  Schema.Struct({ kind: Schema.Literal('handoff'), details: Schema.String })
+])
 const MoveApplicationInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   applicationId: Schema.NonEmptyString,
   stage: Schema.String,
-  expectedStage: Schema.optional(Schema.String)
+  /** The stage the viewer saw. A newer change by someone else wins. */
+  expectedStage: Schema.String,
+  action: Schema.optional(StageActionInput)
 })
+export type StageAction = typeof StageActionInput.Type
+export type MoveApplicationInput = typeof MoveApplicationInput.Type
 
 export const loadRecruitmentServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(WorkspaceInput))
@@ -191,6 +240,9 @@ export type RecruitmentStageEvent = {
   to_stage: string
   changed_by_team: number
   created_at: string
+  reason: string | null
+  note: string
+  due_on: string | null
 }
 
 const ApplicationHistoryInput = Schema.Struct({

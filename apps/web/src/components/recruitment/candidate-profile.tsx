@@ -28,7 +28,10 @@ import {
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { moveRecruitmentApplicationServerFn } from '@/lib/server/recruitment'
+import {
+  moveRecruitmentApplicationServerFn,
+  type StageAction
+} from '@/lib/server/recruitment'
 import {
   loadCandidateProfileServerFn,
   type CandidateProfile as Profile,
@@ -36,8 +39,17 @@ import {
   type CandidateProfileApplication,
   type CandidateProfileEmployee
 } from '@/lib/server/recruitment-profile'
+import { ContactPanel } from './contact-panel'
+import { criteriaLine } from './evaluation-form'
+import { FollowUpPanel } from './follow-up-panel'
+import { ApplicationSteps } from './application-steps'
+import { InterviewSection } from './interview-section'
+import { OfferSection } from './offer-section'
+import { interviewWords } from './interview-words'
 import { RecruitmentCv } from './recruitment-cv'
-import { useRejectConfirm } from './use-reject-confirm'
+import { StageEventNote } from './stage-event-note'
+import { TestResults } from './test-results'
+import { useStageMove, type MoveOutcome } from './use-stage-move'
 
 /** One row of the list the profile was opened from, in its on-screen order. */
 export type ProfileSibling = { id: string; name: string }
@@ -88,11 +100,11 @@ const copy = {
     applied: 'تاريخ التقديم',
     history: 'سجل المراحل',
     publicForm: 'من نموذج التقديم',
-    interviews: 'المقابلات',
+    interviews: 'سجل المقابلات',
     scheduled: 'الموعد',
     feedback: 'التقييمات',
     yours: 'تقييمك',
-    offers: 'العروض',
+    offers: 'سجل العروض',
     notes: 'الملاحظات',
     handoff: 'الإحالة للموارد البشرية',
     cv: 'السيرة الذاتية',
@@ -102,11 +114,7 @@ const copy = {
     startDate: 'تاريخ المباشرة',
     department: 'القسم',
     onboarding: 'التهيئة',
-    documents: 'المستندات',
-    access: 'الصلاحيات',
-    orientation: 'التعريف',
-    done: 'مكتمل',
-    pending: 'معلق',
+    tasksDone: (done: string, all: string) => `${done} من ${all} مهام مكتملة`,
     next: 'الإجراء التالي',
     moveTo: (stage: string) => `انقل إلى «${stage}»`,
     otherStage: 'مرحلة أخرى',
@@ -129,7 +137,7 @@ const copy = {
       new: 'طلب جديد لم يُراجع. ابدأ الفرز.',
       screening: 'قيد المراجعة. قرّر إن كان يدخل القائمة المختصرة.',
       shortlisted: 'في القائمة المختصرة. انقله إلى المقابلة.',
-      interviewNone: 'لم تُجدول مقابلة بعد. جدولها من نشاط التوظيف في قائمة المرشحين.',
+      interviewNone: 'لا توجد مقابلة محددة. حددها من قسم المقابلات بالأسفل.',
       interviewWaiting: 'بانتظار تقييمات المقابلة.',
       interviewReady: (count: string) => `وصلت التقييمات (${count}). قرّر تقديم عرض.`,
       offerAccepted: 'قُبل العرض. سجّل التعيين.',
@@ -180,11 +188,11 @@ const copy = {
     applied: 'Applied',
     history: 'Stage history',
     publicForm: 'from the application form',
-    interviews: 'Interviews',
+    interviews: 'Interview history',
     scheduled: 'Scheduled for',
     feedback: 'Feedback',
     yours: 'Your feedback',
-    offers: 'Offers',
+    offers: 'Offer history',
     notes: 'Notes',
     handoff: 'HR handoff',
     cv: 'CV',
@@ -194,11 +202,7 @@ const copy = {
     startDate: 'Start date',
     department: 'Department',
     onboarding: 'Onboarding',
-    documents: 'Documents',
-    access: 'Access',
-    orientation: 'Orientation',
-    done: 'Done',
-    pending: 'Pending',
+    tasksDone: (done: string, all: string) => `${done} of ${all} tasks done`,
     next: 'Next step',
     moveTo: (stage: string) => `Move to ${stage}`,
     otherStage: 'Other stage',
@@ -222,7 +226,7 @@ const copy = {
       screening: 'In screening. Decide whether to shortlist.',
       shortlisted: 'Shortlisted. Move to interview.',
       interviewNone:
-        'No interview scheduled yet. Schedule it from the hiring activity in the candidate list.',
+        'No interview is scheduled. Book it from the Interviews section below.',
       interviewWaiting: 'Waiting for interview feedback.',
       interviewReady: (count: string) =>
         `Feedback is in (${count}). Decide on an offer.`,
@@ -306,9 +310,7 @@ function recruiterStep(
         }
       }
       return {
-        text: activitiesOf('interview').length
-          ? t.steps.interviewWaiting
-          : t.steps.interviewNone,
+        text: application.interviews ? t.steps.interviewWaiting : t.steps.interviewNone,
         to: 'offer'
       }
     }
@@ -361,13 +363,18 @@ function nextStep(
 }
 
 /** Moves one application with the stage the reader saw, and reports the outcome. */
-function useStageMove(workspaceSlug: string, t: Copy) {
+function useProfileMove(workspaceSlug: string, t: Copy) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<MoveMessage | null>(null)
-  async function move(application: CandidateProfileApplication, to: string) {
+  async function move(
+    application: CandidateProfileApplication,
+    to: string,
+    action?: StageAction
+  ): Promise<MoveOutcome> {
     setBusy(true)
     setMessage(null)
+    let outcome: MoveOutcome = 'failed'
     let next: MoveMessage = { text: t.moveFailed, failed: true }
     // oxlint-disable-next-line effect/noTryCatch -- UI event boundary: a refused or failed move is announced and nothing changes
     try {
@@ -376,11 +383,16 @@ function useStageMove(workspaceSlug: string, t: Copy) {
           workspaceSlug,
           applicationId: application.id,
           stage: to,
-          expectedStage: application.stage
+          expectedStage: application.stage,
+          ...(action && { action })
         }
       })
+      outcome = result.ok ? 'moved' : result.reason
       if (!result.ok) {
-        next = { text: t.conflict, failed: true }
+        next = {
+          text: result.reason === 'busy' ? t.moveFailed : t.conflict,
+          failed: true
+        }
       } else if (to === 'rejected') {
         next = { text: t.rejected, failed: false }
       } else {
@@ -389,10 +401,13 @@ function useStageMove(workspaceSlug: string, t: Copy) {
       await queryClient.invalidateQueries({
         predicate: (query) => STAGE_VIEWS.has(String(query.queryKey[0]))
       })
+    } catch {
+      // Announced below; a dialog that asked for the move keeps its entries.
     } finally {
       setMessage(next)
       setBusy(false)
     }
+    return outcome
   }
   return { busy, message, setMessage, move }
 }
@@ -461,7 +476,7 @@ export function CandidateProfile({
     shownId
   )
   const [expanded, setExpanded] = useState(false)
-  const { busy, message, setMessage, move } = useStageMove(workspaceSlug, t)
+  const { busy, message, setMessage, move } = useProfileMove(workspaceSlug, t)
   const profile = useQuery({
     queryKey: ['candidate-profile', actorId, workspaceSlug, shownId],
     enabled: shownId !== null,
@@ -476,13 +491,15 @@ export function CandidateProfile({
     data?.applications.find((application) => application.id === picked) ??
     data?.applications.find((application) => application.id === shownId) ??
     data?.applications[0]
-  const rejection = useRejectConfirm<CandidateProfileApplication>({
+  const stageMove = useStageMove<CandidateProfileApplication>({
+    workspaceSlug,
     ar,
     describe: (application) => ({
+      applicationId: application.id,
       name: data?.person.fullName ?? '',
       jobTitle: application.jobTitle
     }),
-    reject: (application) => void move(application, 'rejected')
+    move
   })
   const listed = order.length > 1 && index !== -1
   function go(row: ProfileSibling | undefined) {
@@ -585,10 +602,20 @@ export function CandidateProfile({
                     busy={busy}
                     message={message}
                     t={t}
-                    onMove={(to) => void move(selected, to)}
-                    onReject={() => rejection.ask(selected)}
+                    onMove={(to) => stageMove.requestMove(selected, to)}
                   />
                 )}
+                {selected &&
+                  (data.access === 'admin' || data.access === 'recruiter') && (
+                    <ApplicationSteps
+                      key={selected.id}
+                      workspaceSlug={workspaceSlug}
+                      actorId={actorId}
+                      applicationId={selected.id}
+                      stage={selected.stage}
+                      ar={ar}
+                    />
+                  )}
                 {data.applications.length === 0 && (
                   <p className="text-muted-foreground">{t.noApplications}</p>
                 )}
@@ -602,6 +629,16 @@ export function CandidateProfile({
                   }}
                 />
                 {selected && (
+                  <FollowUpPanel
+                    key={`follow-up-${selected.id}`}
+                    workspaceSlug={workspaceSlug}
+                    actorId={actorId}
+                    applicationId={selected.id}
+                    stage={selected.stage}
+                    ar={ar}
+                  />
+                )}
+                {selected && (
                   <ApplicationSection
                     key={selected.id}
                     application={selected}
@@ -611,21 +648,39 @@ export function CandidateProfile({
                         : null
                     }
                     workspaceSlug={workspaceSlug}
+                    actorId={actorId}
+                    recruiter={data.access === 'admin' || data.access === 'recruiter'}
+                    email={data.person.email}
                     ar={ar}
                     t={t}
                   />
                 )}
               </div>
-              <ContactCard
-                person={data.person}
-                recruiter={data.access === 'admin' || data.access === 'recruiter'}
-                ar={ar}
-                t={t}
-              />
+              <div className="grid min-w-0 content-start gap-5">
+                <ContactCard
+                  person={data.person}
+                  recruiter={data.access === 'admin' || data.access === 'recruiter'}
+                  ar={ar}
+                  t={t}
+                />
+                {/* The server sends the phone to recruiters and administrators only. */}
+                {selected && data.person.phone && (
+                  <ContactPanel
+                    key={selected.id}
+                    workspaceSlug={workspaceSlug}
+                    actorId={actorId}
+                    applicationId={selected.id}
+                    name={data.person.fullName}
+                    job={selected.jobTitle}
+                    phone={data.person.phone}
+                    ar={ar}
+                  />
+                )}
+              </div>
             </div>
           )}
         </div>
-        {rejection.dialog}
+        {stageMove.dialog}
       </SheetContent>
     </Sheet>
   )
@@ -840,8 +895,7 @@ function NextStep({
   busy,
   message,
   t,
-  onMove,
-  onReject
+  onMove
 }: {
   application: CandidateProfileApplication
   step: Step
@@ -850,7 +904,6 @@ function NextStep({
   message: MoveMessage | null
   t: Copy
   onMove: (stage: string) => void
-  onReject: () => void
 }) {
   const others = STAGES.filter(
     (stage) => stage !== application.stage && stage !== step.to && stage !== 'rejected'
@@ -902,7 +955,7 @@ function NextStep({
               variant="outline"
               disabled={busy}
               className="min-h-9 border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive sm:ms-auto"
-              onClick={onReject}
+              onClick={() => onMove('rejected')}
             >
               {t.reject}
             </Button>
@@ -926,12 +979,18 @@ function ApplicationSection({
   application,
   employee,
   workspaceSlug,
+  actorId,
+  recruiter,
+  email,
   ar,
   t
 }: {
   application: CandidateProfileApplication
   employee: CandidateProfileEmployee | null
   workspaceSlug: string
+  actorId: string
+  recruiter: boolean
+  email: string | null
   ar: boolean
   t: Copy
 }) {
@@ -986,10 +1045,40 @@ function ApplicationSection({
                 >
                   {dates.format(new Date(event.createdAt))}
                 </time>
+                <StageEventNote
+                  reason={event.reason}
+                  note={event.note}
+                  dueOn={event.dueOn}
+                  ar={ar}
+                />
               </li>
             ))}
           </ol>
         </div>
+      )}
+      <InterviewSection
+        workspaceSlug={workspaceSlug}
+        actorId={actorId}
+        application={application}
+        email={email}
+        ar={ar}
+      />
+      {recruiter && (
+        <TestResults
+          workspaceSlug={workspaceSlug}
+          actorId={actorId}
+          applicationId={application.id}
+          ar={ar}
+        />
+      )}
+      {recruiter && (
+        <OfferSection
+          workspaceSlug={workspaceSlug}
+          actorId={actorId}
+          applicationId={application.id}
+          email={email ?? ''}
+          ar={ar}
+        />
       )}
       {groups.map(([key, items]) =>
         items.length === 0 ? null : (
@@ -1004,6 +1093,11 @@ function ApplicationSection({
                     )}
                     {item.score !== null && (
                       <bdi className="font-medium">{item.score}/5</bdi>
+                    )}
+                    {item.interviewEvent && (
+                      <Badge variant="outline">
+                        {interviewWords[ar ? 'ar' : 'en'].events[item.interviewEvent]}
+                      </Badge>
                     )}
                     {item.offerStatus && (
                       <Badge variant="outline">
@@ -1023,6 +1117,11 @@ function ApplicationSection({
                       <time dateTime={item.scheduledAt}>
                         {dates.format(new Date(item.scheduledAt))}
                       </time>
+                    </p>
+                  )}
+                  {item.criteria.length > 0 && (
+                    <p dir="auto" className="text-muted-foreground">
+                      {criteriaLine(item.criteria)}
                     </p>
                   )}
                   {item.details && (
@@ -1072,12 +1171,11 @@ function ApplicationSection({
               </>
             )}
             <dt className="text-muted-foreground">{t.onboarding}</dt>
-            <dd className="flex flex-wrap gap-1.5">
-              {(['documents', 'access', 'orientation'] as const).map((task) => (
-                <Badge key={task} variant={employee[task] ? 'ok' : 'warn'}>
-                  {t[task]}: {employee[task] ? t.done : t.pending}
-                </Badge>
-              ))}
+            <dd>
+              {t.tasksDone(
+                numbers[ar ? 'ar' : 'en'].format(employee.tasksDone),
+                numbers[ar ? 'ar' : 'en'].format(employee.tasks)
+              )}
             </dd>
           </dl>
         </div>

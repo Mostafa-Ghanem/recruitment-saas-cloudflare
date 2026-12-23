@@ -4,7 +4,8 @@
 // 2. The shared search filters one column but not its total.
 // 3. Another company's cards, or another stage's, appear in a column.
 // 4. A move from a stale stage overwrites a newer change made by someone else,
-//    or writes a history row for a move that did not happen.
+//    or writes a history row for a move that did not happen. A move to
+//    Interview saves without its slot, or takes an interviewer's busy one.
 // 5. An unknown stage or page is accepted.
 // 6. Members without recruiting access, or another company's owner, read or move cards.
 import assert from 'node:assert/strict'
@@ -26,7 +27,11 @@ for (const folder of [
   '20261212180000_recruitment_hiring_activities',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
-  '20261212200000_recruitment_access'
+  '20261212200000_recruitment_access',
+  '20261222110000_recruitment_stage_actions',
+  '20261222200000_recruitment_follow_ups',
+  '20261222500000_recruitment_interviews',
+  '20261222510000_recruitment_offers'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -54,6 +59,34 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '../capability-error') {
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export class PlanLimitError extends Error {}'
+      }
+    }
+    if (specifier === './recruitment-limits') {
+      return next(`${specifier}.ts`, context)
+    }
+    if (specifier === './recruitment-plan-limits') {
+      // Plan ceilings are covered by e2e/recruitment-plans.spec.ts.
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export const recruitmentLimits = async () => ({ openJobs: null, candidates: null })'
+      }
+    }
+    if (
+      [
+        './interviews',
+        './interview-plan',
+        './evaluations',
+        './offers',
+        './offer-terms',
+        './onboarding'
+      ].includes(specifier)
+    ) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './public-careers-cache') {
       // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
       return {
@@ -68,7 +101,10 @@ const hooks = registerHooks({
       [
         './recruitment.effects',
         './recruitment-today-window',
-        './zoned-day-boundary'
+        './interview-booking',
+        './zoned-day-boundary',
+        '../recruitment-phone',
+        './offer-record'
       ].includes(specifier)
     ) {
       return next(`${specifier}.ts`, context)
@@ -145,12 +181,18 @@ function as(user, role, workspace = 'a') {
 function column(stage, page = 0, search = '', workspaceSlug = 'a') {
   return board.loadRecruitmentBoardColumnHandler({ workspaceSlug, stage, search, page })
 }
-function move(applicationId, stage, expectedStage, workspaceSlug = 'a') {
+function move(
+  applicationId,
+  stage,
+  expectedStage,
+  { workspaceSlug = 'a', action } = {}
+) {
   return moveRecruitmentApplicationHandler({
     workspaceSlug,
     applicationId,
     stage,
-    expectedStage
+    expectedStage,
+    action
   })
 }
 
@@ -190,7 +232,82 @@ assert.equal(hired.total, 0)
 // 4. A fresh move succeeds and writes one history row; replaying the same
 // stale expectation, or a racing colleague's older view, is refused.
 const target = screening.rows[0].id
-assert.deepEqual(await move(target, 'interview', 'screening'), { ok: true })
+const scheduledAt = '2027-01-10T12:30:00.000Z'
+const plan = {
+  startsAt: scheduledAt,
+  minutes: 45,
+  timeZone: 'Africa/Cairo',
+  mode: 'in_person',
+  details: 'Room 2',
+  interviewerIds: []
+}
+const offerTerms = {
+  currency: 'SAR',
+  basic: 1_000_050,
+  housing: 250_000,
+  transport: 0,
+  other: 0,
+  startOn: '2027-02-01',
+  terms: 'Demo terms',
+  conditions: ['Medical check']
+}
+const interviewAction = { kind: 'interview', plan }
+// The server asks for the stage's own action, whichever screen sent the move.
+for (const [stage, action, message] of [
+  ['interview', undefined, /needs its action/],
+  ['offer', undefined, /needs its action/],
+  ['rejected', undefined, /needs its action/],
+  [
+    'rejected',
+    { kind: 'postpone', dueOn: '2099-01-01', lang: 'en' },
+    /does not belong/
+  ],
+  ['rejected', { kind: 'reject', reason: 'other', note: '  ' }, /reason/],
+  ['shortlisted', interviewAction, /does not belong/],
+  // Expanded years round-trip through toISOString but sort wrongly as text.
+  ...[
+    '2027-01-10',
+    '+010000-01-01T00:00:00.000Z',
+    '1999-12-31T23:59:59.999Z',
+    '2101-01-01T00:00:00.000Z',
+    '2030-01-01T12:00:00Z'
+  ].map((startsAt) => [
+    'interview',
+    { kind: 'interview', plan: { ...plan, startsAt } },
+    /time/
+  ]),
+  [
+    'interview',
+    { kind: 'interview', plan: { ...plan, timeZone: 'Mars/Olympus' } },
+    /zone/
+  ],
+  ['interview', { kind: 'interview', plan: { ...plan, minutes: 0 } }, /minutes/],
+  ['interview', { kind: 'postpone', dueOn: '', lang: 'en' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '2027-02-30', lang: 'en' }, /date/],
+  ['interview', { kind: 'postpone', dueOn: '2020-01-01', lang: 'en' }, /date/],
+  ['offer', { kind: 'offer', offer: { ...offerTerms, basic: 0 } }, /basic salary/],
+  ['offer', { kind: 'offer', offer: { ...offerTerms, housing: 0.5 } }, /exact/],
+  ['offer', { kind: 'offer', offer: { ...offerTerms, startOn: '2027-02-30' } }, /date/]
+]) {
+  // oxlint-disable-next-line no-await-in-loop -- One database; each refusal is checked alone.
+  await assert.rejects(move(target, stage, 'screening', { action }), message)
+}
+// Two saves at once: one moves and records, the other records nothing.
+// oxlint-disable-next-line effect/noNewPromise -- a Node smoke script starts both saves together on purpose
+const race = await Promise.all([
+  move(target, 'interview', 'screening', { action: interviewAction }),
+  move(target, 'interview', 'screening', { action: interviewAction })
+])
+assert.equal(race.filter((result) => result.ok).length, 1)
+assert.deepEqual(
+  db
+    .prepare(
+      'SELECT kind,scheduled_at FROM recruitment_hiring_activities WHERE application_id=?'
+    )
+    .all(target)
+    .map(({ kind, scheduled_at }) => ({ kind, scheduled_at })),
+  [{ kind: 'interview', scheduled_at: scheduledAt }]
+)
 const interview = await column('interview', 0, 'mona')
 assert.equal(interview.total, 1)
 assert.deepEqual(await move(target, 'rejected', 'screening'), {
@@ -235,7 +352,10 @@ await assert.rejects(move(target, 'offer', 'interview'), /permission|access|forb
 as('other', 'owner', 'b')
 const otherCompany = await column('screening', 0, '', 'b')
 assert.equal(otherCompany.total, 1)
-await assert.rejects(move(target, 'offer', 'interview', 'b'), /not found/i)
+await assert.rejects(
+  move(target, 'offer', 'interview', { workspaceSlug: 'b' }),
+  /not found/i
+)
 await assert.rejects(column('screening', 0, '', 'a'), /not found/i)
 assert.equal(
   db.prepare('SELECT stage FROM recruitment_applications WHERE id=?').get(target).stage,

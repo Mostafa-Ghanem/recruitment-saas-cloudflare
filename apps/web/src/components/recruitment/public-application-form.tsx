@@ -1,4 +1,6 @@
 import { readCv } from './read-cv'
+import { PrivacyConsent } from './privacy-notice'
+import { PRIVACY_NOTICE_VERSION } from '@/lib/privacy-versions'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -23,6 +25,7 @@ export function PublicApplicationForm({
   siteKey,
   cvEnabled,
   privacyPolicyUrl,
+  retentionMonths,
   locale,
   onClose
 }: {
@@ -33,6 +36,7 @@ export function PublicApplicationForm({
   siteKey: string
   cvEnabled: boolean
   privacyPolicyUrl: string
+  retentionMonths: number | null
   locale: 'ar' | 'en'
   onClose: () => void
 }) {
@@ -40,11 +44,13 @@ export function PublicApplicationForm({
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [consent, setConsent] = useState(false)
   const [securityToken, setSecurityToken] = useState('')
   const [securityError, setSecurityError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reference, setReference] = useState('')
+  const [cvLost, setCvLost] = useState(false)
   const [alreadySubmitted, setAlreadySubmitted] = useState(false)
   const [turnstileResetKey, setTurnstileResetKey] = useState(0)
   const submissionKey = useRef<string | null>(null)
@@ -94,6 +100,7 @@ export function PublicApplicationForm({
           cv: file instanceof File && file.size ? await readCv(file) : '',
           turnstileToken: securityToken,
           submissionKey: submissionKey.current,
+          consentVersion: consent ? PRIVACY_NOTICE_VERSION : '',
           utmSource: (query.get('utm_source') || '').slice(0, 120),
           utmMedium: (query.get('utm_medium') || '').slice(0, 120),
           utmCampaign: (query.get('utm_campaign') || '').slice(0, 120),
@@ -101,6 +108,7 @@ export function PublicApplicationForm({
         }
       })
       setAlreadySubmitted(result.outcome === 'already_submitted')
+      setCvLost(result.outcome === 'submitted_without_cv')
       setReference(result.reference)
     } catch {
       setError(
@@ -133,6 +141,13 @@ export function PublicApplicationForm({
             {reference}
           </strong>
         </p>
+        {cvLost && (
+          <p role="alert" className="mt-2 text-sm">
+            {ar
+              ? 'وصل طلبك لكن تعذر حفظ السيرة الذاتية. قد تطلبها الشركة منك لاحقًا.'
+              : 'Your application arrived, but the CV could not be saved. The company may ask you for it later.'}
+          </p>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">
           {ar
             ? 'لا يعني استلام الطلب قبولك في الوظيفة.'
@@ -245,20 +260,14 @@ export function PublicApplicationForm({
             />
           </Label>
         )}
-        <p className="text-xs text-muted-foreground">
-          {ar
-            ? `سيستخدم ${company} بياناتك للنظر في طلبك والتواصل بشأن الوظيفة. اطّلع على `
-            : `${company} will use your details to assess and contact you about this role. Read the `}
-          <a
-            href={privacyPolicyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold text-primary-ink underline"
-          >
-            {ar ? 'سياسة الخصوصية' : 'privacy policy'}
-          </a>
-          .
-        </p>
+        <PrivacyConsent
+          ar={ar}
+          company={company}
+          policyUrl={privacyPolicyUrl}
+          retentionMonths={retentionMonths}
+          checked={consent}
+          onChange={setConsent}
+        />
         <TurnstileWidget
           siteKey={siteKey}
           action="recruitment_apply"
@@ -289,7 +298,11 @@ export function PublicApplicationForm({
           <Button
             type="submit"
             disabled={
-              busy || !securityToken || !name.trim() || !(phone.trim() || email.trim())
+              busy ||
+              !consent ||
+              !securityToken ||
+              !name.trim() ||
+              !(phone.trim() || email.trim())
             }
             className="min-h-12 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground disabled:opacity-50"
           >

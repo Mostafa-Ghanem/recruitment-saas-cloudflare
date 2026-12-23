@@ -6,7 +6,7 @@
 // 3. An interviewer can open a profile from an application on their job that
 //    is not at the interview stage, or keeps access after it leaves that stage.
 // 4. Assignees receive notes, offers, handoffs or a colleague's feedback, or
-//    lose their own feedback and the scheduled interviews.
+//    lose their own feedback or the count of interviews still on.
 // 5. Administrators or recruiters miss an application, activity kind or stage
 //    history entry, or applications bleed into each other's sections.
 // 6. CV presence is reported to assignees, or wrongly reported to recruiters.
@@ -21,6 +21,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
+import { bookSeededInterviewsSql } from './recruitment-interview-seed.mjs'
 
 const db = new DatabaseSync(':memory:')
 db.exec(`
@@ -35,9 +36,13 @@ for (const folder of [
   '20261102213000_recruitment_public_intake',
   '20261212180000_recruitment_hiring_activities',
   '20261212182000_recruitment_cvs',
+  '20261222090000_recruitment_cv_quarantine',
   '20261212182500_recruitment_offer_links',
   '20261212190000_recruitment_employees',
-  '20261212200000_recruitment_access'
+  '20261212200000_recruitment_access',
+  '20261222110000_recruitment_stage_actions',
+  '20261222500000_recruitment_interviews',
+  '20261222510000_recruitment_offers'
 ]) {
   const url = new URL(
     `../packages/db/migrations/${folder}/migration.sql`,
@@ -65,6 +70,34 @@ const mocks = new Set([
 ])
 const hooks = registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '../capability-error') {
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export class PlanLimitError extends Error {}'
+      }
+    }
+    if (specifier === './recruitment-limits') {
+      return next(`${specifier}.ts`, context)
+    }
+    if (specifier === './recruitment-plan-limits') {
+      // Plan ceilings are covered by e2e/recruitment-plans.spec.ts.
+      return {
+        shortCircuit: true,
+        url: 'data:text/javascript,export const recruitmentLimits = async () => ({ openJobs: null, candidates: null })'
+      }
+    }
+    if (
+      [
+        './interviews',
+        './interview-plan',
+        './evaluations',
+        './offers',
+        './offer-terms',
+        './onboarding'
+      ].includes(specifier)
+    ) {
+      return { shortCircuit: true, url: 'data:text/javascript,export {}' }
+    }
     if (specifier === './public-careers-cache') {
       // No Cache API in this smoke; the purge is covered by public-careers-cache.live.test.ts.
       return {
@@ -79,7 +112,10 @@ const hooks = registerHooks({
       [
         './recruitment.effects',
         './recruitment-today-window',
-        './zoned-day-boundary'
+        './interview-booking',
+        './zoned-day-boundary',
+        '../recruitment-phone',
+        './offer-record'
       ].includes(specifier)
     ) {
       return next(`${specifier}.ts`, context)
@@ -131,13 +167,14 @@ db.exec(`
     ('app2','a','j2','c1','hired','2026-03-02T00:00:00.000Z','2026-03-02'),
     ('app3','a','j1','c2','screening','2026-03-03T00:00:00.000Z','2026-03-03'),
     ('appb','b','jb','cb','interview','2026-03-04T00:00:00.000Z','2026-03-04');
-  INSERT INTO recruitment_stage_history VALUES
+  INSERT INTO recruitment_stage_history
+    (id,workspace_id,application_id,from_stage,to_stage,actor_user_id,created_at) VALUES
     ('h1','a','app1',NULL,'new',NULL,'2026-03-01T00:00:00.000Z'),
     ('h2','a','app1','new','interview','rec','2026-03-05T00:00:00.000Z'),
     ('h3','a','app2',NULL,'new','rec','2026-03-02T00:00:00.000Z'),
     ('h4','a','app2','new','hired','rec','2026-03-06T00:00:00.000Z'),
     ('hb','b','appb',NULL,'new',NULL,'2026-03-04T00:00:00.000Z');
-  INSERT INTO recruitment_cvs VALUES ('a','app2','a/synthetic.pdf',1024,'2026-03-02');
+  INSERT INTO recruitment_cvs(workspace_id,application_id,object_key,bytes,created_at) VALUES ('a','app2','a/synthetic.pdf',1024,'2026-03-02');
   INSERT INTO hr_employees(id,workspace_id,application_id,candidate_id,full_name,email,phone,title,department,start_date,approved_by,created_at)
     VALUES ('e1','a','app2','c1','Synthetic Person','person@example.invalid','+201000000000','Job two','Ops','2027-01-03','owner','2026-03-07');
 `)
@@ -279,6 +316,7 @@ for (const [id, workspace, app, actor, kind, details, at, score, offer, created]
     created
   )
 }
+db.exec(bookSeededInterviewsSql)
 
 const NOT_FOUND = /^Error: Application not found in this workspace$/
 function as(user, role, workspace = 'a') {
@@ -339,14 +377,20 @@ assert.deepEqual(ownerApp1.history, [
     fromStage: 'new',
     toStage: 'interview',
     changedByTeam: true,
-    createdAt: '2026-03-05T00:00:00.000Z'
+    createdAt: '2026-03-05T00:00:00.000Z',
+    reason: null,
+    note: '',
+    dueOn: null
   },
   {
     id: 'h1',
     fromStage: null,
     toStage: 'new',
     changedByTeam: false,
-    createdAt: '2026-03-01T00:00:00.000Z'
+    createdAt: '2026-03-01T00:00:00.000Z',
+    reason: null,
+    note: '',
+    dueOn: null
   }
 ])
 assert.deepEqual(
@@ -370,9 +414,8 @@ assert.deepEqual(owner.employee, {
   department: 'Ops',
   startDate: '2027-01-03',
   createdAt: '2026-03-07',
-  documents: false,
-  access: false,
-  orientation: false
+  tasksDone: 0,
+  tasks: 0
 })
 // The same person through their other application yields the same profile.
 assert.deepEqual(await profile('app2'), owner)
@@ -405,14 +448,12 @@ assert.equal(manager.person.fullName, 'Synthetic Person')
 assert.equal(manager.person.email, null)
 assert.equal(manager.person.phone, null)
 assert.deepEqual(visibleApplications(manager), [
-  { id: 'app1', kinds: ['feedback', 'interview'], cv: null }
+  { id: 'app1', kinds: ['feedback'], cv: null }
 ])
+assert.equal(manager.applications[0].interviews, 1)
 assert.deepEqual(
   manager.applications[0].activities.map((activity) => [activity.id, activity.mine]),
-  [
-    ['f-mgr', true],
-    ['i1', false]
-  ]
+  [['f-mgr', true]]
 )
 // 9. The stage timeline and the pool date stay with recruiters.
 assert.deepEqual(manager.applications[0].history, [])
@@ -422,7 +463,7 @@ hidden(manager, ...privateText, 'Interviewer own review', 'Job two', 'app2')
 await assert.rejects(profile('app2'), NOT_FOUND)
 const otherCandidate = await profile('app3')
 assert.deepEqual(visibleApplications(otherCandidate), [
-  { id: 'app3', kinds: ['interview'], cv: null }
+  { id: 'app3', kinds: [], cv: null }
 ])
 
 // 1-4. Interviewer of job one: interview-stage applications only, own feedback.
@@ -432,17 +473,14 @@ assert.equal(interviewer.access, 'interviewer')
 assert.equal(interviewer.person.email, null)
 assert.equal(interviewer.person.phone, null)
 assert.deepEqual(visibleApplications(interviewer), [
-  { id: 'app1', kinds: ['feedback', 'interview'], cv: null }
+  { id: 'app1', kinds: ['feedback'], cv: null }
 ])
 assert.deepEqual(
   interviewer.applications[0].activities.map((activity) => [
     activity.id,
     activity.mine
   ]),
-  [
-    ['f-int', true],
-    ['i1', false]
-  ]
+  [['f-int', true]]
 )
 assert.deepEqual(interviewer.applications[0].history, [])
 assert.equal(interviewer.person.createdAt, null)

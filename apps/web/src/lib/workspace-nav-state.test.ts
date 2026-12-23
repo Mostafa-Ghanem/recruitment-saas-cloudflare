@@ -50,17 +50,10 @@ describe('workspace navigation state', () => {
       'my-day',
       'jobs',
       'candidates',
-      'pipeline',
-      'overview',
-      'assistant',
-      'members'
+      'pipeline'
     ])
-    expect(keys('member', 'interviewer')).toEqual([
-      'my-day',
-      'overview',
-      'assistant',
-      'members'
-    ])
+    expect(keys('member', 'interviewer')).toEqual(['my-day'])
+    expect(keys('member', 'manager')).toEqual(['my-day'])
     expect(keys('member', 'none')).toEqual(['overview', 'assistant', 'members'])
     expect(keys('member', null)).toEqual(['overview', 'assistant', 'members'])
   })

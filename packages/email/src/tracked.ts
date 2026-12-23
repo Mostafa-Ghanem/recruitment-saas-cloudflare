@@ -34,7 +34,7 @@ export const dispatchTrackedEmail = Effect.fn('Email.dispatchTracked')(function*
     input,
     Effect.suspend(() => dispatcher.send(message)).pipe(
       Effect.map((result) => {
-        if (result.mode === 'cloudflare-email') {
+        if (result.mode !== 'log') {
           return {
             status: 'accepted',
             providerMessageId: result.providerMessageId ?? null

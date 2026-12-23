@@ -1,0 +1,39 @@
+name: HireFlow Defender live probe
+on:
+  push:
+    branches: [claude/focused-mccarthy-s0zl2k]
+    paths: [tools/defender/**, .github/workflows/defender-live.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Turn Defender on and update signatures
+        shell: powershell
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $false
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate
+          Start-Sleep -Seconds 20
+          Get-MpComputerStatus | Select-Object AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated | Format-List
+      - name: Agent's own Defender call releases a clean file
+        working-directory: tools/defender
+        shell: powershell
+        run: |
+          go test -tags live -run RealDefenderReleases -v ./...
+          exit $LASTEXITCODE
+      - name: Agent reports the EICAR test file as infected
+        working-directory: tools/defender
+        shell: powershell
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $true
+          go test -tags live -run RealDefenderBlocks -v ./...
+          exit $LASTEXITCODE
