@@ -41,7 +41,7 @@ export function WorkspaceSwitcher({
     // No directory (system surfaces) or nothing to switch between: the
     // current name is a label, not a menu.
     return (
-      <div className="truncate rounded-md border border-sidebar-border px-3 py-2 text-sm font-medium text-sidebar-foreground bidi-plaintext">
+      <div className="truncate px-2 py-1 text-sm font-semibold text-sidebar-foreground bidi-plaintext">
         {current?.name ?? fallbackName ?? workspaceSlug}
       </div>
     )
@@ -52,8 +52,8 @@ export function WorkspaceSwitcher({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="outline"
-            className="w-full justify-between gap-2 border-sidebar-border bg-sidebar-accent/50 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            variant="ghost"
+            className="w-full justify-between gap-2 px-2 font-semibold text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             aria-label={m.common_switch_workspace()}
           />
         }

@@ -171,14 +171,18 @@ describe('WorkspaceShell', () => {
   })
 
   it('groups the nav Workspace, Company, then the folded developer tools, then the user rows', async () => {
-    // Owner: the developer rows are permission-gated and folded behind their
-    // own disclosure; the user rows close the column after all of them.
+    // Owner: everything but the hiring work sits in the "More" group, which is
+    // open here because the current page is inside it; the user rows close the
+    // column after all of them.
     await renderShell({ role: 'owner', systemRole: 'admin' })
     const nav = sidebar()
     const workspaceLabel = nav.getByText('Workspace')
     const companyLabel = nav.getByText('Company')
     const developer = nav.getByText('Developer tools')
-    expect(developer.closest('details')?.open).toBe(false)
+    expect(developer.closest('details')?.open).toBe(true)
+    expect(developer.closest('details')?.querySelector('summary')?.textContent).toBe(
+      'More'
+    )
     expect(
       workspaceLabel.compareDocumentPosition(companyLabel) &
         Node.DOCUMENT_POSITION_FOLLOWING

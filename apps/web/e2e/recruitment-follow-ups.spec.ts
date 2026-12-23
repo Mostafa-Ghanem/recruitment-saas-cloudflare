@@ -20,7 +20,7 @@ function dayIn(timeZone: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
 }
 function metric(page: Page, name: 'overdue' | 'due') {
-  return page.locator(`[data-metric=${name}] .text-2xl`)
+  return page.locator(`[data-metric=${name}] [data-count]`)
 }
 async function open(page: Page, path: string) {
   await page.goto(path)

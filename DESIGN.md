@@ -1,6 +1,6 @@
 # Design
 
-The public site and the HireFlow application share shadcn/ui, Tailwind semantic tokens, and one violet brand identity in two schemes: light (the default) and dark. Public pages distinguish themselves through composition and landing-page display type. The 2D.1 research, prototype and the approved departures from the earlier dark-only design live in [docs/recruitment/design-2d](docs/recruitment/design-2d/PHASE_2D1_UX_AR.md). [PRODUCT.md](PRODUCT.md) defines the audience and voice.
+The public site and the HireFlow application share shadcn/ui, Tailwind semantic tokens, and one quiet, document-like identity (in the manner of Plane and Notion) in two schemes, light (the default) and dark, with a choosable accent colour. Public pages distinguish themselves through composition and landing-page display type. The 2D.1 research, prototype and the approved departures from the earlier dark-only design live in [docs/recruitment/design-2d](docs/recruitment/design-2d/PHASE_2D1_UX_AR.md). [PRODUCT.md](PRODUCT.md) defines the audience and voice.
 
 [apps/web/src/index.css](apps/web/src/index.css) is the source of truth for color values, typography tokens, radii, and theme scopes. Component variants own control dimensions. Change those definitions rather than maintaining copies here.
 
@@ -8,7 +8,7 @@ The public site and the HireFlow application share shadcn/ui, Tailwind semantic 
 
 Use semantic utilities. Raw colors belong in the stylesheet, apart from the document's theme-color metadata. Every color token is a `light-dark()` pair, so components never branch on the theme and the `dark:` variant stays banned (`starter/no-dark-prefix`).
 
-- Violet `primary` marks the main action or selection; `primary-hover` is its pressed/hover shade. Reserve one primary action per region. `primary-soft` with `primary-ink` text marks the current navigation row and selected chips; `primary-border` outlines them.
+- `primary` (the chosen accent, violet by default) marks the one main action on a screen, used sparingly; `primary-hover` is its pressed/hover shade. Reserve one primary action per region. `primary-soft` with `primary-ink` text marks selected chips; the current navigation row is a neutral fill with an accent icon; `primary-border` outlines them.
 - Neutral `secondary` gives an action more weight than outline without competing with primary. `muted`/`surface-2` separate nested content; `accent`/`surface-3` supply hover states. `text-secondary` is the quieter body text; `muted-foreground` the quietest that still clears 4.5:1 on every surface.
 - Cards and popovers use the `card`/`popover` surface with a one-pixel `border`; `border-strong` outlines buttons. Input edges use `input` (≥ 3:1 against every surface) and fills use `field`/`field-hover`, so controls stay distinguishable without grey fills.
 - `destructive` marks destructive actions and refusals, on `status-danger-soft` when tinted. Use `status-ok`, `status-warn`, and `status-info` (each with a `-soft` fill) for operational states, in charts as well as chrome. `stage-screening` and `stage-offer` are the two recruitment stages that need a hue of their own.
@@ -17,9 +17,9 @@ Use semantic utilities. Raw colors belong in the stylesheet, apart from the docu
 
 The `.marketing` wrapper owns public typography, prose, and focus treatment. It does not introduce another palette.
 
-## Themes, density and preferences
+## Themes, accent, density and preferences
 
-Light is the default. Dark and "match system" are opt-in from the account menu (Theme), next to Density (comfortable, compact). The choices, and the desktop sidebar's collapsed state, are per-device preferences stored in first-party cookies (`hireflow_theme`, `hireflow_density`, `hireflow_sidebar`) — never account data. The server paints `<html data-theme data-density data-sidebar>` from them on the first byte, so there is no theme flash, no layout shift and no inline script; unknown values fall back to the defaults. Account language and time zone keep their existing server-side preferences.
+Light is the default. Dark and "match system" are opt-in from the account menu (Theme), next to Accent colour (violet, blue, green, orange, rose, graphite) and Density (comfortable, compact). An accent swaps only the brand tokens (`primary*`, `ring`) under `:root[data-accent]`; neutrals and status hues never change, and every accent must pass the same contrast pairs. The choices, and the desktop sidebar's collapsed state, are per-device preferences stored in first-party cookies (`hireflow_theme`, `hireflow_accent`, `hireflow_density`, `hireflow_sidebar`) — never account data. The server paints `<html data-theme data-accent data-density data-sidebar>` from them on the first byte, so there is no theme flash, no layout shift and no inline script; unknown values fall back to the defaults. Account language and time zone keep their existing server-side preferences.
 
 Compact density tightens Tailwind's `--spacing` step (every padding, gap and row height follows) for long recruitment lists; touch targets keep their explicit 44px floors below `lg`.
 
@@ -46,9 +46,9 @@ Use sentence case. Keep input text at 16px on mobile to avoid focus zoom. Micro 
 
 Use the four-pixel spacing scale through Tailwind utilities. Public layouts cap at `max-w-7xl`, articles at `max-w-3xl`, and workspace forms and overview at `max-w-4xl`. Member, audit, token, and webhook lists use `max-w-7xl` so comparable records have room to align. Sticky content clears the shared header; anchor offsets must leave headings visible.
 
-The workspace navigation is recruitment-first and role-based (Phase 2D.3). Groups, in order: Daily work (My day, Jobs, Candidates, Hiring pipeline), Decisions (Hiring approvals), Workspace (Overview, Assistant), Company (Team & permissions, Company settings, Billing, Audit trail), Developer tools (API tokens, Webhooks — folded in a disclosure), then the personal rows at the foot. One table ([lib/workspace-nav.tsx](apps/web/src/lib/workspace-nav.tsx)) drives the sidebar, the bottom bar and the command palette; each row declares its workspace permission and the recruitment roles (`admin`, `recruiter`, `manager`, `interviewer`) that use it, so a role never sees a destination it cannot open. The recruitment rows address existing views of the recruitment page through the URL (`?tab=`, `&view=board`, `?action=hires`), which keeps deep links, Back/Forward and the current-row marker exact. The desktop sidebar collapses to a 68px icon rail (labels stay as accessible names and tooltips); below `lg` a bottom bar carries up to four primary destinations of the role plus More, which opens the full navigation sheet. The current row is `primary-soft` with `primary-ink` text; keyboard focus keeps its separate ring. Company names come from the membership directory — never the slug. Settings names the configuration destination; General names its identity tab. Touch controls render at least 44px tall below `md`. Desktop controls use 36px by default; 32px variants are limited to dense row/menu actions.
+The workspace navigation is recruitment-first and role-based. The workspace switcher sits on top with the search and command entry under it. Five rows stay in view (My day, Jobs, Candidates, Hiring pipeline, Hiring approvals, by role); Overview, Assistant, company administration and developer tools fold into a "More" disclosure that opens when the current page is inside it (or when a viewer has no hiring rows); personal rows sit at the foot. One table ([lib/workspace-nav.tsx](apps/web/src/lib/workspace-nav.tsx)) drives the sidebar, the bottom bar and the command palette; each row declares its workspace permission and the recruitment roles (`admin`, `recruiter`, `manager`, `interviewer`) that use it, so a role never sees a destination it cannot open. The recruitment rows address existing views of the recruitment page through the URL (`?tab=`, `&view=board`, `?action=hires`), which keeps deep links, Back/Forward and the current-row marker exact. The desktop sidebar collapses to a 68px icon rail (labels stay as accessible names and tooltips); below `lg` a bottom bar carries up to four primary destinations of the role plus More, which opens the full navigation sheet. The current row is `primary-soft` with `primary-ink` text; keyboard focus keeps its separate ring. Company names come from the membership directory — never the slug. Settings names the configuration destination; General names its identity tab. Touch controls render at least 44px tall below `md`. Desktop controls use 36px by default; 32px variants are limited to dense row/menu actions.
 
-Corners are soft: 4px (`rounded-sm`) chips and checkboxes, 6px (`rounded-md`) controls, 8px (`rounded-lg`) panels, alerts, menus and list items, 12px (`rounded-xl`) cards and dialogs. Use separators between resource rows and contextual menus for secondary row actions. Search, filters, and pagination belong above or below the list, with selected views retained in the URL. Keep panels flat with one-pixel borders; reserve restrained shadows for floating menus and tooltips, and blur for overlays. Use `bg-muted` for nested content instead of nesting cards.
+Corners are small: 4px (`rounded-sm`) chips and checkboxes, 6px (`rounded-md`) controls, 8px (`rounded-lg` to `rounded-2xl`) panels, menus and dialogs. Surfaces are near-white with warm grey neutrals, hairline borders and no card shadows; only floating layers lift. Use separators between resource rows and contextual menus for secondary row actions. Search, filters, and pagination belong above or below the list, with selected views retained in the URL. Keep panels flat with one-pixel borders; reserve restrained shadows for floating menus and tooltips, and blur for overlays. Use `bg-muted` for nested content instead of nesting cards.
 
 Tables and resource lists use a compact control for each filterable field. Select
 fields open a searchable single-choice list; text, date, and number fields pair
@@ -63,6 +63,8 @@ selected view on the server before paging. Keep field choices tied to each page'
 records and translate the controls with the rest of the app.
 
 ## Page composition
+
+The Today page is one greeting line, a "Needs your action" list of real applications with one outline button per row, then the counts as a compact strip whose entries open the matching filtered list. A screen has one primary button.
 
 The overview gives attention the main column and setup a narrower secondary column on wide screens. Notifications use a quieter separated list. Setup progress is a native progress element styled with the shared primary and muted tokens in both Chromium and Firefox; optional developer guidance opens in a disclosure.
 
@@ -98,66 +100,18 @@ Target WCAG 2.1 AA: body-text contrast at least 4.5:1, large-text and control co
 
 `--primary` and `--signal` are fills and clear only 3:1 (`primary` on `card` is 3.65:1 in dark), so text uses `--primary-ink` and `--signal-ink`; the same test fails on a `text-primary` or `text-signal` class and on any hardcoded Tailwind palette colour.
 
-2D.2 contrast fix: the audit measured the published-job badge at 1.7:1 in light (a hardcoded `text-emerald-400`) and `text-primary` at 3.3–3.6:1 in dark. Badges now use the status tokens, text uses the ink tokens, and five light hues were darkened within their hue so their 20% tints pass: `destructive` #b9302f→#aa2c2b (4.34→4.87 on its 20% tint), `status-ok` #1d7a45→#196a3c (4.04→4.88), `status-warn` #9a5207→#8f4c07 (4.37→4.83), `status-info` #2563b8→#225cab (4.42→4.85), and `stage-screening` #0e7f86→#0d7a80 (4.46→4.77 on `background`). Dark values are unchanged.
+Lowest measured ratios, light / dark:
 
-| Pair                                      | Needed | Light | Dark  | Result |
-| ----------------------------------------- | ------ | ----- | ----- | ------ |
-| `foreground` on `background`              | 4.5:1  | 16.53 | 16.36 | pass   |
-| `foreground` on `card`                    | 4.5:1  | 17.69 | 15.44 | pass   |
-| `foreground` on `surface-2`               | 4.5:1  | 15.97 | 14.53 | pass   |
-| `foreground` on `surface-3`               | 4.5:1  | 14.89 | 13.05 | pass   |
-| `foreground` on `sidebar`                 | 4.5:1  | 17.69 | 15.86 | pass   |
-| `muted-foreground` on `background`        | 4.5:1  | 5.14  | 6.20  | pass   |
-| `muted-foreground` on `card`              | 4.5:1  | 5.50  | 5.85  | pass   |
-| `muted-foreground` on `surface-2`         | 4.5:1  | 4.96  | 5.51  | pass   |
-| `muted-foreground` on `surface-3`         | 4.5:1  | 4.63  | 4.95  | pass   |
-| `muted-foreground` on `sidebar`           | 4.5:1  | 5.50  | 6.01  | pass   |
-| `text-secondary` on `background`          | 4.5:1  | 7.20  | 8.77  | pass   |
-| `text-secondary` on `card`                | 4.5:1  | 7.70  | 8.28  | pass   |
-| `text-secondary` on `surface-2`           | 4.5:1  | 6.95  | 7.79  | pass   |
-| `primary-foreground` on `primary`         | 4.5:1  | 5.60  | 4.98  | pass   |
-| `primary-foreground` on `primary-hover`   | 4.5:1  | 6.89  | 6.25  | pass   |
-| `primary-ink` on `primary-soft`           | 4.5:1  | 6.16  | 7.15  | pass   |
-| `primary-ink` on `card`                   | 4.5:1  | 7.14  | 8.29  | pass   |
-| `primary-ink` on `background`             | 4.5:1  | 6.67  | 8.78  | pass   |
-| `primary-ink` on `surface-2`              | 4.5:1  | 6.44  | 7.80  | pass   |
-| `primary-ink` on `primary@10>card`        | 4.5:1  | 6.19  | 7.58  | pass   |
-| `primary-ink` on `primary@10>background`  | 4.5:1  | 5.82  | 8.09  | pass   |
-| `primary` on `card`                       | 3:1    | 5.60  | 3.65  | pass   |
-| `primary` on `background`                 | 3:1    | 5.24  | 3.87  | pass   |
-| `destructive` on `card`                   | 4.5:1  | 6.76  | 7.52  | pass   |
-| `destructive` on `background`             | 4.5:1  | 6.32  | 7.97  | pass   |
-| `destructive` on `status-danger-soft`     | 4.5:1  | 5.87  | 6.66  | pass   |
-| `destructive` on `destructive@20>card`    | 4.5:1  | 4.87  | 5.34  | pass   |
-| `destructive` on `destructive@10>card`    | 4.5:1  | 5.76  | 6.44  | pass   |
-| `destructive-foreground` on `destructive` | 4.5:1  | 6.76  | 7.78  | pass   |
-| `status-ok` on `status-ok-soft`           | 4.5:1  | 5.90  | 7.90  | pass   |
-| `status-ok` on `card`                     | 4.5:1  | 6.63  | 9.35  | pass   |
-| `status-ok` on `background`               | 4.5:1  | 6.20  | 9.91  | pass   |
-| `status-ok` on `status-ok@10>card`        | 4.5:1  | 5.72  | 7.82  | pass   |
-| `status-ok` on `status-ok@20>card`        | 4.5:1  | 4.88  | 6.26  | pass   |
-| `status-warn` on `status-warn-soft`       | 4.5:1  | 5.88  | 8.17  | pass   |
-| `status-warn` on `card`                   | 4.5:1  | 6.55  | 9.58  | pass   |
-| `status-warn` on `background`             | 4.5:1  | 6.12  | 10.15 | pass   |
-| `status-warn` on `status-warn@10>card`    | 4.5:1  | 5.65  | 8.03  | pass   |
-| `status-warn` on `status-warn@20>card`    | 4.5:1  | 4.83  | 6.33  | pass   |
-| `status-info` on `status-info-soft`       | 4.5:1  | 5.79  | 7.06  | pass   |
-| `status-info` on `card`                   | 4.5:1  | 6.59  | 8.17  | pass   |
-| `status-info` on `background`             | 4.5:1  | 6.16  | 8.65  | pass   |
-| `status-info` on `status-info@10>card`    | 4.5:1  | 5.70  | 6.94  | pass   |
-| `status-info` on `status-info@20>card`    | 4.5:1  | 4.85  | 5.61  | pass   |
-| `stage-screening` on `card`               | 4.5:1  | 5.11  | 8.90  | pass   |
-| `stage-screening` on `background`         | 4.5:1  | 4.77  | 9.43  | pass   |
-| `stage-offer` on `card`                   | 4.5:1  | 5.87  | 7.82  | pass   |
-| `stage-offer` on `background`             | 4.5:1  | 5.48  | 8.28  | pass   |
-| `signal` on `background`                  | 3:1    | 3.95  | 9.64  | pass   |
-| `signal-ink` on `background`              | 4.5:1  | 5.85  | 10.27 | pass   |
-| `signal-ink` on `card`                    | 4.5:1  | 6.26  | 9.69  | pass   |
-| `input` on `background`                   | 3:1    | 3.41  | 3.63  | pass   |
-| `input` on `card`                         | 3:1    | 3.65  | 3.42  | pass   |
-| `input` on `surface-2`                    | 3:1    | 3.30  | 3.22  | pass   |
-| `ring` on `background`                    | 3:1    | 5.24  | 7.66  | pass   |
-| `ring` on `card`                          | 3:1    | 5.60  | 7.23  | pass   |
+| Accent   | Button label (`primary-foreground` on fill and hover, 4.5:1) | `primary-ink` text (4.5:1) | `primary` fill and `ring` edge (3:1) |
+| -------- | ------------------------------------------------------------ | -------------------------- | ------------------------------------ |
+| violet   | 5.60 / 4.98                                                  | 6.07 / 7.15                | 5.46 / 3.46                          |
+| blue     | 5.53 / 4.72                                                  | 6.02 / 7.96                | 5.38 / 3.65                          |
+| green    | 5.70 / 4.88                                                  | 6.53 / 8.64                | 5.55 / 3.54                          |
+| orange   | 5.35 / 4.78                                                  | 6.26 / 8.26                | 5.21 / 3.60                          |
+| rose     | 5.69 / 5.07                                                  | 5.84 / 7.77                | 5.54 / 3.40                          |
+| graphite | 9.02 / 5.25                                                  | 8.89 / 9.38                | 8.79 / 3.28                          |
+
+Neutrals across every surface: `foreground` 14.13 / 12.23, `muted-foreground` 4.65 / 4.97, `input` edge 3.44 / 3.27. Status and stage hues are unchanged and are checked on their own tints.
 
 Provide visible two-pixel focus rings with offsets, keyboard navigation, semantic landmarks, a skip link, and accessible names. Honor `prefers-reduced-motion` for every animation. The landing hero, closing section, and authentication shell retain the ambient light rays. Their renderer pauses off-screen and while the document is hidden, and draws a static frame for reduced motion. The hero keeps its brief entrance. Architecture diagrams are static apart from active-node feedback. Status meaning must remain understandable without color.
 

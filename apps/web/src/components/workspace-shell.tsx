@@ -173,7 +173,7 @@ function AuthenticatedWorkspaceShell({
       </a>
       <aside
         id="workspace-sidebar"
-        className={cn('sticky top-0 hidden h-dvh flex-col overflow-y-auto border-e border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex', collapsed ? 'items-center px-2 py-4' : 'p-4')}
+        className={cn('sticky top-0 hidden h-dvh flex-col overflow-y-auto border-e border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex', collapsed ? 'items-center px-2 py-3' : 'p-3')}
       >
         <div className="flex-1">
           <WorkspaceNav
@@ -215,7 +215,7 @@ function AuthenticatedWorkspaceShell({
           />
         )}
         <div>
-          <header className="flex min-h-16 items-center gap-1.5 border-b border-border px-2 sm:gap-4 sm:px-6">
+          <header className="flex min-h-14 items-center gap-1.5 border-b border-border px-2 sm:gap-4 sm:px-6">
             <MobileNavSheet
               open={mobileNavOpen}
               onOpenChange={setMobileNavOpen}
@@ -247,7 +247,7 @@ function AuthenticatedWorkspaceShell({
             <div className="shrink-0">
               <LanguageSwitcher />
             </div>
-            <div className="hidden shrink-0 md:block">
+            <div className="hidden shrink-0 md:block lg:hidden">
               <SearchButton />
             </div>
             {unreadCount === undefined ? null : (

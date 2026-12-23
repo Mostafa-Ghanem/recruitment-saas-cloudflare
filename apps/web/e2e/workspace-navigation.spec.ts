@@ -198,8 +198,20 @@ test('the workspace shell follows the role, the URL and the display preferences'
     const background = await owner.evaluate(
       () => getComputedStyle(document.body).backgroundColor
     )
-    expect(background).toBe('rgb(14, 14, 18)')
+    expect(background).toBe('rgb(21, 21, 20)')
     await setTheme(ownerContext, baseURL, 'light')
+
+    // The accent is chosen from the account menu and painted by the server.
+    await owner.reload()
+    await owner
+      .locator('header [data-slot="select-trigger"]:enabled')
+      .waitFor({ state: 'attached' })
+    await owner.getByRole('button', { name: 'فتح قائمة المستخدم' }).click()
+    await owner.getByRole('menuitem', { name: 'لون الواجهة' }).click()
+    await owner.getByRole('menuitemradio', { name: 'أزرق' }).click()
+    await expect(owner.locator('html')).toHaveAttribute('data-accent', 'blue')
+    const blueResponse = await owner.request.get(recruitmentRoute(a))
+    expect(await blueResponse.text()).toContain('data-accent="blue"')
 
     // Keyboard: the skip link is the first stop in tab order and lands on
     // the main region. Tab order is read from the DOM rather than from a Tab
@@ -305,6 +317,7 @@ test('the workspace shell follows the role, the URL and the display preferences'
     await expectNoHorizontalOverflow(owner)
     await bottom.getByRole('button', { name: 'المزيد' }).click()
     const sheet = owner.getByRole('dialog')
+    await sheet.locator('summary', { hasText: 'المزيد' }).click()
     await expect(sheet.locator('[data-nav-key=settings]')).toBeVisible()
     await owner.keyboard.press('Escape')
     await expect(sheet).toBeHidden()

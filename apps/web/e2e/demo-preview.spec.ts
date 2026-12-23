@@ -26,9 +26,9 @@ test('visitors browse every workspace section without authentication', async ({
     'Assistant'
   ]) {
     const link = navigation.getByRole('link', { name, exact: true })
-    // Developer tools fold behind their own disclosure until one is current.
+    // Secondary rows fold under "More" unless it holds the current page.
     if (!(await link.isVisible())) {
-      await navigation.getByText('Developer tools', { exact: true }).click()
+      await navigation.getByText('More', { exact: true }).click()
     }
     await link.click()
     await expect(page).toHaveURL(/\/demo\//)

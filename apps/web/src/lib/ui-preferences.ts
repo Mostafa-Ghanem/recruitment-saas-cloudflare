@@ -3,7 +3,8 @@ import { createIsomorphicFn } from '@tanstack/react-start'
 import { currentRequest } from './request-context'
 
 /**
- * Per-device display preferences: theme, density and the desktop sidebar.
+ * Per-device display preferences: theme, accent colour, density and the
+ * desktop sidebar.
  *
  * They live in first-party cookies so the server can paint `<html>` with the
  * right `data-*` attributes on the first byte — no flash of the wrong theme and
@@ -12,15 +13,25 @@ import { currentRequest } from './request-context'
  * where they are.
  */
 export const themePreferences = ['light', 'dark', 'system'] as const
+export const accentPreferences = [
+  'violet',
+  'blue',
+  'green',
+  'orange',
+  'rose',
+  'graphite'
+] as const
 export const densityPreferences = ['comfortable', 'compact'] as const
 export const sidebarPreferences = ['expanded', 'collapsed'] as const
 
 export type ThemePreference = (typeof themePreferences)[number]
+export type AccentPreference = (typeof accentPreferences)[number]
 export type DensityPreference = (typeof densityPreferences)[number]
 export type SidebarPreference = (typeof sidebarPreferences)[number]
 
 export type UiPreferences = {
   readonly theme: ThemePreference
+  readonly accent: AccentPreference
   readonly density: DensityPreference
   readonly sidebar: SidebarPreference
 }
@@ -28,12 +39,14 @@ export type UiPreferences = {
 /** Light is the product default; dark and system are opt-in. */
 const defaultUiPreferences: UiPreferences = {
   theme: 'light',
+  accent: 'violet',
   density: 'comfortable',
   sidebar: 'expanded'
 }
 
 const cookieNames = {
   theme: 'hireflow_theme',
+  accent: 'hireflow_accent',
   density: 'hireflow_density',
   sidebar: 'hireflow_sidebar'
 } as const
@@ -63,6 +76,11 @@ export function readUiPreferences(cookie: string): UiPreferences {
       cookieValue(cookie, cookieNames.theme),
       defaultUiPreferences.theme
     ),
+    accent: pick(
+      accentPreferences,
+      cookieValue(cookie, cookieNames.accent),
+      defaultUiPreferences.accent
+    ),
     density: pick(
       densityPreferences,
       cookieValue(cookie, cookieNames.density),
@@ -81,6 +99,7 @@ export function documentUiPreferences(): UiPreferences {
   const data = document.documentElement.dataset
   return {
     theme: pick(themePreferences, data.theme, defaultUiPreferences.theme),
+    accent: pick(accentPreferences, data.accent, defaultUiPreferences.accent),
     density: pick(densityPreferences, data.density, defaultUiPreferences.density),
     sidebar: pick(sidebarPreferences, data.sidebar, defaultUiPreferences.sidebar)
   }

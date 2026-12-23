@@ -1,4 +1,4 @@
-import { type RecruitmentToday } from './recruitment-today'
+import { type TodayItem, type RecruitmentToday } from './recruitment-today'
 import {
   assignedSql,
   dueFollowUpSql,
@@ -21,11 +21,19 @@ export async function loadRecruitmentTodayHandler(input: {
     'entry'
   )
   const window = await todayWindow(input.timeZone)
-  const base = { timeZone: input.timeZone, day: window.day }
+  const hour = Number(
+    new Intl.DateTimeFormat('en', {
+      hour: 'numeric',
+      hourCycle: 'h23',
+      timeZone: input.timeZone
+    }).format(new Date())
+  )
+  const base = { timeZone: input.timeZone, day: window.day, hour }
   if (permission === 'none') {
     return {
       ...base,
       nextInterview: null,
+      items: [],
       metrics: {
         interviewsToday: null,
         pendingEvaluations: null,
@@ -99,8 +107,52 @@ export async function loadRecruitmentTodayHandler(input: {
       overdue: number
       due: number
     }>()
+  // The rows behind the counts, most urgent first, under the same predicates
+  // and the same role scope. New applications are recruiting work only, and
+  // approvals belong to owners and administrators.
+  const queues: Array<[TodayItem['kind'], string, Array<string | null>]> = [
+    ['overdue', overdueFollowUpSql, [window.day, evaluator, evaluator]],
+    [
+      'evaluation',
+      pendingEvaluationSql,
+      [now, evaluator, evaluator, evaluator, evaluator]
+    ],
+    ['interview', interviewTodaySql, [window.start, window.end, evaluator, evaluator]],
+    ['due', dueFollowUpSql, [window.day, evaluator, evaluator]]
+  ]
+  if (permission === 'admin') {
+    queues.unshift([
+      'approval',
+      `((${pendingApprovalSql}) OR (${pendingOfferSql}))`,
+      []
+    ])
+  }
+  if (!assigned) {
+    queues.push(['new', "a.stage='new'", []])
+  }
+  const found = await db.batch<Omit<TodayItem, 'kind'>>(
+    queues.map(([, predicate, args]) =>
+      db
+        .prepare(`SELECT a.id AS applicationId, c.full_name AS name, j.title AS jobTitle
+          FROM recruitment_applications a
+          JOIN recruitment_candidates c ON c.workspace_id=a.workspace_id AND c.id=a.candidate_id
+          JOIN recruitment_jobs j ON j.workspace_id=a.workspace_id AND j.id=a.job_id
+          WHERE a.workspace_id=? AND ${predicate} ${scope}
+          ORDER BY a.updated_at, a.id LIMIT 5`)
+        .bind(workspaceId, ...args, ...scopeArgs)
+    )
+  )
+  const items = new Map<string, TodayItem>()
+  for (const [index, [kind]] of queues.entries()) {
+    for (const item of found[index]?.results ?? []) {
+      if (!items.has(item.applicationId)) {
+        items.set(item.applicationId, { ...item, kind })
+      }
+    }
+  }
   return {
     ...base,
+    items: [...items.values()].slice(0, 8),
     nextInterview: row?.upcoming ?? null,
     metrics: {
       interviewsToday: row?.interviews ?? 0,

@@ -9,10 +9,12 @@ import {
   DropdownMenuSubmenuTrigger
 } from '@/components/ui/dropdown-menu'
 import {
+  accentPreferences,
   densityPreferences,
   saveUiPreference,
   themePreferences,
   useUiPreferences,
+  type AccentPreference,
   type DensityPreference,
   type ThemePreference
 } from '@/lib/ui-preferences'
@@ -29,13 +31,32 @@ const themeIcons: Record<ThemePreference, ReactNode> = {
   system: <MonitorIcon aria-hidden="true" />
 }
 
+const accentLabels: Record<AccentPreference, () => string> = {
+  violet: m.display_accent_violet,
+  blue: m.display_accent_blue,
+  green: m.display_accent_green,
+  orange: m.display_accent_orange,
+  rose: m.display_accent_rose,
+  graphite: m.display_accent_graphite
+}
+
 const densityLabels: Record<DensityPreference, () => string> = {
   comfortable: m.display_density_comfortable,
   compact: m.display_density_compact
 }
 
+function Swatch({ accent }: { readonly accent: AccentPreference }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-swatch={accent}
+      className="size-3.5 shrink-0 rounded-full bg-primary"
+    />
+  )
+}
+
 /**
- * Theme and density, as two single-choice submenus of the account menu. Both
+ * Theme, accent colour and density, as single-choice submenus of the account menu. Both
  * apply at once (CSS tokens repaint) and persist per device in a cookie, so
  * the next server render paints the same choice before any script runs.
  */
@@ -61,6 +82,30 @@ export function DisplayPreferencesMenu() {
             {themePreferences.map((theme) => (
               <DropdownMenuRadioItem key={theme} value={theme} closeOnClick>
                 {themeLabels[theme]()}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubmenuContent>
+      </DropdownMenuSubmenu>
+      <DropdownMenuSubmenu>
+        <DropdownMenuSubmenuTrigger>
+          <Swatch accent={preferences.accent} />
+          {m.display_accent()}
+        </DropdownMenuSubmenuTrigger>
+        <DropdownMenuSubmenuContent>
+          <DropdownMenuRadioGroup
+            value={preferences.accent}
+            onValueChange={(value: string) => {
+              const accent = accentPreferences.find((item) => item === value)
+              if (accent !== undefined) {
+                saveUiPreference('accent', accent)
+              }
+            }}
+          >
+            {accentPreferences.map((accent) => (
+              <DropdownMenuRadioItem key={accent} value={accent} closeOnClick>
+                <Swatch accent={accent} />
+                {accentLabels[accent]()}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

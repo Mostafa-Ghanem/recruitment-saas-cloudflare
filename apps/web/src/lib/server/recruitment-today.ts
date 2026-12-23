@@ -1,11 +1,30 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 
+export type TodayItemKind =
+  | 'approval'
+  | 'overdue'
+  | 'evaluation'
+  | 'interview'
+  | 'due'
+  | 'new'
+
+/** One application waiting on the viewer: a name and job they can already open. */
+export type TodayItem = {
+  applicationId: string
+  name: string
+  jobTitle: string
+  kind: TodayItemKind
+}
+
 /** A metric is null when the viewer's role cannot act on it. */
 export type RecruitmentToday = {
   timeZone: string
   day: string
+  /** The hour in the viewer's zone, for the greeting. */
+  hour: number
   nextInterview: string | null
+  items: ReadonlyArray<TodayItem>
   metrics: {
     interviewsToday: number | null
     pendingEvaluations: number | null

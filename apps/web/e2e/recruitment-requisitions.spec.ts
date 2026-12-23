@@ -15,7 +15,7 @@ const DESCRIPTION =
   'Handles inbound sales calls, keeps the pipeline current and closes agreed deals with customers.'
 
 async function openRequests(page: Page, workspace: string, name: string) {
-  await page.goto(recruitmentRoute(workspace))
+  await page.goto(`${recruitmentRoute(workspace)}?tab=jobs`)
   await waitForHydration(page)
   await page.getByRole('tab', { name, exact: true }).click()
 }

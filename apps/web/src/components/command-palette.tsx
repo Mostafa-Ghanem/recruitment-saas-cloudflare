@@ -97,7 +97,7 @@ export function SearchButton() {
         className="hidden h-9 w-56 gap-2 rounded-md px-3 text-sm text-muted-foreground md:flex"
       >
         <SearchIcon className="size-4" />
-        <span className="flex-1 text-left">{m.common_search_placeholder()}</span>
+        <span className="flex-1 text-start">{m.common_search_placeholder()}</span>
         <kbd className="flex items-center gap-0.5 rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs">
           {isMac ? (
             <>
@@ -109,5 +109,41 @@ export function SearchButton() {
         </kbd>
       </Button>
     </>
+  )
+}
+
+/** The sidebar's quiet search and command entry, under the workspace switcher. */
+export function SidebarSearch({
+  collapsed,
+  onOpen
+}: {
+  readonly collapsed: boolean
+  /** Closes the mobile sheet before the palette opens. */
+  readonly onOpen?: (() => void) | undefined
+}) {
+  const value = use(CommandPaletteContext)
+  if (!value) {
+    return null
+  }
+  return (
+    <Button
+      variant="ghost"
+      size={collapsed ? 'icon' : 'default'}
+      aria-label={m.common_search()}
+      className={
+        collapsed
+          ? 'text-muted-foreground'
+          : 'w-full justify-start gap-2 px-2 font-normal text-muted-foreground max-lg:min-h-11'
+      }
+      onMouseEnter={preloadCommandPalette}
+      onFocus={preloadCommandPalette}
+      onClick={() => {
+        onOpen?.()
+        value.setOpen(true)
+      }}
+    >
+      <SearchIcon className="size-4" />
+      {collapsed ? null : m.common_search()}
+    </Button>
   )
 }

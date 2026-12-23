@@ -98,7 +98,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
 
     await page.goto(recruitmentRoute(a))
     await waitForHydration(page)
-    await page.getByRole('tab', { name: 'Candidates' }).click()
+    await page.locator('#workspace-sidebar [data-nav-key=candidates]').click()
     await page.getByRole('button', { name: 'Board' }).click()
 
     // Each column counts every matching card and pages on its own.
@@ -208,7 +208,7 @@ test('stage board pages columns, moves by drag, keyboard and phone, and never ov
     await expect(column(page, 'screening')).toContainText('Cy Conflict')
     await mobile.goto(recruitmentRoute(a))
     await waitForHydration(mobile)
-    await mobile.getByRole('tab', { name: 'المرشحون' }).click()
+    await mobile.locator('nav.fixed [data-nav-key=candidates]').click()
     await mobile.getByRole('button', { name: 'لوحة' }).click()
     await expect(mobile.locator('section[dir=rtl]').first()).toBeVisible()
     await mobile.getByRole('button', { name: 'نقل: Cy Conflict' }).click()

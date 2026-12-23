@@ -116,7 +116,9 @@ export type WorkspaceNavRow = NavRow & {
   readonly search?: RecruitmentSearch
   /** In-page anchor scrolled to after navigating (the list under Today). */
   readonly hash?: string
-  /** Rendered inside the collapsed "Developer tools" disclosure. */
+  /** One of the five rows always in view; the rest fold under "More". */
+  readonly primary?: boolean
+  /** Listed under "Developer tools" inside the "More" group. */
   readonly developer?: boolean
   /** One of the four primary destinations of the mobile bottom bar. */
   readonly mobile?: boolean
@@ -157,6 +159,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
   return [
     {
       key: 'my-day',
+      primary: true,
       to: recruitment,
       label: m.nav_my_day(),
       group: m.nav_group_daily(),
@@ -167,6 +170,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
     },
     {
       key: 'jobs',
+      primary: true,
       to: recruitment,
       label: m.nav_jobs(),
       group: m.nav_group_daily(),
@@ -177,6 +181,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
     },
     {
       key: 'candidates',
+      primary: true,
       to: recruitment,
       label: m.nav_candidates(),
       group: m.nav_group_daily(),
@@ -188,6 +193,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
     },
     {
       key: 'pipeline',
+      primary: true,
       to: recruitment,
       label: m.nav_pipeline(),
       group: m.nav_group_daily(),
@@ -201,6 +207,7 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
     {
       // The pending-hires panel is rendered for owners and admins only.
       key: 'approvals',
+      primary: true,
       to: recruitment,
       label: m.nav_approvals(),
       group: m.nav_group_decisions(),

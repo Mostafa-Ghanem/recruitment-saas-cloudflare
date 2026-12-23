@@ -130,7 +130,7 @@ test('candidate profile opens beside the list and board, keeps the place, and sh
 
     // Owner: open from the list, see both applications and everything.
     await page.goto(recruitmentRoute(a))
-    await page.getByRole('tab', { name: 'Candidates' }).click()
+    await page.locator('#workspace-sidebar [data-nav-key=candidates]').click()
     const open = page
       .locator('#ats-list article', { hasText: 'Product designer' })
       .getByRole('button', { name: "Open Noor Profile's profile" })

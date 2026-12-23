@@ -138,6 +138,7 @@ function RootDocument({ children }: { readonly children: ReactNode }) {
       lang={getLocale()}
       dir={getLocale() === 'ar' ? 'rtl' : 'ltr'}
       data-theme={ui.theme}
+      data-accent={ui.accent}
       data-density={ui.density}
       data-sidebar={ui.sidebar}
       data-time-zone={settings.timeZone}

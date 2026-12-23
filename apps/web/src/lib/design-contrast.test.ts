@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 // oxlint-disable-next-line effect/noNodeBuiltinImport -- same: resolving source paths is a Node-side job, and the test never ships to the Worker
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
+import { accentPreferences } from './ui-preferences'
 
 /**
  * WCAG AA contrast for every token pair the interface draws, in both schemes.
@@ -41,18 +42,37 @@ function hex(value: string): Rgb {
   return [channel(1), channel(3), channel(5)]
 }
 
+// The default palette, then each other accent's overrides laid over it.
+const accentTokens = new Map<string, typeof tokens>([['violet', tokens]])
+for (const [, name = '', body = ''] of css.matchAll(
+  /(?::root\[data-accent='\w+'\],\n)?\[data-swatch='(\w+)'\] \{([^}]*)\}/g
+)) {
+  const merged = new Map(tokens)
+  for (const [, token = '', light = '', dark = ''] of body.matchAll(
+    /--([\w-]+):\s*light-dark\((#[\da-f]{6}),\s*(#[\da-f]{6})\)/g
+  )) {
+    merged.set(token, [light, dark])
+  }
+  // Violet's block only feeds its swatch: it must equal the default.
+  if (name === 'violet') {
+    accentTokens.set('violet swatch', merged)
+  } else {
+    accentTokens.set(name, merged)
+  }
+}
+
 /** `token`, or `token@20>surface` for a 20% tint of token over surface. */
-function paint(spec: string, scheme: 0 | 1): Rgb {
+function paint(spec: string, scheme: 0 | 1, palette = tokens): Rgb {
   const [token = '', tint] = spec.split('@')
   // An unknown name paints black, and the 'names real tokens' test fails.
-  const value = tokens.get(token)?.[scheme]
+  const value = palette.get(token)?.[scheme]
   const color: Rgb = value ? hex(value) : [0, 0, 0]
   if (!tint) {
     return color
   }
   const [percent = '0', over = ''] = tint.split('>')
   const alpha = Number(percent) / 100
-  const base = paint(over, scheme)
+  const base = paint(over, scheme, palette)
   function blend(index: 0 | 1 | 2) {
     return Math.round(color[index] * alpha + base[index] * (1 - alpha))
   }
@@ -67,9 +87,14 @@ function luminance(color: Rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-function contrast(foreground: string, background: string, scheme: 0 | 1) {
-  const one = luminance(paint(foreground, scheme))
-  const two = luminance(paint(background, scheme))
+function contrast(
+  foreground: string,
+  background: string,
+  scheme: 0 | 1,
+  palette: typeof tokens
+) {
+  const one = luminance(paint(foreground, scheme, palette))
+  const two = luminance(paint(background, scheme, palette))
   return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05)
 }
 
@@ -137,18 +162,32 @@ describe('design token contrast', () => {
     expect(names.filter((name) => !tokens.has(name))).toEqual([])
   })
 
-  it.each(pairs)('%s on %s clears %s:1 in light and dark', (fg, bg, minimum) => {
-    const ratios = {
-      light: Number(contrast(fg, bg, 0).toFixed(2)),
-      dark: Number(contrast(fg, bg, 1).toFixed(2))
-    }
-    expect(ratios.light, `light ${JSON.stringify(ratios)}`).toBeGreaterThanOrEqual(
-      minimum
-    )
-    expect(ratios.dark, `dark ${JSON.stringify(ratios)}`).toBeGreaterThanOrEqual(
-      minimum
-    )
+  it('covers every accent the picker offers', () => {
+    expect([...accentTokens.keys()].filter((name) => !name.includes(' '))).toEqual([
+      ...accentPreferences
+    ])
+    expect(accentTokens.get('violet swatch')).toEqual(tokens)
   })
+
+  const cases = [...accentTokens].flatMap(([accent, palette]) =>
+    pairs.map(([fg, bg, minimum]) => [accent, fg, bg, minimum, palette] as const)
+  )
+
+  it.each(cases)(
+    '%s accent: %s on %s clears %s:1 in light and dark',
+    (_accent, fg, bg, minimum, palette) => {
+      const ratios = {
+        light: Number(contrast(fg, bg, 0, palette).toFixed(2)),
+        dark: Number(contrast(fg, bg, 1, palette).toFixed(2))
+      }
+      expect(ratios.light, `light ${JSON.stringify(ratios)}`).toBeGreaterThanOrEqual(
+        minimum
+      )
+      expect(ratios.dark, `dark ${JSON.stringify(ratios)}`).toBeGreaterThanOrEqual(
+        minimum
+      )
+    }
+  )
 })
 
 function sources(folder: string): Array<string> {
