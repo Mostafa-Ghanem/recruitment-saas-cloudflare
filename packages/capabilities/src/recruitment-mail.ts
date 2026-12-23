@@ -38,8 +38,11 @@ type Current = {
   blocked: string | null
 }
 
-/** Read again at send time: the person and the job may have changed since. */
-function current(db: D1Binding, id: string) {
+/**
+ * Read again at send time: the person, the job and the message may have changed
+ * since the batch was read. A cancelled or re-queued message yields no row.
+ */
+function current(db: D1Binding, due: Due) {
   return db
     .prepare(`SELECT m.template,m.locale,c.email,c.full_name AS name,j.title AS job,
       w.name AS company,u.email AS reply_to,
@@ -62,8 +65,8 @@ function current(db: D1Binding, id: string) {
       JOIN recruitment_jobs j ON j.workspace_id=m.workspace_id AND j.id=m.job_id
       JOIN workspaces w ON w.id=m.workspace_id
       LEFT JOIN user u ON u.id=m.created_by_user_id
-      WHERE m.id=?`)
-    .bind(id)
+      WHERE m.id=? AND m.status='pending' AND m.generation=?`)
+    .bind(due.id, due.generation)
     .first<Current>()
 }
 
@@ -125,7 +128,7 @@ export function dispatchRecruitmentMail<E, R>(
       }
       return
     }
-    const found = yield* Effect.promise(() => current(db, due.id))
+    const found = yield* Effect.promise(() => current(db, due))
     if (!found) {
       return
     }
