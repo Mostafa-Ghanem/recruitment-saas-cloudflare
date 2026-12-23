@@ -2,7 +2,7 @@
   "name": "hireflow-ats-stage",
   "origin": "https://hireflow-ats-stage.mosstafaghanem.workers.dev",
   "database": "hireflow-ats-stage-db",
-  "staticNamespace": "hireflow-ats-stage-static",
+  "staticBucket": "hireflow-ats-stage-static",
   "cvBucket": "hireflow-ats-stage-cvs",
   "compatibility_date": "2026-05-16",
   "compatibility_flags": [

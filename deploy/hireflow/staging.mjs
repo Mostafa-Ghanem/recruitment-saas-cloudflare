@@ -9,7 +9,8 @@ import stage from './stage.json' with { type: 'json' }
 const root = resolve(import.meta.dirname, '../..')
 const web = join(root, 'apps/web')
 const out = join(root, '.context/hireflow')
-const bundle = join(out, 'worker.js')
+const bundleDir = join(out, 'bundle')
+const bundle = join(bundleDir, 'worker.js')
 const client = join(web, 'dist/client')
 function sha(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
@@ -53,8 +54,8 @@ function build() {
     '--minify',
     '--config',
     config,
-    '--outfile',
-    bundle
+    '--outdir',
+    bundleDir
   ])
 }
 
@@ -70,7 +71,7 @@ function artifacts() {
     const file = join(entry.parentPath, entry.name)
     const key = file.slice(client.length).replaceAll('\\', '/')
     assert(
-      /^\/(?:(?:assets|agent-docs|flags|images)\/[\w./-]+\.(?:css|js|json|svg|webp|png|md|woff2)|(?:robots|llms|llms-full)\.txt)$/.test(
+      /^\/(?:(?:assets|agent-docs|flags|images)\/[\w./-]+\.(?:css|js|json|svg|webp|png|md|woff2|woff)|(?:robots|llms|llms-full)\.txt)$/.test(
         key
       ),
       `Unexpected client artifact ${key}`
@@ -110,10 +111,10 @@ async function publish({ bytes, assets }) {
   assert.equal(stage.origin, 'https://hireflow-ats-stage.mosstafaghanem.workers.dev')
   assert.equal(stage.plain.RECRUITMENT_PUBLIC_APPLY_ENABLED, 'false')
   assert.equal(stage.plain.ENVIRONMENT, 'staging')
-  async function api(path, body) {
+  async function api(path, body, type) {
     const headers = { Authorization: `Bearer ${token}` }
     if (body && !(body instanceof FormData)) {
-      headers['Content-Type'] = 'application/json'
+      headers['Content-Type'] = type ?? 'application/json'
     }
     const options = { headers, redirect: 'error' }
     if (body) {
@@ -149,14 +150,14 @@ async function publish({ bytes, assets }) {
     get(name, 'secret_text')
   }
   const db = get('DB', 'd1')
-  const kv = get('STATIC', 'kv_namespace')
+  assert(
+    bindings.some((b) => b.name === 'STATIC'),
+    'Missing binding STATIC'
+  )
   const bucket = get('RECRUITMENT_CV_BUCKET', 'r2_bucket')
   assert.equal(bucket.bucket_name, stage.cvBucket)
   const database = await api(`/d1/database/${db.id}`)
   assert.equal(database.name, stage.database)
-  const prefix = `/storage/kv/namespaces/${kv.namespace_id}`
-  const namespace = await api(prefix)
-  assert.equal(namespace.title, stage.staticNamespace)
   for (const [name, value] of Object.entries(stage.plain)) {
     assert(get(name, 'plain_text').text === value, `Config drift for ${name}`)
   }
@@ -173,17 +174,21 @@ async function publish({ bytes, assets }) {
       stage.limits.length,
     'Review additional bindings before deploying'
   )
-  const files = [...assets].map(([key, value]) => ({
-    key,
-    value: value.toString('base64'),
-    base64: true
-  }))
-  assert(
-    files.length <= 1000 && Buffer.byteLength(JSON.stringify(files)) < 95_000_000,
-    'Split KV batch before deploying'
-  )
-  const saved = await api(`${prefix}/bulk`, JSON.stringify(files))
-  assert.equal(saved.successful_key_count, files.length, 'Incomplete KV upload')
+  // Public files go to a private R2 bucket the Worker reads; asset names are hashed.
+  const files = [...assets]
+  async function upload(index) {
+    if (index >= files.length) {
+      return
+    }
+    const [key, value] = files[index]
+    await api(
+      `/r2/buckets/${stage.staticBucket}/objects/${key.slice(1)}`,
+      value,
+      'application/octet-stream'
+    )
+    await upload(index + 1)
+  }
+  await upload(0)
   const form = new FormData()
   form.append(
     'metadata',
@@ -196,7 +201,7 @@ async function publish({ bytes, assets }) {
           keep_bindings: ['secret_text'],
           bindings: [
             { name: 'DB', type: 'd1', id: db.id },
-            { name: 'STATIC', type: 'kv_namespace', namespace_id: kv.namespace_id },
+            { name: 'STATIC', type: 'r2_bucket', bucket_name: stage.staticBucket },
             {
               name: 'RECRUITMENT_CV_BUCKET',
               type: 'r2_bucket',
